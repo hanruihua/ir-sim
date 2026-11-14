@@ -27,13 +27,18 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   drawn on the device (same distribution, not the same numbers as the CPU);
 * the ``dash`` behaviour of every kinematics, with ``wander`` (a new random goal on arrival) and ``loop``
   (way-points repeated, or goal and start pose alternated);
+* the ``rvo`` behaviour of ``diff`` and ``omni`` objects (:mod:`irsim.gpu.rvo`): modes ``rvo``, ``hrvo`` and
+  ``vo``, line-string obstacles, ``target_roles``, all its parameters. ``reactive_update="sequential"`` (default)
+  moves the objects one after another as the CPU does, so each one sees the objects before it in the list where
+  this step has put them; ``"synchronous"`` lets all of them decide from the state at the start of the step in
+  one evaluation (about 1.6 times faster at 1,024 worlds, not the CPU's order). The decisions are the CPU's
+  except where its own choice hangs on the last bit (about one decision in a thousand, see the tests);
 * kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
 * ``reset``, ``set_state``, ``set_goal``; per-world states and goals; a different scene in every world
   (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-behaviours other than ``dash`` (rvo, orca, sfm, ...), grid maps, sensors other than ``lidar2d``, LiDAR
-``has_velocity``.
+the ``sfm`` and ``orca`` behaviours, grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -50,6 +55,8 @@ ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
 _NEIGHBOURS = (-1, 0, 1)
 KINEMATICS = {"diff": 1, "omni": 2, "omni_angular": 3, "acker": 4}
 _VEL_DIM = {0: 0, 1: 2, 2: 2, 3: 3, 4: 2}
+RVO_MODES = {"rvo": 0, "hrvo": 1, "vo": 2}
+RVO_ROLES = {"all": 0, "robot": 1, "obstacle": 2}
 _MODES = ("stop", "unobstructed", "unobstructed_obstacles", "reactive")
 
 
@@ -120,6 +127,13 @@ def spec_from_env(env) -> dict:
         "init_goal_dim": np.full(n_obj, 3, int),
         "n_init_goals": np.zeros(n_obj, int),
         "init_state": np.zeros((n_obj, 3)),
+        "rvo": np.zeros(n_obj, bool),
+        "rvo_params": np.zeros((n_obj, 5)),
+        "rvo_mode": np.zeros(n_obj, int),
+        "target_roles": np.zeros(n_obj, int),
+        "obj_radius": np.array([float(o.radius) for o in objs]),
+        "centroid": np.zeros((n_obj, 2)),
+        "linestring": np.array([o.shape == "linestring" for o in objs]),
         "velocity": np.zeros((n_obj, 3)),
         "arrive": np.array([bool(o.arrive_flag) for o in objs]),
         "collision": np.array([bool(o.collision_flag) for o in objs]),
@@ -176,9 +190,26 @@ def spec_from_env(env) -> dict:
                 s["angle_tolerance"][i] = float(
                     o.beh_config.get("angle_tolerance", 0.1)
                 )
+            elif beh == "rvo" and kname in ("diff", "omni"):
+                cfg = o.beh_config
+                s["rvo"][i] = True
+                s["rvo_params"][i] = [
+                    float(cfg.get("vxmax", 1.5)),
+                    float(cfg.get("vymax", 1.5)),
+                    float(cfg.get("acce", 1.0)),
+                    float(cfg.get("factor", 1.0)),
+                    float(cfg.get("neighbor_threshold", 3.0)),
+                ]
+                mode = cfg.get("mode", "rvo")
+                if mode not in RVO_MODES:
+                    raise NotImplementedError(
+                        f"BatchEnv: rvo mode '{mode}' of {o.name} is not supported"
+                    )
+                s["rvo_mode"][i] = RVO_MODES[mode]
+                s["target_roles"][i] = RVO_ROLES.get(cfg.get("target_roles", "all"), 0)
             elif beh is not None:
                 raise NotImplementedError(
-                    f"BatchEnv: behaviour '{beh}' of {o.name} is not supported"
+                    f"BatchEnv: behaviour '{beh}' of {o.name} ({kname}) is not supported"
                 )
         st = np.asarray(o.state, float).ravel()
         s["state_dim"][i] = len(st)
@@ -196,6 +227,7 @@ def spec_from_env(env) -> dict:
             )
         s["arrive_state"][i] = o.arrive_mode == "state"
         geom = o.gf._original_geometry
+        s["centroid"][i] = np.asarray(geom.centroid.coords, float)[0]
         if o.shape == "circle":
             c = np.asarray(geom.exterior.coords, float)[:-1]
             s["circle"][i] = True
@@ -242,7 +274,8 @@ def spec_from_env(env) -> dict:
 _SAME = (
     "robot", "static", "unobstructed", "kin", "state_dim", "vel_min", "vel_max", "acce", "wheelbase",
     "acker_angular", "goal_threshold", "arrive_state", "dash", "angle_tolerance", "circle", "closed",
-    "kin_noise", "alpha", "wander", "loop", "rl", "rh",
+    "kin_noise", "alpha", "wander", "loop", "rl", "rh", "rvo", "rvo_params", "rvo_mode", "target_roles",
+    "linestring",
 )  # fmt: skip
 
 
@@ -376,6 +409,7 @@ class BatchEnv:
         dtype=torch.float32,
         chunk_elements: int = 1 << 26,
         seed: int = 0,
+        reactive_update: str = "sequential",
     ):
         specs = [spec] if isinstance(spec, dict) else list(spec)
         spec = specs[0]
@@ -405,6 +439,11 @@ class BatchEnv:
         self.device, self.dtype = torch.device(device), dtype
         self.dt, self.mode, self.names = spec["dt"], spec["mode"], list(spec["names"])
         self.chunk_elements = chunk_elements
+        if reactive_update not in ("sequential", "synchronous"):
+            raise ValueError(
+                "BatchEnv: reactive_update must be 'sequential' or 'synchronous'"
+            )
+        self.reactive_update = reactive_update
         self.generator = torch.Generator(device=self.device).manual_seed(seed)
         B, n_obj, dev = self.B, self.n_obj, self.device
 
@@ -445,6 +484,29 @@ class BatchEnv:
             t(pw("init_state")),
         )
         self.kin_noise, self.alpha = tb(spec["kin_noise"]), t(spec["alpha"])
+        # rvo behaviour (irsim.gpu.rvo): the objects that run it and what each of them avoids
+        self.obj_radius, self.centroid_local = t(pw("obj_radius")), t(pw("centroid"))
+        rvo = np.asarray(spec["rvo"], bool)
+        self.rvo_obj = tl(np.flatnonzero(rvo))
+        par = np.asarray(spec["rvo_params"])[rvo]
+        self.rvo_vxmax, self.rvo_vymax, self.rvo_acce = (
+            t(par[:, 0]),
+            t(par[:, 1]),
+            t(par[:, 2]),
+        )
+        self.rvo_factor, self.rvo_threshold = t(par[:, 3]), t(par[:, 4])
+        self.rvo_mode = tl(np.asarray(spec["rvo_mode"])[rvo])
+        self.rvo_n_max = (
+            int(np.ceil(2 * par[:, 2].max() / 0.05)) + 1 if rvo.any() else 1
+        )
+        roles = np.asarray(spec["target_roles"])[rvo][
+            :, None
+        ]  # 0 all, 1 robot, 2 obstacle
+        is_robot = np.asarray(spec["robot"], bool)[None]
+        avoid = (roles == 0) | ((roles == 1) & is_robot) | ((roles == 2) & ~is_robot)
+        avoid &= np.arange(n_obj)[None] != np.flatnonzero(rvo)[:, None]  # not itself
+        self._rvo_avoid = avoid
+        self.rvo_disc_mask = tb(avoid & ~np.asarray(spec["linestring"], bool)[None])
         self.goal_threshold, self.arrive_state = (
             t(spec["goal_threshold"]),
             tb(spec["arrive_state"]),
@@ -530,6 +592,12 @@ class BatchEnv:
         self.seg_static = (self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.seg_moving = (~self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.cir_visible = vis[self.cir_obj] if self.C else tb([])
+        # segments of the line-string obstacles, which the rvo behaviour avoids one by one
+        line = np.asarray(spec["linestring"], bool)
+        owner = pol[np.asarray(so, dtype=int)] if len(so) else np.zeros(0, int)
+        ridx = np.flatnonzero(line[owner]) if len(so) else np.zeros(0, int)
+        self.rvo_seg_index = tl(ridx)
+        self.rvo_seg_mask = tb(self._rvo_avoid[:, owner[ridx]])
 
         # ---- sensors, grouped by identical configuration
         groups: dict = {}
@@ -694,6 +762,7 @@ class BatchEnv:
         B = self.B
         self._renew_goals(~self.static[None] & ~self.stop)
         cmd, commanded = self._behaviour_velocity()
+        reactive = self.rvo_obj  # objects whose behaviour reads the other objects
         if action is not None:
             a = torch.as_tensor(
                 np.asarray(action) if not torch.is_tensor(action) else action,
@@ -711,19 +780,74 @@ class BatchEnv:
             full[..., : a.shape[-1]] = a
             cmd[:, idx] = full
             commanded[:, idx] = True
+            reactive = reactive[
+                ~torch.isin(reactive, idx)
+            ]  # an action replaces the behaviour
         window = self.acce * self.dt
         lo = torch.maximum(self.vel_min, self.velocity - window)
         hi = torch.minimum(self.vel_max, self.velocity + window)
-        cmd = torch.where(
-            commanded[..., None], torch.minimum(torch.maximum(cmd, lo), hi), cmd
-        )
         active = ~self.static[None] & ~self.stop
-        v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
-        self._integrate(v, active)
-        self.velocity = v
+
+        def limit(c, obj=slice(None)):
+            return torch.minimum(torch.maximum(c, lo[:, obj]), hi[:, obj])
+
+        if not reactive.numel():
+            cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+            v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
+            self._integrate(v, active)
+            self.velocity = v
+        elif self.reactive_update == "synchronous":
+            # every reactive object decides from the state at the start of the step
+            sel = torch.searchsorted(self.rvo_obj, reactive)
+            cmd[:, reactive] = self._reactive_velocity(sel)
+            commanded[:, reactive] = True
+            cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+            v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
+            self._integrate(v, active)
+            self.velocity = v
+        else:
+            self._step_sequential(cmd, commanded, reactive, active, limit)
         self._refresh_geometry()
         self._sensor_step()
         self._status_step()
+
+    def _reactive_velocity(self, sel):
+        """Commands ``(B, len(sel), 3)`` of the reactive objects at the positions ``sel`` of ``rvo_obj``."""
+        from irsim.gpu.rvo import rvo_velocity
+
+        return rvo_velocity(self, sel)
+
+    def _step_sequential(self, cmd, commanded, reactive, active, limit):
+        """Move the objects one after another, as ``EnvBase._objects_step`` does: a reactive object sees the
+        objects before it in the list where this step has put them (with their new velocity) and the objects
+        after it where they were. Objects that do not read the others are moved together."""
+        is_reactive = torch.zeros(self.n_obj, dtype=torch.bool, device=self.device)
+        is_reactive[reactive] = True
+        others = active & ~is_reactive[None]
+        cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+        new_vel = torch.where(others[..., None], cmd, torch.zeros_like(cmd))
+        state, vel = self.state, self.velocity
+        self._integrate(new_vel, others)
+        new_state = self.state
+        state, vel = state.clone(), vel.clone()
+        prev = 0
+        sel_all = torch.searchsorted(self.rvo_obj, reactive)
+        for k, i in enumerate(reactive.tolist()):
+            state[:, prev:i], vel[:, prev:i] = new_state[:, prev:i], new_vel[:, prev:i]
+            self.state, self.velocity = state, vel
+            c = limit(self._reactive_velocity(sel_all[k : k + 1]), slice(i, i + 1))
+            on = active[:, i : i + 1]
+            c = torch.where(on[..., None], c, torch.zeros_like(c))
+            one = torch.zeros_like(cmd)
+            one[:, i : i + 1] = c
+            mask = torch.zeros_like(active)
+            mask[:, i : i + 1] = on
+            self._integrate(one, mask)
+            state = self.state
+            vel[:, i : i + 1] = c
+            prev = i + 1
+        state[:, prev:], vel[:, prev:] = new_state[:, prev:], new_vel[:, prev:]
+        self.state, self.velocity = state, vel
 
     def _renew_goals(self, active):
         """``ObjectBase.pre_process``: an object that arrived gets a new random goal (``wander``) or its
@@ -859,6 +983,14 @@ class BatchEnv:
         )
         cmd = torch.where((self.dash[None] & has_goal)[..., None], beh, cmd)
         return cmd, commanded
+
+    def centroids(self):
+        """World-frame centroids ``(B, n_obj, 2)`` of the bodies (``ObjectBase.centroid``)."""
+        return self._transform(self._arange_o, self.centroid_local)
+
+    def transform_points(self, obj, local):
+        """World coordinates of points attached to the objects ``obj``; see :meth:`_transform`."""
+        return self._transform(obj, local)
 
     def _integrate(self, v, active):
         x, y, th, psi = self.state.unbind(-1)

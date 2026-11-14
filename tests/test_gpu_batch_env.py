@@ -329,7 +329,11 @@ def test_scan_noise_is_drawn_on_the_device(tmp_path):
         ("collision_mode: stop", "collision_mode: contact"),
         (
             "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: dash}",
-            "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: rvo}",
+            "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: sfm}",
+        ),
+        (  # rvo is defined for diff and omni only
+            "goal: [5, 15, 0]\n    vel_max: [2, 0.7]\n    behavior: {name: dash}",
+            "goal: [5, 15, 0]\n    vel_max: [2, 0.7]\n    behavior: {name: rvo}",
         ),
     ],
 )
@@ -547,3 +551,209 @@ def test_scenes_with_different_objects_are_refused(tmp_path):
     b = _make(tmp_path, CROWD, name="b.yaml")
     with pytest.raises(ValueError, match="differs from scene 0"):
         BatchEnv.from_envs([a, b], device="cpu")
+
+
+RVO = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: stop}
+robot:
+  - number: 6
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.25}
+    state: [[3, 3.2, 0.3], [16.5, 3.4, 2.0], [3.4, 16.2, -0.5], [16.1, 16.8, -2.4], [10.3, 2.1, 1.5], [9.6, 17.7, -1.6]]
+    goal: [[16, 17, 0], [3.2, 16.6, 0], [16.4, 3.1, 0], [3.3, 3.5, 0], [9.8, 17.5, 0], [10.4, 2.6, 0]]
+    vel_max: [1.2, 1.5]
+    behavior: {name: rvo, vxmax: 1.2, vymax: 1.2, acce: 1.0, factor: 1.0}
+  - number: 3
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.2}
+    state: [[2.2, 9.7, 0.4], [17.6, 10.4, 1.0], [6.3, 6.1, 0]]
+    goal: [[17.5, 9.2, 0], [2.6, 10.9, 0], [13.7, 13.3, 0]]
+    vel_max: [1.0, 1.0]
+    behavior: {name: rvo, mode: hrvo, neighbor_threshold: 4.0}
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.2}
+    state: [13.1, 6.4, 0]
+    goal: [6.2, 13.9, 0]
+    behavior: {name: rvo, mode: vo, target_roles: obstacle}
+obstacle:
+  - number: 3
+    distribution: {name: manual}
+    state: [[8.2, 10.7, 0.3], [12.4, 8.9, 0.9], [10.1, 13.2, 0]]
+    shape:
+      - {name: circle, radius: 0.6}
+      - {name: rectangle, length: 1.2, width: 0.7}
+      - {name: circle, radius: 0.4}
+  - shape: {name: linestring, vertices: [[5.1, 12.2], [7.3, 14.1], [9.2, 14.6]]}
+    state: [0, 0, 0]
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.3}
+    state: [14.2, 12.3, 0]
+    goal: [5.6, 8.1, 0]
+    vel_max: [0.6, 0.6]
+    behavior: {name: dash}
+"""
+
+PEDESTRIANS = """
+world: {height: 16, width: 16, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - number: 2
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [[2.1, 7.6, 0.2], [13.8, 8.3, 3.0]]
+    goal: [[14, 8, 0], [2, 8, 0]]
+    vel_max: [1.0, 1.0]
+    sensors:
+      - {name: lidar2d, range_min: 0.0, range_max: 6, angle_range: 6.28, number: 36}
+obstacle:
+  - number: 7
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.25}
+    state: [[%(x)s, 3.3, 0], [11.7, 3.9, 0], [8.2, 12.6, 0], [3.9, 12.1, 0], [12.4, 12.3, 0], [7.7, 5.2, 0], [8.4, 9.9, 0]]
+    goal: [[12.2, 12.8, 0], [4.3, 11.6, 0], [7.6, 2.9, 0], [11.8, 4.4, 0], [3.6, 3.7, 0], [8.5, 11.4, 0], [7.9, 3.6, 0]]
+    vel_max: [0.8, 0.8]
+    behavior: {name: rvo, vxmax: 0.8, vymax: 0.8, acce: 0.6, neighbor_threshold: 5.0}
+  - number: 2
+    distribution: {name: manual}
+    state: [[5.6, 8.4, 0.5], [10.9, 7.3, 0]]
+    shape:
+      - {name: rectangle, length: 1.0, width: 0.6}
+      - {name: circle, radius: 0.5}
+  - shape: {name: linestring, vertices: [[6.4, 14.3], [9.8, 14.9]]}
+    state: [0, 0, 0]
+"""
+
+
+def _decisions(envs, genv, steps, actions=False, seed=0):
+    """Start every step from the CPU state (world ``b`` from ``envs[b]``), step both and count the moving objects
+    whose velocity is not the CPU's. A free run cannot be compared this way for long: where a sample coincides
+    with the apex of a cone to the last bit (a neighbour moving with the same velocity), the CPU's own choice is
+    decided by rounding, and torch rounds the trigonometric functions differently."""
+    rng = np.random.default_rng(seed)
+    dev = genv.device
+    different = total = 0
+    for _ in range(steps):
+        for b, env in enumerate(envs):
+            for i, o in enumerate(env.objects):
+                genv.state[b, i, : o.state_dim] = torch.as_tensor(
+                    o.state.ravel(), device=dev
+                )
+                if not o.static:
+                    genv.velocity[b, i, : o.vel_shape[0]] = torch.as_tensor(
+                        o._velocity.ravel(), device=dev
+                    )
+                genv.stop[b, i] = bool(o.stop_flag)
+                genv.arrive[b, i] = bool(o.arrive_flag)
+        act = None
+        if actions:
+            robots = envs[0].robot_list
+            acts = [
+                rng.uniform(o.vel_min.ravel(), o.vel_max.ravel()) * 1.3 for o in robots
+            ]
+            for env in envs:
+                env.step(
+                    [a.reshape(-1, 1) for a in acts],
+                    action_id=[o.id for o in env.robot_list],
+                )
+            act = np.zeros((len(robots), 3))
+            for k, a in enumerate(acts):
+                act[k, : len(a)] = a
+        else:
+            for env in envs:
+                env.step()
+        genv.step(act)
+        for b, env in enumerate(envs):
+            vel = genv.velocity[b].double().cpu().numpy()
+            for i, o in enumerate(env.objects):
+                if not o.static:
+                    total += 1
+                    gap = np.abs(vel[i, : o.vel_shape[0]] - o._velocity.ravel()).max()
+                    different += bool(gap > 1e-9)
+    return different, total
+
+
+def test_rvo_matches_cpu(tmp_path):
+    """rvo / hrvo / vo cones, line-string cones, a role filter and the penalty fallback, diff and omni robots,
+    each object reading the others as the CPU's object-by-object step leaves them: a free run stays on the CPU
+    trajectory (this scene has no rounding tie, see ``_decisions``)."""
+    env = _make(tmp_path, RVO)
+    genv = env.to_gpu(num_envs=2, device="cpu", dtype=torch.float64)
+    seen = _compare(env, genv, 300)
+    assert seen["arrive"]
+    # the scene is crowded enough for the cones to matter: the robots did not all drive straight
+    assert any(
+        len({round(float(v[1, 0]), 6) for v in o.trajectory[:150]}) > 20
+        for o in env.robot_list[6:9]
+    )
+
+
+@pytest.mark.parametrize("device", _devices())
+@pytest.mark.parametrize(
+    ("scene", "actions"),
+    [("rvo", False), ("pedestrians", False), ("pedestrians", True)],
+)
+def test_rvo_takes_the_cpu_decisions(tmp_path, device, scene, actions):
+    """Also the usual learning set-up: the robots take actions, the pedestrians avoid them and each other."""
+    env = _make(tmp_path, RVO if scene == "rvo" else PEDESTRIANS % {"x": 3.6})
+    genv = env.to_gpu(num_envs=1, device=device, dtype=torch.float64)
+    different, total = _decisions([env], genv, 250, actions=actions)
+    assert different <= 0.01 * total, (different, total)
+
+
+def test_rvo_synchronous_update_decides_from_one_snapshot(tmp_path):
+    """``reactive_update="synchronous"``: every object applies the CPU rule to the state at the start of the step."""
+    env = _make(tmp_path, RVO)
+    for _ in range(70):  # into the crowded part
+        env.step()
+    genv = env.to_gpu(
+        num_envs=2, device="cpu", dtype=torch.float64, reactive_update="synchronous"
+    )
+    moving = [i for i, o in enumerate(env.objects) if not o.static]
+    expected = [env.objects[i].gen_behavior_vel(None).ravel() for i in moving]
+    genv.step()
+    gaps = [
+        np.abs(genv.velocity[1, i, : len(e)].numpy() - e).max()
+        for i, e in zip(moving, expected, strict=True)
+    ]
+    assert sum(g > 1e-9 for g in gaps) <= 1, gaps  # one rounding tie at most
+    # and it is not the object-by-object update
+    seq = env.to_gpu(num_envs=1, device="cpu", dtype=torch.float64)
+    seq.step()
+    assert not torch.allclose(seq.velocity[0], genv.velocity[0])
+    with pytest.raises(ValueError, match="reactive_update"):
+        env.to_gpu(num_envs=1, device="cpu", reactive_update="jacobi")
+
+
+def test_rvo_in_a_different_scene_per_world(tmp_path):
+    envs = [
+        _make(tmp_path, PEDESTRIANS % {"x": x}, name=f"ped{k}.yaml")
+        for k, x in enumerate((3.6, 4.4, 2.9))
+    ]
+    genv = BatchEnv.from_envs(envs, device="cpu", dtype=torch.float64)
+    different, total = _decisions(envs, genv, 150)
+    assert different <= 0.01 * total, (different, total)
+    assert not torch.allclose(genv.state[0], genv.state[1])
+
+
+def test_rvo_float32_on_the_device(tmp_path):
+    """float32 picks another sample now and then, so it is checked by what the pedestrians achieve."""
+    env = _make(tmp_path, PEDESTRIANS % {"x": 3.6})
+    device = _devices()[-1]
+    genv = env.to_gpu(num_envs=64, device=device, reactive_update="synchronous")
+    ped = [
+        i for i, o in enumerate(env.objects) if o.role == "obstacle" and not o.static
+    ]
+    start = genv.state[:, ped, :2].clone()
+    for _ in range(400):
+        genv.step()
+    goal = torch.as_tensor(
+        np.array([env.objects[i].goal.ravel()[:2] for i in ped]),
+        device=device,
+        dtype=genv.dtype,
+    )
+    left = (genv.state[:, ped, :2] - goal).norm(dim=-1)
+    assert float((left < 0.3).float().mean()) > 0.8
+    assert float((genv.state[:, ped, :2] - start).norm(dim=-1).min()) > 1.0
