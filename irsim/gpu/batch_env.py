@@ -28,7 +28,8 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
 * the ``dash`` behaviour of every kinematics, with ``wander`` (a new random goal on arrival) and ``loop``
   (way-points repeated, or goal and start pose alternated);
 * kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
-* ``reset``, ``set_state``, ``set_goal``; per-world states and goals.
+* ``reset``, ``set_state``, ``set_goal``; per-world states and goals; a different scene in every world
+  (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
 behaviours other than ``dash`` (rvo, orca, sfm, ...), grid maps, sensors other than ``lidar2d``, LiDAR
@@ -238,6 +239,42 @@ def spec_from_env(env) -> dict:
     return s
 
 
+_SAME = (
+    "robot", "static", "unobstructed", "kin", "state_dim", "vel_min", "vel_max", "acce", "wheelbase",
+    "acker_angular", "goal_threshold", "arrive_state", "dash", "angle_tolerance", "circle", "closed",
+    "kin_noise", "alpha", "wander", "loop", "rl", "rh",
+)  # fmt: skip
+
+
+def _check_same_structure(specs):
+    """Scenes batched together must have the same objects (kinematics, limits, shape kind and vertex count,
+    sensors, behaviour); poses, goals, radii and vertex positions may differ."""
+    first = specs[0]
+    for k, sp in enumerate(specs[1:], start=1):
+        if (
+            len(sp["names"]) != len(first["names"])
+            or sp["dt"] != first["dt"]
+            or sp["mode"] != first["mode"]
+        ):
+            raise ValueError(
+                f"BatchEnv: scene {k} differs from scene 0 in object count, step time or collision mode"
+            )
+        for key in _SAME:
+            if not np.array_equal(np.asarray(sp[key]), np.asarray(first[key])):
+                raise ValueError(f"BatchEnv: scene {k} differs from scene 0 in '{key}'")
+        for i, (a, b) in enumerate(zip(sp["verts"], first["verts"], strict=True)):
+            if (a is None) != (b is None) or (a is not None and len(a) != len(b)):
+                raise ValueError(
+                    f"BatchEnv: scene {k} differs from scene 0 in the shape of object {i}"
+                )
+        sen = [{**d, "offset": tuple(np.round(d["offset"], 12))} for d in sp["sensors"]]
+        ref = [
+            {**d, "offset": tuple(np.round(d["offset"], 12))} for d in first["sensors"]
+        ]
+        if sen != ref:
+            raise ValueError(f"BatchEnv: scene {k} differs from scene 0 in its sensors")
+
+
 # --------------------------------------------------------------- tensor geometry
 def _wrap(theta):
     return torch.remainder(theta + math.pi, 2 * math.pi) - math.pi
@@ -333,13 +370,37 @@ class BatchEnv:
 
     def __init__(
         self,
-        spec: dict,
-        num_envs: int = 1,
+        spec: dict | list,
+        num_envs: int | None = None,
         device: str = "cuda",
         dtype=torch.float32,
         chunk_elements: int = 1 << 26,
         seed: int = 0,
     ):
+        specs = [spec] if isinstance(spec, dict) else list(spec)
+        spec = specs[0]
+        n_scene = len(specs)
+        num_envs = n_scene if num_envs is None else int(num_envs)
+        if num_envs % n_scene:
+            raise ValueError(
+                f"BatchEnv: num_envs ({num_envs}) must be a multiple of the number of scenes ({n_scene})"
+            )
+        _check_same_structure(specs)
+        slots = max(sp["goals"].shape[1] for sp in specs)
+
+        def pw(key):
+            """Per-world array ``(B, ...)``: scene ``b % n_scene`` in world ``b``."""
+            parts = []
+            for sp in specs:
+                a = np.asarray(sp[key])
+                if key in ("goals", "init_goals") and a.shape[1] < slots:
+                    a = np.concatenate(
+                        (a, np.zeros((a.shape[0], slots - a.shape[1], 3))), axis=1
+                    )
+                parts.append(a)
+            a = np.stack(parts)
+            return np.tile(a, (num_envs // n_scene,) + (1,) * (a.ndim - 1))
+
         self.B, self.n_obj = int(num_envs), len(spec["names"])
         self.device, self.dtype = torch.device(device), dtype
         self.dt, self.mode, self.names = spec["dt"], spec["mode"], list(spec["names"])
@@ -370,18 +431,18 @@ class BatchEnv:
             t(spec["wheelbase"]),
             tb(spec["acker_angular"]),
         )
-        self._n_goals0 = tl(spec["n_goals"])[None].repeat(B, 1)
-        self._goal_dim0 = tl(spec["goal_dim"])[None].repeat(B, 1)
+        self._n_goals0 = tl(pw("n_goals"))
+        self._goal_dim0 = tl(pw("goal_dim"))
         self.n_goals, self.goal_dim = self._n_goals0.clone(), self._goal_dim0.clone()
         self.wander, self.loop = tb(spec["wander"]), tb(spec["loop"])
         self.range_low, self.range_high = t(spec["rl"]), t(spec["rh"])
         self.init_goals, self.n_init_goals = (
-            t(spec["init_goals"]),
-            tl(spec["n_init_goals"]),
+            t(pw("init_goals")),
+            tl(pw("n_init_goals")),
         )
         self.init_goal_dim, self.init_state = (
-            tl(spec["init_goal_dim"]),
-            t(spec["init_state"]),
+            tl(pw("init_goal_dim")),
+            t(pw("init_state")),
         )
         self.kin_noise, self.alpha = tb(spec["kin_noise"]), t(spec["alpha"])
         self.goal_threshold, self.arrive_state = (
@@ -394,14 +455,14 @@ class BatchEnv:
         self._arange_o = torch.arange(n_obj, device=dev)
 
         # ---- per-world state (B, n_obj, ...)
-        self._state0 = t(spec["state"])[None].repeat(B, 1, 1).contiguous()
-        self._goals0 = t(spec["goals"])[None].repeat(B, 1, 1, 1).contiguous()
+        self._state0 = t(pw("state"))
+        self._goals0 = t(pw("goals"))
         self.state, self.goals = self._state0.clone(), self._goals0.clone()
-        self.velocity = t(spec["velocity"])[None].repeat(B, 1, 1).contiguous()
+        self.velocity = t(pw("velocity"))
         self.goal_index = torch.zeros(B, n_obj, dtype=torch.long, device=dev)
-        self.arrive = tb(spec["arrive"])[None].repeat(B, 1)
-        self.collision = tb(spec["collision"])[None].repeat(B, 1)
-        self.stop = tb(spec["stop"])[None].repeat(B, 1)
+        self.arrive = tb(pw("arrive"))
+        self.collision = tb(pw("collision"))
+        self.stop = tb(pw("stop"))
         self._static_dirty = True
 
         # ---- geometry: circles (unit polygon scaled) and vertex shapes (polygons, polylines)
@@ -410,51 +471,59 @@ class BatchEnv:
         circle = np.asarray(spec["circle"], bool)
         self.is_circle = tb(circle)
         self.cir_obj = tl(np.flatnonzero(circle))  # (C,)
-        self.cir_radius = t(np.asarray(spec["radius"])[circle])
+        self.cir_radius = t(pw("radius")[:, circle])  # (B, C)
         self.cir_rin = self.cir_radius * rin
-        self.cir_center_local = t(np.asarray(spec["center"])[circle])
+        self.cir_center_local = t(pw("center")[:, circle])  # (B, C, 2)
         self.C = int(circle.sum())
         pol = np.flatnonzero(~circle)
         self.pol_obj = tl(pol)
         self.P = len(pol)
         V = max([len(spec["verts"][i]) for i in pol] + [2])
-        pv = np.zeros((self.P, V, 2))
-        pn = np.zeros(self.P, int)
-        for k, i in enumerate(pol):
-            v = spec["verts"][i]
-            pv[k, : len(v)] = v
-            pv[k, len(v) :] = v[-1]
-            pn[k] = len(v)
-        self.pol_verts, self.pol_n, self.pol_closed = (
-            t(pv),
-            tl(pn),
-            tb(np.asarray(spec["closed"])[pol]),
+        pn = np.array([len(spec["verts"][i]) for i in pol], dtype=int)
+        pvs = np.zeros(
+            (n_scene, self.P, V, 2)
+        )  # vertices of every scene, padded with the last one
+        for w, sp in enumerate(specs):
+            for k, i in enumerate(pol):
+                v = sp["verts"][i]
+                pvs[w, k, : len(v)] = v
+                pvs[w, k, len(v) :] = v[-1]
+        valid = (np.arange(V)[None] < pn[:, None])[None, :, :, None]  # (1, P, V, 1)
+        cen = (pvs * valid).sum(2) / np.maximum(pn, 1)[None, :, None]
+        bound = (
+            (np.hypot(*np.moveaxis(pvs - cen[:, :, None], -1, 0)) * valid[..., 0]).max(
+                2
+            )
+            if self.P
+            else np.zeros((n_scene, 0))
         )
-        cen = np.array([pv[k, : pn[k]].mean(axis=0) for k in range(self.P)]).reshape(
-            -1, 2
-        )
-        self.pol_center_local = t(cen)
-        self.pol_bound = t(
-            [np.hypot(*(pv[k, : pn[k]] - cen[k]).T).max() for k in range(self.P)]
-        )
+        tile = num_envs // n_scene
+        self.pol_verts = t(np.tile(pvs, (tile, 1, 1, 1)))  # (B, P, V, 2)
+        self.pol_n, self.pol_closed = tl(pn), tb(np.asarray(spec["closed"])[pol])
+        self.pol_center_local = t(np.tile(cen, (tile, 1, 1)))  # (B, P, 2)
+        self.pol_bound = t(np.tile(bound, (tile, 1)))  # (B, P)
+        pv = pvs[0]
         # object -> its slot among the circles / vertex shapes
         slot = np.zeros(n_obj, int)
         slot[circle] = np.arange(self.C)
         slot[~circle] = np.arange(self.P)
         self.slot = tl(slot)
         # edges of the vertex shapes, as a flat list of segments in the local frame
-        so, sa, sb = [], [], []
+        so, sv0, sv1 = [], [], []
         for k, i in enumerate(pol):
             n, closed = pn[k], bool(spec["closed"][i])
             for e in range(n if closed else n - 1):
                 so.append(k)
-                sa.append(pv[k, e])
-                sb.append(pv[k, (e + 1) % n])
+                sv0.append(e)
+                sv1.append((e + 1) % n)
         self.seg_pol = tl(so)
-        self.seg_a_local, self.seg_b_local = (
-            t(np.array(sa).reshape(-1, 2)),
-            t(np.array(sb).reshape(-1, 2)),
+        self.seg_a_local = (
+            self.pol_verts[:, so, sv0] if len(so) else t(np.zeros((num_envs, 0, 2)))
+        )  # (B, G, 2)
+        self.seg_b_local = (
+            self.pol_verts[:, so, sv1] if len(so) else t(np.zeros((num_envs, 0, 2)))
         )
+        del pv
         seg_obj = self.pol_obj[self.seg_pol] if len(so) else tl([])
         self.seg_obj = seg_obj
         vis = ~self.unobstructed
@@ -503,19 +572,27 @@ class BatchEnv:
 
     # ------------------------------------------------------------ constructors
     @classmethod
+    def from_envs(cls, envs, num_envs: int | None = None, **kwargs) -> BatchEnv:
+        """One world per CPU environment (repeated when ``num_envs`` is a multiple of their number): the
+        environments must contain the same objects, but poses, goals and sizes may differ, e.g. scenes built
+        from the same YAML with random obstacle placement, or with different obstacle fields."""
+        return cls([spec_from_env(e) for e in envs], num_envs=num_envs, **kwargs)
+
+    @classmethod
     def from_env(cls, env, num_envs: int = 1, **kwargs) -> BatchEnv:
         """Copy a CPU :class:`irsim.env.EnvBase` (as built by :func:`irsim.make`) to ``num_envs`` worlds."""
         return cls(spec_from_env(env), num_envs=num_envs, **kwargs)
 
     # ---------------------------------------------------------------- geometry
     def _transform(self, obj, local):
-        """World coordinates of ``local (n, 2)`` points attached to the objects ``obj (n,)`` -> ``(B, n, 2)``."""
+        """World coordinates of the points ``local (n, 2)`` or ``(B, n, 2)`` attached to the objects ``obj (n,)``
+        -> ``(B, n, 2)``."""
         x, y, th = self.state[:, obj, 0], self.state[:, obj, 1], self.state[:, obj, 2]
         c, s = torch.cos(th), torch.sin(th)
         return torch.stack(
             (
-                local[:, 0] * c - local[:, 1] * s + x,
-                local[:, 0] * s + local[:, 1] * c + y,
+                local[..., 0] * c - local[..., 1] * s + x,
+                local[..., 0] * s + local[..., 1] * c + y,
             ),
             -1,
         )
@@ -534,13 +611,17 @@ class BatchEnv:
         if self.seg_obj.numel():
             if static or not hasattr(self, "sseg_a"):
                 idx = torch.nonzero(self.seg_static).flatten()
-                self.sseg_a = self._transform(self.seg_obj[idx], self.seg_a_local[idx])
-                self.sseg_b = self._transform(self.seg_obj[idx], self.seg_b_local[idx])
+                self.sseg_a = self._transform(
+                    self.seg_obj[idx], self.seg_a_local[:, idx]
+                )
+                self.sseg_b = self._transform(
+                    self.seg_obj[idx], self.seg_b_local[:, idx]
+                )
                 self.sseg_box = self._boxes(self.sseg_a, self.sseg_b)
             idx = torch.nonzero(self.seg_moving).flatten()
             self.mseg_owner = self.seg_obj[idx]
-            self.mseg_a = self._transform(self.mseg_owner, self.seg_a_local[idx])
-            self.mseg_b = self._transform(self.mseg_owner, self.seg_b_local[idx])
+            self.mseg_a = self._transform(self.mseg_owner, self.seg_a_local[:, idx])
+            self.mseg_b = self._transform(self.mseg_owner, self.seg_b_local[:, idx])
             self.mseg_box = self._boxes(self.mseg_a, self.mseg_b)
 
     @staticmethod
@@ -560,8 +641,8 @@ class BatchEnv:
         ``(V (K, m, 2), n (K,), closed (K,))`` with ``m`` = 64 when a circle is involved."""
         K = obj.shape[0]
         circ = self.is_circle[obj]
-        m = self.M if bool(circ.any()) else self.pol_verts.shape[1]
-        m = max(m, self.pol_verts.shape[1]) if self.P else m
+        m = self.M if bool(circ.any()) else self.pol_verts.shape[2]
+        m = max(m, self.pol_verts.shape[2]) if self.P else m
         V = torch.zeros(K, m, 2, dtype=self.dtype, device=self.device)
         n = torch.zeros(K, dtype=torch.long, device=self.device)
         closed = torch.ones(K, dtype=torch.bool, device=self.device)
@@ -571,8 +652,8 @@ class BatchEnv:
             k = torch.nonzero(circ).flatten()
             sl = self.slot[obj[k]]
             loc = (
-                self.unit_verts[None] * self.cir_radius[sl][:, None, None]
-                + self.cir_center_local[sl][:, None]
+                self.unit_verts[None] * self.cir_radius[bi[k], sl][:, None, None]
+                + self.cir_center_local[bi[k], sl][:, None]
             )
             V[k, : self.M] = torch.stack(
                 (
@@ -585,7 +666,7 @@ class BatchEnv:
         if bool((~circ).any()):
             k = torch.nonzero(~circ).flatten()
             sl = self.slot[obj[k]]
-            loc = self.pol_verts[sl]
+            loc = self.pol_verts[bi[k], sl]
             w = torch.stack(
                 (
                     loc[..., 0] * c[k] - loc[..., 1] * s[k] + st[k, 0:1],
@@ -669,25 +750,25 @@ class BatchEnv:
             self.arrive = self.arrive & ~w
         lp = active & self.arrive & self.loop[None]
         if bool(lp.any()):
-            multi = lp & (self.n_init_goals > 1)[None]
-            single = lp & (self.n_init_goals == 1)[None]
-            there_and_back = self.init_goals[None].expand(self.B, -1, -1, -1).clone()
-            there_and_back[:, :, 1] = self.init_state[None]
+            multi = lp & (self.n_init_goals > 1)
+            single = lp & (self.n_init_goals == 1)
+            there_and_back = self.init_goals.clone()
+            there_and_back[:, :, 1] = self.init_state
             self.goals = torch.where(
                 multi[..., None, None],
-                self.init_goals[None],
+                self.init_goals,
                 torch.where(single[..., None, None], there_and_back, self.goals),
             )
             two = torch.full_like(self.n_goals, 2)
             self.n_goals = torch.where(
                 multi,
-                self.n_init_goals[None].expand_as(two),
+                self.n_init_goals,
                 torch.where(single, two, self.n_goals),
             )
             keep = torch.where(self.arrive_state, 3, 2)[None].expand_as(two)
             self.goal_dim = torch.where(
                 multi,
-                self.init_goal_dim[None].expand_as(two),
+                self.init_goal_dim,
                 torch.where(single, keep, self.goal_dim),
             )
             self.goal_index = torch.where(
@@ -860,15 +941,15 @@ class BatchEnv:
             return hit.any(-1)
         # bounding circles of every object
         cen = torch.zeros(B, n_obj, 2, dtype=self.dtype, device=dev)
-        rad = torch.zeros(n_obj, dtype=self.dtype, device=dev)
-        rin = torch.zeros(n_obj, dtype=self.dtype, device=dev)
+        rad = torch.zeros(B, n_obj, dtype=self.dtype, device=dev)
+        rin = torch.zeros(B, n_obj, dtype=self.dtype, device=dev)
         if self.C:
             cen[:, self.cir_obj] = self.cir_center
-            rad[self.cir_obj] = self.cir_radius
-            rin[self.cir_obj] = self.cir_rin
+            rad[:, self.cir_obj] = self.cir_radius
+            rin[:, self.cir_obj] = self.cir_rin
         if self.P:
             cen[:, self.pol_obj] = self.pol_center
-            rad[self.pol_obj] = self.pol_bound
+            rad[:, self.pol_obj] = self.pol_bound
         mov = self.moving_index
         if self._static_dirty:
             self._static_hit = self._pair_hits(
@@ -902,17 +983,12 @@ class BatchEnv:
             differ = differ & (
                 self.static[None, None] | (other > subjects[None, :, None])
             )
-        near = differ & (dist <= rad[subjects][None, :, None] + rad[None, None])
+        near = differ & (dist <= rad[:, subjects, None] + rad[:, None])
         circ_s, circ_o = (
             self.is_circle[subjects][None, :, None],
             self.is_circle[None, None],
         )
-        sure = (
-            near
-            & circ_s
-            & circ_o
-            & (dist <= rin[subjects][None, :, None] + rin[None, None])
-        )
+        sure = near & circ_s & circ_o & (dist <= rin[:, subjects, None] + rin[:, None])
         maybe = near & ~sure
         bi, si, oi = torch.nonzero(sure, as_tuple=True)
         out[bi, subjects[si], oi] = True
@@ -1040,10 +1116,10 @@ class BatchEnv:
     def _cast_circles(self, bi, Og, D, best, K, rmax, obj):
         M, dev = self.M, self.device
         cen_s = self.cir_center[bi]  # (Q, C, 2)
-        rad = self.cir_radius
+        rad = self.cir_radius  # (B, C)
         dx = Og[:, None, 0] - cen_s[..., 0]
         dy = Og[:, None, 1] - cen_s[..., 1]
-        near = (dx * dx + dy * dy <= (rmax + rad[None]) ** 2) & self.cir_visible[None]
+        near = (dx * dx + dy * dy <= (rmax + rad[bi]) ** 2) & self.cir_visible[None]
         near = near & (self.cir_obj[None] != obj[:, None])  # not the sensor's own body
         qi, ci = torch.nonzero(near, as_tuple=True)
         if qi.shape[0] == 0:
@@ -1053,7 +1129,7 @@ class BatchEnv:
         for p0 in range(0, qi.shape[0], block):
             q, c = qi[p0 : p0 + block], ci[p0 : p0 + block]
             w = bi[q]
-            Op, Dp, cen, r = Og[q], D[q], self.cir_center[w, c], rad[c]
+            Op, Dp, cen, r = Og[q], D[q], self.cir_center[w, c], rad[w, c]
             oc = Op - cen
             bq = oc[:, None, 0] * Dp[..., 0] + oc[:, None, 1] * Dp[..., 1]
             cc = (oc[:, 0] ** 2 + oc[:, 1] ** 2 - r * r)[:, None]

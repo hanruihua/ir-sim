@@ -449,3 +449,101 @@ def test_motion_and_angle_noise_have_the_cpu_statistics(tmp_path):
     # angle noise: the scans of identical worlds differ where the wall is seen obliquely
     spread = genv.lidar[:, 0].std(0)
     assert float(spread.max()) > 1e-3
+
+
+SCENE = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: stop}
+robot:
+  - number: 3
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: %(r)s}
+    state: %(starts)s
+    goal: %(goals)s
+    vel_max: [1.2, 1.5]
+    behavior: {name: dash}
+    sensors:
+      - {name: lidar2d, range_max: 6, angle_range: 6.28, number: 40}
+obstacle:
+  - number: 4
+    distribution: {name: manual}
+    state: %(obs)s
+    shape:
+      - {name: circle, radius: %(c)s}
+      - {name: rectangle, length: %(l)s, width: 0.7}
+      - {name: polygon, vertices: %(poly)s}
+      - {name: linestring, vertices: %(line)s}
+"""
+
+
+def test_a_different_scene_in_every_world(tmp_path):
+    variants = [
+        {
+            "r": 0.25,
+            "starts": "[[2, 2, 0], [2, 10, 0], [2, 17, 0]]",
+            "goals": "[[17, 17, 0], [17, 10, 0], [17, 3, 0]]",
+            "obs": "[[9, 9, 0], [12, 5, 0.4], [6, 13, 0], [0, 0, 0]]",
+            "c": 0.8,
+            "l": 2.0,
+            "poly": "[[0, 0], [1.5, 0], [1.5, 0.5], [0.5, 0.5], [0.5, 1.5], [0, 1.5]]",
+            "line": "[[13, 12], [15, 15], [17, 13]]",
+        },
+        {
+            "r": 0.35,
+            "starts": "[[17, 3, 3.1], [3, 3, 1.0], [10, 2, 1.5]]",
+            "goals": "[[3, 16, 0], [16, 16, 0], [10, 18, 0]]",
+            "obs": "[[10, 10, 0], [5, 9, -0.7], [13, 7, 1.1], [0, 0, 0]]",
+            "c": 1.4,
+            "l": 3.0,
+            "poly": "[[0, 0], [2.0, 0], [2.0, 0.4], [0.4, 0.4], [0.4, 2.0], [0, 2.0]]",
+            "line": "[[4, 13], [8, 15], [12, 14]]",
+        },
+        {
+            "r": 0.2,
+            "starts": "[[4, 16, -1.0], [10, 17, -1.5], [16, 16, -2.0]]",
+            "goals": "[[15, 2, 0], [10, 2, 0], [4, 3, 0]]",
+            "obs": "[[7, 8, 0], [13, 11, 1.5], [9, 12, 2.0], [0, 0, 0]]",
+            "c": 0.5,
+            "l": 1.2,
+            "poly": "[[0, 0], [1.0, 0], [1.0, 0.3], [0.3, 0.3], [0.3, 1.0], [0, 1.0]]",
+            "line": "[[2, 6], [6, 5], [9, 6.5]]",
+        },
+    ]
+    envs = [
+        _make(tmp_path, SCENE % v, name=f"scene{k}.yaml")
+        for k, v in enumerate(variants)
+    ]
+    genv = BatchEnv.from_envs(envs, num_envs=6, device="cpu", dtype=torch.float64)
+    assert genv.B == 6
+    for _ in range(250):
+        genv.step()
+        for env in envs:
+            env.step()
+        for b in range(6):
+            env = envs[b % 3]
+            for i, o in enumerate(env.objects):
+                assert (
+                    np.abs(
+                        genv.state[b, i, : o.state_dim].numpy() - o.state.ravel()
+                    ).max()
+                    < 1e-9
+                )
+                assert bool(genv.collision[b, i]) == bool(o.collision_flag)
+                assert bool(genv.arrive[b, i]) == bool(o.arrive_flag)
+            for k, i in enumerate(genv.sensor_groups[0]["obj"].tolist()):
+                assert (
+                    np.abs(
+                        genv.lidar[b, k].numpy() - env.objects[i].sensors[0].range_data
+                    ).max()
+                    < 1e-7
+                )
+    # the scenes really differ
+    assert not torch.allclose(genv.state[0], genv.state[1])
+    assert not torch.allclose(genv.lidar[0], genv.lidar[2])
+
+
+def test_scenes_with_different_objects_are_refused(tmp_path):
+    a = _make(tmp_path, MIXED, name="a.yaml")
+    b = _make(tmp_path, CROWD, name="b.yaml")
+    with pytest.raises(ValueError, match="differs from scene 0"):
+        BatchEnv.from_envs([a, b], device="cpu")
