@@ -1102,3 +1102,130 @@ def test_a_user_behaviour_runs_on_the_cpu_of_every_world(tmp_path):
     # one CPU environment per world is required: the behaviours keep their own state
     with pytest.raises(ValueError, match="one CPU environment per world"):
         BatchEnv.from_envs([make()], num_envs=3, cpu_behaviors=True, device="cpu")
+
+
+DOPPLER = """
+world: {height: 16, width: 16, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [2.5, 8.3, 0.1]
+    goal: [13.5, 7.6, 0]
+    vel_max: [1.0, 1.5]
+    behavior: {name: dash}
+    sensors:
+      - {name: lidar2d, range_min: 0.2, range_max: 7, angle_range: 6.28, number: 60, has_velocity: true}
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.3}
+    state: [8.1, 2.4, 1.0]
+    goal: [7.6, 13.5, 0]
+    vel_max: [1.0, 1.0]
+    behavior: {name: dash}
+    sensors:
+      - {name: fmcw_lidar2d, range_min: 0.2, range_max: 7, angle_range: 6.28, number: 48}
+  - kinematics: {name: diff}
+    shape: {name: rectangle, length: 0.8, width: 0.5}
+    state: [13.4, 12.6, -2.4]
+    goal: [3.1, 3.3, 0]
+    vel_max: [1.0, 1.5]
+    behavior: {name: dash}
+    sensors:
+      - {name: fmcw_lidar2d, range_min: 0.2, range_max: 7, angle_range: 3.14, number: 30, motion_compensate: true, offset: [0.2, 0, 0]}
+obstacle:
+  - number: 3
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.4}
+    state: [[5.2, 11.1, 0], [11.3, 4.2, 0], [7.9, 7.6, 0]]
+    goal: [[11.8, 3.9, 0], [4.6, 11.7, 0], [12.2, 12.1, 0]]
+    vel_max: [0.8, 0.8]
+    behavior: {name: dash}
+  - kinematics: {name: diff}
+    shape: {name: rectangle, length: 1.0, width: 0.6}
+    state: [3.6, 4.4, 0.8]
+    goal: [12.6, 10.9, 0]
+    vel_max: [0.7, 1.0]
+    behavior: {name: dash}
+  - number: 2
+    distribution: {name: manual}
+    state: [[6.1, 5.3, 0.3], [10.4, 9.8, 0.9]]
+    shape:
+      - {name: circle, radius: 0.6}
+      - {name: rectangle, length: 1.2, width: 0.7}
+  - shape: {name: linestring, vertices: [[4.1, 13.2], [8.3, 14.4]]}
+    state: [0, 0, 0]
+"""
+
+
+@pytest.mark.parametrize("device", _devices())
+def test_lidar_velocity_and_doppler_match_cpu(tmp_path, device):
+    """``lidar2d`` with ``has_velocity`` (velocity of the object every beam ends on) and ``fmcw_lidar2d`` (that
+    velocity along the beam, relative to the sensor or motion-compensated), among moving and static objects."""
+    env = _make(tmp_path, DOPPLER)
+    genv = env.to_gpu(num_envs=2, device=device, dtype=torch.float64)
+    kinds = [
+        (g["kind"], g["has_velocity"], g["motion_compensate"])
+        for g in genv.sensor_groups
+    ]
+    assert sorted(kinds) == [
+        ("fmcw_lidar2d", False, False),
+        ("fmcw_lidar2d", False, True),
+        ("lidar2d", True, False),
+    ]
+    moving_returns = 0
+    for _ in range(150):
+        env.step()
+        genv.step()
+        for g in genv.sensor_groups:
+            sensor = env.objects[int(g["obj"][0])].sensors[g["pos"][0]]
+            assert (
+                np.abs(g["ranges"][1, 0].cpu().numpy() - sensor.range_data).max() < 1e-7
+            )
+            assert (g["valid"][1, 0].cpu().numpy() == sensor.valid).all()
+            if g["has_velocity"]:
+                got = g["velocity"][1, 0].cpu().numpy()
+                assert np.abs(got - sensor.velocity.T).max() < 1e-9
+                moving_returns += int((np.abs(got).sum(-1) > 0).sum())
+            else:
+                got = g["radial_velocity"][1, 0].cpu().numpy()
+                assert np.abs(got - sensor.radial_velocity).max() < 1e-9
+                moving_returns += int((np.abs(got) > 0).sum())
+    assert moving_returns > 2000  # beams did end on moving objects
+    assert genv.lidar_velocity.shape == (2, 1, 60, 2)
+    assert [tuple(v.shape) for v in genv.radial_velocity] == [(2, 1, 48), (2, 1, 30)]
+    # written back for rendering
+    probe = _make(tmp_path, DOPPLER, name="probe.yaml")
+    genv.sync_to(probe, 0)
+    for o, ref in zip(probe.robot_list, env.robot_list, strict=True):
+        if o.sensors[0].sensor_type == "fmcw_lidar2d":
+            assert (
+                np.abs(
+                    o.sensors[0].radial_velocity - ref.sensors[0].radial_velocity
+                ).max()
+                < 1e-9
+            )
+        else:
+            assert np.abs(o.sensors[0].velocity - ref.sensors[0].velocity).max() < 1e-9
+
+
+def test_doppler_noise_is_drawn_on_the_device(tmp_path):
+    text = DOPPLER.replace("number: 48}", "number: 48, velocity_noise_std: 0.05}")
+    env = _make(tmp_path, text)
+    genv = env.to_gpu(num_envs=64, device="cpu", dtype=torch.float64, seed=3)
+    clean = _make(tmp_path, DOPPLER, name="clean.yaml").to_gpu(
+        num_envs=1, device="cpu", dtype=torch.float64
+    )
+    for _ in range(40):
+        genv.step()
+        clean.step()
+    noisy = next(g for g in genv.sensor_groups if g["velocity_std"] > 0)
+    exact = next(
+        g
+        for g in clean.sensor_groups
+        if g["kind"] == "fmcw_lidar2d" and not g["motion_compensate"]
+    )
+    valid = noisy["valid"][:, 0]
+    error = (noisy["radial_velocity"][:, 0] - exact["radial_velocity"][0, 0])[valid]
+    assert abs(float(error.std()) - 0.05) < 0.01
+    assert abs(float(error.mean())) < 0.01
+    assert not noisy["radial_velocity"][:, 0][~valid].any()

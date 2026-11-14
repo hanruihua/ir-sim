@@ -23,8 +23,10 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   objects;
 * goals (one or several way-points), ``arrive_mode`` ``position`` / ``state``, arrive / collision / stop flags,
   ``done``;
-* ``lidar2d`` sensors with their own beam number, range, field of view and mounting offset; range noise is
-  drawn on the device (same distribution, not the same numbers as the CPU);
+* ``lidar2d`` sensors with their own beam number, range, field of view and mounting offset, and with
+  ``has_velocity`` (:attr:`BatchEnv.lidar_velocity`); ``fmcw_lidar2d`` sensors with their Doppler velocity per
+  beam, motion-compensated or not (:attr:`BatchEnv.radial_velocity`); range and velocity noise are drawn on
+  the device (same distribution, not the same numbers as the CPU);
 * the ``dash`` behaviour of every kinematics, with ``wander`` (a new random goal on arrival) and ``loop``
   (way-points repeated, or goal and start pose alternated);
 * the ``rvo`` behaviour of ``diff`` and ``omni`` objects (:mod:`irsim.gpu.rvo`): modes ``rvo``, ``hrvo`` and
@@ -50,7 +52,7 @@ kinematics, collisions and sensors stay on the device. That is exact and needs n
 per world, so it suits tens of worlds.
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
+grid maps, the ``contact2d`` sensor.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -64,7 +66,7 @@ from collections import deque
 import numpy as np
 import torch
 
-from irsim.gpu.rvo import rvo_velocity
+from irsim.gpu.rvo import rvo_velocity, velocity_xy
 from irsim.gpu.sfm import PARAMS as SFM_PARAMS
 from irsim.gpu.sfm import read_params as read_sfm_params
 from irsim.gpu.sfm import sfm_group_velocity, sfm_velocity
@@ -326,18 +328,22 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
             raise NotImplementedError(
                 f"BatchEnv: shape '{o.shape}' ({geom.geom_type}) of {o.name} is not supported"
             )
-        for sensor in o.sensors:
-            if getattr(sensor, "sensor_type", None) != "lidar2d":
+        for pos, sensor in enumerate(o.sensors):
+            kind = getattr(sensor, "sensor_type", None)
+            if kind not in ("lidar2d", "fmcw_lidar2d"):
                 raise NotImplementedError(
-                    f"BatchEnv: sensor '{getattr(sensor, 'sensor_type', type(sensor).__name__)}' is not supported"
-                )
-            if sensor.has_velocity:
-                raise NotImplementedError(
-                    "BatchEnv: LiDAR has_velocity is not supported"
+                    f"BatchEnv: sensor '{kind or type(sensor).__name__}' is not supported"
                 )
             s["sensors"].append(
                 {
                     "obj": i,
+                    "pos": pos,
+                    "kind": kind,
+                    "has_velocity": bool(sensor.has_velocity),
+                    "motion_compensate": bool(
+                        getattr(sensor, "motion_compensate", False)
+                    ),
+                    "velocity_std": float(getattr(sensor, "velocity_noise_std", 0.0)),
                     "number": int(sensor.number),
                     "range_min": float(sensor.range_min),
                     "range_max": float(sensor.range_max),
@@ -763,13 +769,36 @@ class BatchEnv:
                 tuple(np.round(sen["offset"], 12)),
                 sen["std"],
                 sen["angle_std"],
+                sen["kind"],
+                sen["has_velocity"],
+                sen["motion_compensate"],
+                sen["velocity_std"],
             )
-            groups.setdefault(key, []).append(sen["obj"])
+            groups.setdefault(key, []).append((sen["obj"], sen["pos"]))
         self.sensor_groups = []
-        for (number, rmin, rmax, amin, amax, offset, std, astd), objs in groups.items():
+        for (
+            number,
+            rmin,
+            rmax,
+            amin,
+            amax,
+            offset,
+            std,
+            astd,
+            kind,
+            has_velocity,
+            compensate,
+            vstd,
+        ), carriers in groups.items():
+            objs = [c[0] for c in carriers]
             self.sensor_groups.append(
                 {
                     "obj": tl(objs),
+                    "pos": [c[1] for c in carriers],
+                    "kind": kind,
+                    "has_velocity": has_velocity,
+                    "motion_compensate": compensate,
+                    "velocity_std": vstd,
                     "K": number,
                     "range_min": rmin,
                     "range_max": rmax,
@@ -859,6 +888,7 @@ class BatchEnv:
                     self.seg_obj[idx], self.seg_b_local[:, idx]
                 )
                 self.sseg_box = self._boxes(self.sseg_a, self.sseg_b)
+                self.sseg_owner = self.seg_obj[idx]
             idx = torch.nonzero(self.seg_moving).flatten()
             self.mseg_owner = self.seg_obj[idx]
             self.mseg_a = self._transform(self.mseg_owner, self.seg_a_local[:, idx])
@@ -1383,7 +1413,8 @@ class BatchEnv:
     # ------------------------------------------------------------------- lidar
     def _sensor_step(self):
         for g in self.sensor_groups:
-            g["ranges"], g["valid"] = self._cast(g)
+            g["ranges"], g["valid"], extra = self._cast(g)
+            g.update(extra)
 
     def _cast(self, g, pairs=None):
         """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``; with
@@ -1414,6 +1445,13 @@ class BatchEnv:
         best = torch.full(
             (bi.shape[0] * K,), float("inf"), dtype=self.dtype, device=dev
         )
+        # the object every beam ends on, only for sensors that report its velocity
+        fmcw = g["kind"] == "fmcw_lidar2d"
+        hit_obj = (
+            torch.full((bi.shape[0] * K,), -1, dtype=torch.long, device=dev)
+            if (g["has_velocity"] or fmcw)
+            else None
+        )
         if self.seg_obj.numel():
             if self.sseg_a.shape[1]:
                 self._cast_segments(
@@ -1428,6 +1466,8 @@ class BatchEnv:
                     self.sseg_box,
                     None,
                     obj,
+                    hit_obj,
+                    self.sseg_owner,
                 )
             if self.mseg_a.shape[1]:
                 self._cast_segments(
@@ -1442,9 +1482,11 @@ class BatchEnv:
                     self.mseg_box,
                     self.mseg_owner,
                     obj,
+                    hit_obj,
+                    self.mseg_owner,
                 )
         if self.C and bool(self.cir_visible.any()):
-            self._cast_circles(bi, Og, D, best, K, rmax, obj)
+            self._cast_circles(bi, Og, D, best, K, rmax, obj, hit_obj)
         hit = torch.isfinite(best).view(shape)
         ranges = torch.where(
             hit,
@@ -1460,15 +1502,58 @@ class BatchEnv:
             )
             ranges = torch.where(hit, ranges + noise, ranges)
         valid = hit & (ranges >= g["range_min"]) & (ranges <= rmax)
-        return torch.clamp(ranges, min=g["range_min"], max=rmax), valid
+        extra = {}
+        if hit_obj is not None:
+            target = hit_obj.view(-1, K)
+            vxy = velocity_xy(self)  # (B, n_obj, 2)
+            tv = vxy[bi[:, None].expand(-1, K), target.clamp(min=0)]
+            tv = torch.where((target >= 0)[..., None], tv, torch.zeros_like(tv))
+            if g[
+                "has_velocity"
+            ]:  # Lidar2D._assign_velocities: the velocity of the object a beam ends on
+                extra["velocity"] = tv.view(*shape, 2)
+            if fmcw:  # FMCWLidar2D: that velocity along the beam, relative to the sensor unless compensated
+                rel = tv if g["motion_compensate"] else tv - vxy[bi, obj][:, None]
+                radial = (rel * D).sum(-1).view(shape)
+                if g["velocity_std"] > 0:
+                    radial = radial + g["velocity_std"] * torch.randn(
+                        radial.shape,
+                        generator=self.generator,
+                        dtype=self.dtype,
+                        device=dev,
+                    )
+                extra["radial_velocity"] = torch.where(
+                    valid, radial, torch.zeros_like(radial)
+                )
+        return torch.clamp(ranges, min=g["range_min"], max=rmax), valid, extra
 
-    def _fold(self, best, qi, t, K):
+    def _fold(self, best, qi, t, K, hit_obj=None, owner=None):
         idx = (qi * K)[:, None] + torch.arange(K, device=self.device)[None]
         best.scatter_reduce_(
             0, idx.reshape(-1), t.reshape(-1), reduce="amin", include_self=True
         )
+        if (
+            hit_obj is not None
+        ):  # the candidates that are now the nearest return of their beam
+            win = torch.isfinite(t) & (t == best[idx])
+            hit_obj[idx[win]] = owner[:, None].expand(-1, K)[win]
 
-    def _cast_segments(self, bi, Og, D, best, K, rmax, seg_a, seg_b, box, owner, obj):
+    def _cast_segments(
+        self,
+        bi,
+        Og,
+        D,
+        best,
+        K,
+        rmax,
+        seg_a,
+        seg_b,
+        box,
+        owner,
+        obj,
+        hit_obj=None,
+        seg_owner=None,
+    ):
         ox, oy = Og[:, 0:1], Og[:, 1:2]
         bx = box[bi]  # (Q, G, 4)
         near = (
@@ -1491,9 +1576,11 @@ class BatchEnv:
                 seg_b[w, gseg][:, None],
                 rmax,
             )
-            self._fold(best, q, t, K)
+            self._fold(
+                best, q, t, K, hit_obj, None if hit_obj is None else seg_owner[gseg]
+            )
 
-    def _cast_circles(self, bi, Og, D, best, K, rmax, obj):
+    def _cast_circles(self, bi, Og, D, best, K, rmax, obj, hit_obj=None):
         M, dev = self.M, self.device
         cen_s = self.cir_center[bi]  # (Q, C, 2)
         rad = self.cir_radius  # (B, C)
@@ -1584,7 +1671,7 @@ class BatchEnv:
                 )
             t = torch.full((q.shape[0], K), float("inf"), dtype=self.dtype, device=dev)
             t[pi_, ki] = t_q
-            self._fold(best, q, t, K)
+            self._fold(best, q, t, K, hit_obj, self.cir_obj[c])
 
     # ------------------------------------------------------------- user access
     @property
@@ -1598,6 +1685,24 @@ class BatchEnv:
         configuration (``sensor_groups[k]["obj"]`` gives the objects that carry them)."""
         r = [g["ranges"] for g in self.sensor_groups]
         return r[0] if len(r) == 1 else r
+
+    @property
+    def lidar_velocity(self):
+        """World-frame velocity of the object every beam ends on, ``(B, S, K, 2)`` (zero without a hit), for the
+        ``lidar2d`` sensors with ``has_velocity``; a list when they have several configurations."""
+        v = [g["velocity"] for g in self.sensor_groups if g["has_velocity"]]
+        return v[0] if len(v) == 1 else v
+
+    @property
+    def radial_velocity(self):
+        """Doppler velocity along every beam of the ``fmcw_lidar2d`` sensors, ``(B, S, K)`` (zero for invalid
+        beams); a list when they have several configurations."""
+        v = [
+            g["radial_velocity"]
+            for g in self.sensor_groups
+            if g["kind"] == "fmcw_lidar2d"
+        ]
+        return v[0] if len(v) == 1 else v
 
     def done(self, mode: str = "all"):
         """``(B,)``: all / any robots of the world arrived or stopped, as :meth:`irsim.env.EnvBase.done`."""
@@ -1706,7 +1811,9 @@ class BatchEnv:
         for grp in self.sensor_groups:
             bi, si = torch.nonzero(mask[:, grp["obj"]], as_tuple=True)
             if bi.numel():
-                ranges, valid = self._cast(grp, (bi, si))
+                ranges, valid, extra = self._cast(grp, (bi, si))
+                for name, value in extra.items():
+                    grp[name][bi, si] = value
                 grp["ranges"][bi, si] = ranges
                 grp["valid"][bi, si] = valid
 
@@ -1733,11 +1840,13 @@ class BatchEnv:
             )
         for g in self.sensor_groups:
             r, v = g["ranges"][b].double().cpu().numpy(), g["valid"][b].cpu().numpy()
-            for k, i in enumerate(g["obj"].tolist()):
-                for sensor in env.objects[i].sensors:
-                    if (
-                        getattr(sensor, "sensor_type", None) == "lidar2d"
-                        and sensor.number == g["K"]
-                    ):
-                        sensor.range_data[:] = r[k]
-                        sensor.valid[:] = v[k]
+            for k, (i, pos) in enumerate(zip(g["obj"].tolist(), g["pos"], strict=True)):
+                sensor = env.objects[i].sensors[pos]
+                sensor.range_data[:] = r[k]
+                sensor.valid[:] = v[k]
+                if g["has_velocity"]:
+                    sensor.velocity[:] = g["velocity"][b, k].double().cpu().numpy().T
+                if g["kind"] == "fmcw_lidar2d":
+                    sensor.radial_velocity[:] = (
+                        g["radial_velocity"][b, k].double().cpu().numpy()
+                    )
