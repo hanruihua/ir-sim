@@ -43,8 +43,14 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   itself; per-world states and goals; a different scene in every world
   (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
 
+Behaviours without a tensor version - the ``orca`` group behaviour (it runs the ``pyrvo`` library) and behaviours
+registered by the user - are refused at transfer unless ``cpu_behaviors=True`` is passed: then every world keeps
+its CPU environment, which computes those velocities at each step from the world's current state, while
+kinematics, collisions and sensors stay on the device. That is exact and needs no port, but costs a Python pass
+per world, so it suits tens of worlds.
+
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-the ``orca`` group behaviour, grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
+grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -53,6 +59,7 @@ the ``orca`` group behaviour, grid maps, sensors other than ``lidar2d``, LiDAR `
 from __future__ import annotations
 
 import math
+from collections import deque
 
 import numpy as np
 import torch
@@ -85,11 +92,17 @@ def _unit_circle():
     return v, ang, float(np.hypot(mid[:, 0], mid[:, 1]).min())
 
 
-def _groups_from_env(env, objs) -> list:
+_ON_CPU = (
+    "it has no tensor version; pass cpu_behaviors=True (env.to_gpu, BatchEnv.from_envs) "
+    "to let the CPU environment compute it every step"
+)
+
+
+def _groups_from_env(env, objs, cpu_behaviors=False) -> list:
     """The groups that run a ``group_behavior`` (``EnvBase._assign_group_action``), as plain data."""
     index = {id(o): i for i, o in enumerate(objs)}
     groups = []
-    for group in getattr(env, "_object_groups", []):
+    for number, group in enumerate(getattr(env, "_object_groups", [])):
         gb = getattr(group, "group_behavior", None)
         if gb is None or not gb.behavior_dict or gb.name is None:
             continue
@@ -98,10 +111,13 @@ def _groups_from_env(env, objs) -> list:
             continue
         solver = getattr(gb._invoke_func, "sfm", None)
         if gb.name != "sfm" or gb.kinematics not in ("diff", "omni") or solver is None:
-            raise NotImplementedError(
-                f"BatchEnv: group behaviour '{gb.name}' ({gb.kinematics}) of "
-                f"{objs[members[0]].name} is not supported"
-            )
+            if not cpu_behaviors:
+                raise NotImplementedError(
+                    f"BatchEnv: group behaviour '{gb.name}' ({gb.kinematics}) of "
+                    f"{objs[members[0]].name}: {_ON_CPU}"
+                )
+            groups.append({"kind": "cpu", "members": members, "group": number})
+            continue
         cfg = {
             "vmax": solver.vmax,
             "neighbor_threshold": solver.neighbor_range,
@@ -126,8 +142,9 @@ def _groups_from_env(env, objs) -> list:
     return groups
 
 
-def spec_from_env(env) -> dict:
-    """Read every object of a CPU environment into plain arrays (one world)."""
+def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
+    """Read every object of a CPU environment into plain arrays (one world). ``cpu_behaviors``: behaviours
+    without a tensor version are marked to be computed by the CPU environment instead of being refused."""
     wp = env._world_param
     mode = wp.collision_mode
     if mode not in _MODES:
@@ -136,7 +153,7 @@ def spec_from_env(env) -> dict:
         )
     objs = list(env.objects)
     n_obj = len(objs)
-    groups = _groups_from_env(env, objs)
+    groups = _groups_from_env(env, objs, cpu_behaviors)
     grouped = {i for g in groups for i in g["members"]}
     G = max(
         [len(o._goal) if o._goal is not None else 0 for o in objs]
@@ -181,6 +198,7 @@ def spec_from_env(env) -> dict:
         "init_goal_dim": np.full(n_obj, 3, int),
         "n_init_goals": np.zeros(n_obj, int),
         "init_state": np.zeros((n_obj, 3)),
+        "cpu_beh": np.zeros(n_obj, bool),
         "sfm": np.zeros(n_obj, bool),
         "sfm_params": np.zeros((n_obj, 12)),
         "groups": groups,
@@ -268,9 +286,11 @@ def spec_from_env(env) -> dict:
                 s["rvo_mode"][i] = RVO_MODES[mode]
                 s["target_roles"][i] = RVO_ROLES.get(cfg.get("target_roles", "all"), 0)
             elif beh is not None:
-                raise NotImplementedError(
-                    f"BatchEnv: behaviour '{beh}' of {o.name} ({kname}) is not supported"
-                )
+                if not cpu_behaviors:
+                    raise NotImplementedError(
+                        f"BatchEnv: behaviour '{beh}' of {o.name} ({kname}): {_ON_CPU}"
+                    )
+                s["cpu_beh"][i] = True
         st = np.asarray(o.state, float).ravel()
         s["state_dim"][i] = len(st)
         s["state"][i, : min(4, len(st))] = st[:4]
@@ -335,7 +355,7 @@ _SAME = (
     "robot", "static", "unobstructed", "kin", "state_dim", "vel_min", "vel_max", "acce", "wheelbase",
     "acker_angular", "goal_threshold", "arrive_state", "dash", "angle_tolerance", "circle", "closed",
     "kin_noise", "alpha", "wander", "loop", "rl", "rh", "rvo", "rvo_params", "rvo_mode", "target_roles",
-    "linestring", "sfm", "sfm_params",
+    "linestring", "sfm", "sfm_params", "cpu_beh",
 )  # fmt: skip
 
 
@@ -474,6 +494,7 @@ class BatchEnv:
         chunk_elements: int = 1 << 26,
         seed: int = 0,
         reactive_update: str = "sequential",
+        cpu_envs=None,
     ):
         specs = [spec] if isinstance(spec, dict) else list(spec)
         spec = specs[0]
@@ -589,13 +610,26 @@ class BatchEnv:
         self.sfm_par = t(np.asarray(spec["sfm_params"])[sfm])
         sfm_reads = reads(np.asarray(spec["target_roles"])[sfm], np.flatnonzero(sfm))
         self.sfm_disc_mask = tb(sfm_reads & ~is_line[None])
+        # behaviours without a tensor version: computed by the CPU environment of each world (see _cpu_sync)
+        on_cpu = np.asarray(spec["cpu_beh"], bool)
+        self.cpu_groups = [g for g in spec["groups"] if g["kind"] == "cpu"]
+        self._cpu_envs = list(cpu_envs) if cpu_envs is not None else None
+        if (on_cpu.any() or self.cpu_groups) and (
+            self._cpu_envs is None or len(self._cpu_envs) != num_envs
+        ):
+            raise ValueError(
+                "BatchEnv: behaviours computed on the CPU need one CPU environment per world (they keep their "
+                "own state): use BatchEnv.from_envs(envs, cpu_behaviors=True) with one environment per world"
+            )
         kind = np.full(n_obj, -1)
-        kind[rvo], kind[sfm] = 0, 1
+        kind[rvo], kind[sfm], kind[on_cpu] = 0, 1, 2
         self.reactive_kind = tl(kind)
         self.reactive_obj = tl(np.flatnonzero(kind >= 0))
         group_reads = []
         self.sfm_groups = []
         for g in spec["groups"]:
+            if g["kind"] != "sfm":
+                continue
             members = np.asarray(g["members"])
             inside = np.zeros(n_obj, bool)
             inside[members] = True
@@ -758,16 +792,37 @@ class BatchEnv:
 
     # ------------------------------------------------------------ constructors
     @classmethod
-    def from_envs(cls, envs, num_envs: int | None = None, **kwargs) -> BatchEnv:
+    def from_envs(
+        cls, envs, num_envs: int | None = None, cpu_behaviors: bool = False, **kwargs
+    ) -> BatchEnv:
         """One world per CPU environment (repeated when ``num_envs`` is a multiple of their number): the
         environments must contain the same objects, but poses, goals and sizes may differ, e.g. scenes built
-        from the same YAML with random obstacle placement, or with different obstacle fields."""
-        return cls([spec_from_env(e) for e in envs], num_envs=num_envs, **kwargs)
+        from the same YAML with random obstacle placement, or with different obstacle fields.
+
+        ``cpu_behaviors=True`` accepts behaviours that have no tensor version (``orca``, behaviours registered
+        by the user): at every step the world is written into its CPU environment, which computes those
+        velocities, and everything else stays on the device. It needs one environment per world and costs a
+        Python pass per world, so it is for tens of worlds, not thousands."""
+        envs = list(envs)
+        return cls(
+            [spec_from_env(e, cpu_behaviors) for e in envs],
+            num_envs=num_envs,
+            cpu_envs=envs if cpu_behaviors else None,
+            **kwargs,
+        )
 
     @classmethod
-    def from_env(cls, env, num_envs: int = 1, **kwargs) -> BatchEnv:
-        """Copy a CPU :class:`irsim.env.EnvBase` (as built by :func:`irsim.make`) to ``num_envs`` worlds."""
-        return cls(spec_from_env(env), num_envs=num_envs, **kwargs)
+    def from_env(
+        cls, env, num_envs: int = 1, cpu_behaviors: bool = False, **kwargs
+    ) -> BatchEnv:
+        """Copy a CPU :class:`irsim.env.EnvBase` (as built by :func:`irsim.make`) to ``num_envs`` worlds
+        (``cpu_behaviors``: see :meth:`from_envs`; with it there is one world, the environment's own)."""
+        return cls(
+            spec_from_env(env, cpu_behaviors),
+            num_envs=num_envs,
+            cpu_envs=[env] if cpu_behaviors else None,
+            **kwargs,
+        )
 
     # ---------------------------------------------------------------- geometry
     def _transform(self, obj, local):
@@ -885,6 +940,8 @@ class BatchEnv:
         ):  # group behaviours: every member from the state at the start of the step
             cmd[:, g["members"]] = sfm_group_velocity(self, g)
             commanded[:, g["members"]] = True
+        if self.cpu_groups:
+            self._cpu_group_velocity(cmd, commanded)
         reactive = (
             self.reactive_obj
         )  # objects whose behaviour reads the others at their turn
@@ -947,7 +1004,61 @@ class BatchEnv:
             m = kind == code
             if bool(m.any()):
                 out[:, m] = fn(self, torch.searchsorted(own, obj[m]))
+        m = kind == 2
+        if bool(m.any()):
+            out[:, m] = self._cpu_velocity(obj[m].tolist())
         return out
+
+    # ------------------------------------------------- behaviours computed on the CPU
+    def _cpu_sync(self, b):
+        """Write world ``b`` into its CPU environment so that a CPU behaviour reads the current state: poses,
+        velocities, flags, scans (:meth:`sync_to`) and the goals still ahead."""
+        env = self._cpu_envs[b]
+        self.sync_to(env, b)
+        goals = self.goals[b].double().cpu().numpy()
+        first, count, dim = (
+            self.goal_index[b].tolist(),
+            self.n_goals[b].tolist(),
+            self.goal_dim[b].tolist(),
+        )
+        for i, o in enumerate(env.objects):
+            o._goal = (
+                deque(goals[i, k, : dim[i]].tolist() for k in range(first[i], count[i]))
+                if count[i]
+                else None
+            )
+            o._invalidate_reactive_cache()
+        return env
+
+    def _cpu_velocity(self, objects):
+        """Commands ``(B, len(objects), 3)`` of objects whose behaviour has no tensor version, computed by
+        ``Behavior.gen_vel`` of the CPU object from the current state of its world."""
+        out = torch.zeros(self.B, len(objects), 3, dtype=self.dtype, device=self.device)
+        for b in range(self.B):
+            env = self._cpu_sync(b)
+            for k, i in enumerate(objects):
+                o = env.objects[i]
+                others = o.external_objects if o.obj_behavior.requires_neighbors else []
+                v = np.asarray(
+                    o.obj_behavior.gen_vel(o.ego_object, others), float
+                ).ravel()[:3]
+                out[b, k, : len(v)] = torch.as_tensor(v, dtype=self.dtype)
+        return out
+
+    def _cpu_group_velocity(self, cmd, commanded):
+        """Group behaviours without a tensor version (``orca``): ``ObjectGroup.gen_group_vel`` of every world's
+        CPU environment, from the state at the start of the step, as ``EnvBase._assign_group_action``."""
+        for b in range(self.B):
+            env = self._cpu_sync(b)
+            for g in self.cpu_groups:
+                actions = env._object_groups[g["group"]].gen_group_vel()
+                for i, a in zip(g["members"], actions, strict=False):
+                    if a is None:
+                        continue
+                    v = np.asarray(a, float).ravel()[:3]
+                    cmd[b, i] = 0
+                    cmd[b, i, : len(v)] = torch.as_tensor(v, dtype=self.dtype)
+                    commanded[b, i] = True
 
     def _step_sequential(self, cmd, commanded, reactive, active, limit):
         """Move the objects one after another, as ``EnvBase._objects_step`` does: a reactive object sees the

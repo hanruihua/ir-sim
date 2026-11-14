@@ -971,3 +971,134 @@ def test_sfm_float32_on_the_device(tmp_path):
     assert cpu_arrived > 0.5
     assert abs(float(arrived) - cpu_arrived) <= 0.2, (float(arrived), cpu_arrived)
     assert torch.allclose(genv.state[0], genv.state[-1], atol=1e-3)
+
+
+ORCA = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [2.5, 10.3, 0.4]
+    goal: [17.5, 9.6, 0]
+    vel_max: [1.0, 1.5]
+    behavior: {name: dash}
+    sensors:
+      - {name: lidar2d, range_min: 0.0, range_max: 6, angle_range: 6.28, number: 36}
+obstacle:
+  - number: 8
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.25}
+    state: [[4.1, 4.2, 0], [4.9, 16.1, 0], [15.4, 5.3, 0], [15.8, 15.1, 0], [10.2, 3.1, 0], [16.3, 10.4, 0], [3.6, 12.7, 0], [10.2, 17.1, 0]]
+    goal: [[15.5, 15.2, 0], [15.9, 4.6, 0], [4.9, 15.8, 0], [4.4, 4.9, 0], [10.4, 16.9, 0], [3.9, 9.2, 0], [16.1, 8.8, 0], [10.4, 2.6, 0]]
+    vel_max: [1.3, 1.3]
+    group_behavior: {name: orca, neighborDist: 8.0, maxNeighbors: 8, timeHorizon: 5.0, timeHorizonObst: 3.0, safe_radius: 0.1}
+  - number: 2
+    distribution: {name: manual}
+    state: [[8.2, 10.7, 0.3], [12.4, 8.9, 0.9]]
+    shape:
+      - {name: circle, radius: 0.6}
+      - {name: rectangle, length: 1.2, width: 0.7}
+  - shape: {name: linestring, vertices: [[5.1, 12.2], [7.3, 14.1], [9.2, 14.6]]}
+    state: [0, 0, 0]
+"""
+
+KEEP_AWAY = """
+world: {height: 14, width: 14, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - number: 4
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.2}
+    state: [[3.1, 3.4, 0], [10.6, 3.2, 0.5], [3.3, 10.8, -0.4], [10.9, 10.3, 1.0]]
+    goal: [[10.5, 10.6, 0], [3.4, 10.7, 0], [10.8, 3.3, 0], [3.2, 3.5, 0]]
+    vel_max: [1.0, 1.0]
+    behavior: {name: gpu_test_keep_away, gain: 0.8}
+obstacle:
+  - shape: {name: circle, radius: 0.7}
+    state: [7.2, 6.8, 0]
+"""
+
+
+def _trajectory(make, steps):
+    env = make()
+    out = []
+    for _ in range(steps):
+        env.step()
+        out.append(np.concatenate([o.state.ravel()[:3] for o in env.objects]))
+    return np.array(out)
+
+
+def _follows(make, steps, device, tol=1e-9):
+    """A world whose unported behaviour is computed by its own CPU environment, against a CPU run of the scene."""
+    alone = _trajectory(make, steps)
+    genv = BatchEnv.from_envs(
+        [make(), make()], cpu_behaviors=True, device=device, dtype=torch.float64
+    )
+    for t in range(steps):
+        genv.step()
+        for b in range(2):
+            gap = np.abs(genv.state[b, :, :3].cpu().numpy().ravel() - alone[t])
+            gap[2::3] = np.abs((gap[2::3] + np.pi) % (2 * np.pi) - np.pi)
+            assert gap.max() < tol, (t, b, gap.max())
+    return genv, alone
+
+
+@pytest.mark.parametrize("device", _devices())
+def test_orca_runs_on_the_cpu_of_every_world(tmp_path, device):
+    """``group_behavior: orca`` has no tensor version (it runs pyrvo); with ``cpu_behaviors`` each world asks its
+    own CPU environment for the crowd's velocities and stays on the CPU trajectory."""
+    pytest.importorskip("pyrvo")
+    path = tmp_path / "orca.yaml"
+    path.write_text(ORCA)
+
+    def make():
+        return irsim.make(
+            str(path), display=False, save_ani=False, log_level="CRITICAL"
+        )
+
+    with pytest.raises(NotImplementedError, match="cpu_behaviors=True"):
+        make().to_gpu(num_envs=1, device="cpu")
+    genv, alone = _follows(make, 250, device)
+    assert len(genv.cpu_groups) == 1
+    assert np.abs(alone[-1] - alone[0]).max() > 5.0  # the crowd crossed the scene
+    # the robot's scan is cast on the device as usual
+    assert genv.lidar.shape == (2, 1, 36)
+
+
+def test_a_user_behaviour_runs_on_the_cpu_of_every_world(tmp_path):
+    """A behaviour registered by the user is unknown to the backend; it is called on the CPU object at the
+    object's turn in the step, so it reads the others as the CPU step leaves them."""
+    from irsim.lib import register_behavior
+    from irsim.lib.behavior.behavior_registry import behaviors_map
+
+    if ("omni", "gpu_test_keep_away") not in behaviors_map:
+
+        @register_behavior("omni", "gpu_test_keep_away")
+        def keep_away(ego_object, external_objects, gain=1.0, **kwargs):
+            """Head for the goal, pushed away from the nearest other object."""
+            pos = ego_object.state[:2, 0]
+            to_goal = ego_object.goal[:2, 0] - pos
+            near = min(
+                external_objects, key=lambda o: np.linalg.norm(o.state[:2, 0] - pos)
+            )
+            away = pos - near.state[:2, 0]
+            v = to_goal / max(np.linalg.norm(to_goal), 1e-9) + gain * away / max(
+                np.linalg.norm(away) ** 2, 1e-9
+            )
+            return v.reshape(2, 1)
+
+    path = tmp_path / "keep_away.yaml"
+    path.write_text(KEEP_AWAY)
+
+    def make():
+        return irsim.make(
+            str(path), display=False, save_ani=False, log_level="CRITICAL"
+        )
+
+    genv, alone = _follows(make, 120, "cpu")
+    assert genv.reactive_kind[:4].tolist() == [2, 2, 2, 2]
+    assert np.abs(alone[-1] - alone[0]).max() > 3.0
+    # one CPU environment per world is required: the behaviours keep their own state
+    with pytest.raises(ValueError, match="one CPU environment per world"):
+        BatchEnv.from_envs([make()], num_envs=3, cpu_behaviors=True, device="cpu")
