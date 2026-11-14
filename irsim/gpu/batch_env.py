@@ -25,12 +25,14 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   ``done``;
 * ``lidar2d`` sensors with their own beam number, range, field of view and mounting offset; range noise is
   drawn on the device (same distribution, not the same numbers as the CPU);
-* the ``dash`` behaviour of every kinematics;
+* the ``dash`` behaviour of every kinematics, with ``wander`` (a new random goal on arrival) and ``loop``
+  (way-points repeated, or goal and start pose alternated);
+* kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
 * ``reset``, ``set_state``, ``set_goal``; per-world states and goals.
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-behaviours other than ``dash`` (rvo, orca, sfm, ...), ``wander`` / ``loop`` goals, grid maps, kinematics noise,
-sensors other than ``lidar2d``, LiDAR angle noise, ``has_velocity``.
+behaviours other than ``dash`` (rvo, orca, sfm, ...), grid maps, sensors other than ``lidar2d``, LiDAR
+``has_velocity``.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -74,7 +76,11 @@ def spec_from_env(env) -> dict:
         )
     objs = list(env.objects)
     n_obj = len(objs)
-    G = max([len(o._goal) if o._goal is not None else 0 for o in objs] + [1])
+    G = max(
+        [len(o._goal) if o._goal is not None else 0 for o in objs]
+        + [len(o._init_goal) if o._init_goal else 0 for o in objs]
+        + [2]
+    )
     s = {
         "dt": float(wp.step_time),
         "mode": mode,
@@ -103,6 +109,16 @@ def spec_from_env(env) -> dict:
         "verts": [None] * n_obj,
         "closed": np.ones(n_obj, bool),
         "sensors": [],
+        "kin_noise": np.zeros(n_obj, bool),
+        "alpha": np.zeros((n_obj, 4)),
+        "wander": np.zeros(n_obj, bool),
+        "loop": np.zeros(n_obj, bool),
+        "rl": np.zeros((n_obj, 3)),
+        "rh": np.zeros((n_obj, 3)),
+        "init_goals": np.zeros((n_obj, G, 3)),
+        "init_goal_dim": np.full(n_obj, 3, int),
+        "n_init_goals": np.zeros(n_obj, int),
+        "init_state": np.zeros((n_obj, 3)),
         "velocity": np.zeros((n_obj, 3)),
         "arrive": np.array([bool(o.arrive_flag) for o in objs]),
         "collision": np.array([bool(o.collision_flag) for o in objs]),
@@ -117,9 +133,9 @@ def spec_from_env(env) -> dict:
                     f"BatchEnv: kinematics '{kname}' of {o.name} is not supported"
                 )
             if getattr(o.kf, "noise", False):
-                raise NotImplementedError(
-                    f"BatchEnv: kinematics noise ({o.name}) is not supported"
-                )
+                alpha = [float(x) for x in o.kf.alpha][:4]
+                s["kin_noise"][i] = True
+                s["alpha"][i, : len(alpha)] = alpha
             s["kin"][i] = KINEMATICS[kname]
             nv = _VEL_DIM[s["kin"][i]]
             s["velocity"][i, :nv] = np.asarray(o._velocity, float).ravel()[:nv]
@@ -138,10 +154,21 @@ def spec_from_env(env) -> dict:
                 raise NotImplementedError(
                     f"BatchEnv: angle_range {ar.tolist()} of {o.name} is not supported"
                 )
-            if getattr(o, "wander", False) or getattr(o, "loop", False):
-                raise NotImplementedError(
-                    f"BatchEnv: wander / loop goals ({o.name}) are not supported"
-                )
+            s["wander"][i] = bool(getattr(o, "wander", False))
+            s["loop"][i] = bool(getattr(o, "loop", False)) and bool(o._init_goal)
+            s["rl"][i] = np.asarray(getattr(o, "rl", [0, 0, -math.pi]), float).ravel()[
+                :3
+            ]
+            s["rh"][i] = np.asarray(getattr(o, "rh", [10, 10, math.pi]), float).ravel()[
+                :3
+            ]
+            if s["loop"][i]:
+                s["n_init_goals"][i] = len(o._init_goal)
+                for k, g in enumerate(o._init_goal):
+                    g = np.asarray(g, float).ravel()
+                    s["init_goal_dim"][i] = min(3, len(g))
+                    s["init_goals"][i, k, : min(3, len(g))] = g[:3]
+                s["init_state"][i] = np.asarray(o._init_state, float).ravel()[:3]
             beh = (o.beh_config or {}).get("name")
             if beh == "dash":
                 s["dash"][i] = True
@@ -191,10 +218,6 @@ def spec_from_env(env) -> dict:
                 raise NotImplementedError(
                     f"BatchEnv: sensor '{getattr(sensor, 'sensor_type', type(sensor).__name__)}' is not supported"
                 )
-            if sensor.noise and sensor.angle_std > 0:
-                raise NotImplementedError(
-                    "BatchEnv: LiDAR angle noise is not supported"
-                )
             if sensor.has_velocity:
                 raise NotImplementedError(
                     "BatchEnv: LiDAR has_velocity is not supported"
@@ -209,6 +232,7 @@ def spec_from_env(env) -> dict:
                     "angle_max": float(sensor.angle_max),
                     "offset": np.asarray(sensor.offset, float).ravel()[:3],
                     "std": float(sensor.std) if sensor.noise else 0.0,
+                    "angle_std": float(sensor.angle_std) if sensor.noise else 0.0,
                 }
             )
     return s
@@ -346,7 +370,20 @@ class BatchEnv:
             t(spec["wheelbase"]),
             tb(spec["acker_angular"]),
         )
-        self.n_goals, self.goal_dim = tl(spec["n_goals"]), tl(spec["goal_dim"])
+        self._n_goals0 = tl(spec["n_goals"])[None].repeat(B, 1)
+        self._goal_dim0 = tl(spec["goal_dim"])[None].repeat(B, 1)
+        self.n_goals, self.goal_dim = self._n_goals0.clone(), self._goal_dim0.clone()
+        self.wander, self.loop = tb(spec["wander"]), tb(spec["loop"])
+        self.range_low, self.range_high = t(spec["rl"]), t(spec["rh"])
+        self.init_goals, self.n_init_goals = (
+            t(spec["init_goals"]),
+            tl(spec["n_init_goals"]),
+        )
+        self.init_goal_dim, self.init_state = (
+            tl(spec["init_goal_dim"]),
+            t(spec["init_state"]),
+        )
+        self.kin_noise, self.alpha = tb(spec["kin_noise"]), t(spec["alpha"])
         self.goal_threshold, self.arrive_state = (
             t(spec["goal_threshold"]),
             tb(spec["arrive_state"]),
@@ -436,10 +473,11 @@ class BatchEnv:
                 sen["angle_max"],
                 tuple(np.round(sen["offset"], 12)),
                 sen["std"],
+                sen["angle_std"],
             )
             groups.setdefault(key, []).append(sen["obj"])
         self.sensor_groups = []
-        for (number, rmin, rmax, amin, amax, offset, std), objs in groups.items():
+        for (number, rmin, rmax, amin, amax, offset, std, astd), objs in groups.items():
             self.sensor_groups.append(
                 {
                     "obj": tl(objs),
@@ -447,6 +485,7 @@ class BatchEnv:
                     "range_min": rmin,
                     "range_max": rmax,
                     "std": std,
+                    "angle_std": astd,
                     "offset": t(offset),
                     "angles": torch.as_tensor(
                         np.linspace(amin, amax, num=number), dtype=dtype, device=dev
@@ -571,7 +610,8 @@ class BatchEnv:
         order), in the format of the object's kinematics (``d`` up to 3; missing components are 0). Objects that
         receive no action follow their behaviour.
         """
-        B, _O = self.B, self.n_obj
+        B = self.B
+        self._renew_goals(~self.static[None] & ~self.stop)
         cmd, commanded = self._behaviour_velocity()
         if action is not None:
             a = torch.as_tensor(
@@ -604,6 +644,57 @@ class BatchEnv:
         self._sensor_step()
         self._status_step()
 
+    def _renew_goals(self, active):
+        """``ObjectBase.pre_process``: an object that arrived gets a new random goal (``wander``) or its
+        way-points again (``loop``; with one goal it alternates between the goal and its start pose)."""
+        w = active & self.arrive & self.wander[None]
+        if bool(w.any()):
+            u = torch.rand(
+                self.B,
+                self.n_obj,
+                3,
+                generator=self.generator,
+                dtype=self.dtype,
+                device=self.device,
+            )
+            sample = self.range_low[None] + (self.range_high - self.range_low)[None] * u
+            self.goals[:, :, 0] = torch.where(w[..., None], sample, self.goals[:, :, 0])
+            self.goal_index = torch.where(
+                w, torch.zeros_like(self.goal_index), self.goal_index
+            )
+            self.n_goals = torch.where(w, torch.ones_like(self.n_goals), self.n_goals)
+            self.goal_dim = torch.where(
+                w, torch.full_like(self.goal_dim, 3), self.goal_dim
+            )
+            self.arrive = self.arrive & ~w
+        lp = active & self.arrive & self.loop[None]
+        if bool(lp.any()):
+            multi = lp & (self.n_init_goals > 1)[None]
+            single = lp & (self.n_init_goals == 1)[None]
+            there_and_back = self.init_goals[None].expand(self.B, -1, -1, -1).clone()
+            there_and_back[:, :, 1] = self.init_state[None]
+            self.goals = torch.where(
+                multi[..., None, None],
+                self.init_goals[None],
+                torch.where(single[..., None, None], there_and_back, self.goals),
+            )
+            two = torch.full_like(self.n_goals, 2)
+            self.n_goals = torch.where(
+                multi,
+                self.n_init_goals[None].expand_as(two),
+                torch.where(single, two, self.n_goals),
+            )
+            keep = torch.where(self.arrive_state, 3, 2)[None].expand_as(two)
+            self.goal_dim = torch.where(
+                multi,
+                self.init_goal_dim[None].expand_as(two),
+                torch.where(single, keep, self.goal_dim),
+            )
+            self.goal_index = torch.where(
+                lp, torch.zeros_like(self.goal_index), self.goal_index
+            )
+            self.arrive = self.arrive & ~lp
+
     def _behaviour_velocity(self):
         """``(B, n_obj, 3)`` behaviour velocities and the objects that have a behaviour (dash to the current goal)."""
         B, n_obj = self.B, self.n_obj
@@ -614,7 +705,7 @@ class BatchEnv:
         goal = torch.gather(
             self.goals, 2, self.goal_index[..., None, None].expand(-1, -1, 1, 3)
         )[:, :, 0]
-        has_goal = (self.n_goals > 0)[None]
+        has_goal = self.n_goals > 0
         d = goal[..., :2] - self.state[..., :2]
         dist = torch.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2)
         radian = torch.atan2(d[..., 1], d[..., 0])
@@ -659,7 +750,7 @@ class BatchEnv:
         fwd = torch.where(out, vmax[..., 0] * torch.cos(diff), torch.zeros_like(diff))
         lat = torch.where(out, vmax[..., 1] * torch.sin(diff), torch.zeros_like(diff))
         v_omni = torch.stack((fwd, lat, torch.zeros_like(fwd)), -1)
-        goal_theta = torch.where((self.goal_dim > 2)[None], goal[..., 2], theta)
+        goal_theta = torch.where(self.goal_dim > 2, goal[..., 2], theta)
         yaw_err = _wrap(torch.where(out, radian, goal_theta) - theta)
         yaw = torch.where(
             yaw_err.abs() <= tol,
@@ -693,6 +784,25 @@ class BatchEnv:
         c, s = torch.cos(th), torch.sin(th)
         kin = self.kin[None].expand_as(th)
         dt = self.dt
+        if bool(
+            self.kin_noise.any()
+        ):  # the executed velocity differs from the command, as in the CPU kinematics
+            a = self.alpha[None]
+            wheel = (kin == 1) | (kin == 4)
+            lin = torch.sqrt(a[..., 0] * v[..., 0] ** 2 + a[..., 1] * v[..., 1] ** 2)
+            ang = torch.sqrt(a[..., 2] * v[..., 0] ** 2 + a[..., 3] * v[..., 1] ** 2)
+            std = torch.where(
+                wheel[..., None],
+                torch.stack((lin, ang, torch.zeros_like(lin)), -1),
+                torch.sqrt(a[..., :3]).expand(self.B, -1, -1),
+            )
+            std = torch.where(
+                kin[..., None] == 2, std * std.new_tensor([1.0, 1.0, 0.0]), std
+            )
+            eps = torch.randn(
+                v.shape, generator=self.generator, dtype=self.dtype, device=self.device
+            )
+            v = torch.where(self.kin_noise[None, :, None], v + eps * std, v)
         v0, v1, v2 = v.unbind(-1)
         body = (kin == 2) | (kin == 3)
         dx = torch.where(body, v0 * c - v1 * s, v0 * c)
@@ -733,10 +843,10 @@ class BatchEnv:
         d = self.state[..., :2] - goal[..., :2]
         pos2 = d[..., 0] ** 2 + d[..., 1] ** 2
         head = _wrap(self.state[..., 2] - goal[..., 2])
-        use_heading = self.arrive_state[None] & (self.goal_dim > 2)[None]
+        use_heading = self.arrive_state[None] & (self.goal_dim > 2)
         diff = torch.sqrt(torch.where(use_heading, pos2 + head**2, pos2))
-        at = (diff < self.goal_threshold[None]) & (self.n_goals > 0)[None]
-        last = self.goal_index >= (self.n_goals - 1)[None]
+        at = (diff < self.goal_threshold[None]) & (self.n_goals > 0)
+        last = self.goal_index >= (self.n_goals - 1)
         self.arrive = at & last
         self.goal_index = torch.where(at & ~last, self.goal_index + 1, self.goal_index)
 
@@ -838,6 +948,12 @@ class BatchEnv:
             (st[:, 0] + off[0] * c - off[1] * s, st[:, 1] + off[0] * s + off[1] * c), -1
         )
         ang = (st[:, 2] + off[2])[:, None] + g["angles"][None]
+        if (
+            g["angle_std"] > 0
+        ):  # every beam is cast along a slightly different direction
+            ang = ang + g["angle_std"] * torch.randn(
+                ang.shape, generator=self.generator, dtype=self.dtype, device=dev
+            )
         D = torch.stack((torch.cos(ang), torch.sin(ang)), -1)  # (Q, K, 2)
         best = torch.full(
             (bi.shape[0] * K,), float("inf"), dtype=self.dtype, device=dev
@@ -1044,6 +1160,8 @@ class BatchEnv:
         )
         self.state[e] = self._state0[e]
         self.goals[e] = self._goals0[e]
+        self.n_goals[e] = self._n_goals0[e]
+        self.goal_dim[e] = self._goal_dim0[e]
         self.velocity[e] = 0
         self.goal_index[e] = 0
         self.stop[e] = False
@@ -1080,9 +1198,12 @@ class BatchEnv:
         g = g[None].expand(e.shape[0], -1, -1) if g.dim() == 2 else g
         self.goals[e[:, None], o[None], 0, : g.shape[-1]] = g
         self.goal_index[e[:, None], o[None]] = 0
-        self.n_goals[o] = 1
+        self.n_goals[e[:, None], o[None]] = 1
+        self.goal_dim[e[:, None], o[None]] = min(3, g.shape[-1])
         if init:
             self._goals0[e[:, None], o[None], 0, : g.shape[-1]] = g
+            self._n_goals0[e[:, None], o[None]] = 1
+            self._goal_dim0[e[:, None], o[None]] = min(3, g.shape[-1])
 
     def _after_manual_change(self):
         """Geometry and scans follow the new states; flags change at the next step, as on the CPU."""
