@@ -160,13 +160,13 @@ def rvo_velocity(env, sel=None):
     cone_ok = nb
 
     # line-string obstacles: one static cone per segment (config_vo_lines)
-    L = env.rvo_seg_index.shape[0]
+    L = env.line_seg_index.shape[0]
     if L:
         a = env.transform_points(
-            env.seg_obj[env.rvo_seg_index], env.seg_a_local[:, env.rvo_seg_index]
+            env.seg_obj[env.line_seg_index], env.seg_a_local[:, env.line_seg_index]
         )
         b = env.transform_points(
-            env.seg_obj[env.rvo_seg_index], env.seg_b_local[:, env.rvo_seg_index]
+            env.seg_obj[env.line_seg_index], env.seg_b_local[:, env.line_seg_index]
         )
         x1, y1, x2, y2 = (
             a[:, None, :, 0],

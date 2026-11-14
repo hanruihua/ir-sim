@@ -33,6 +33,10 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   this step has put them; ``"synchronous"`` lets all of them decide from the state at the start of the step in
   one evaluation (about 1.6 times faster at 1,024 worlds, not the CPU's order). The decisions are the CPU's
   except where its own choice hangs on the last bit (about one decision in a thousand, see the tests);
+* the Social Force Model (:mod:`irsim.gpu.sfm`) in both CPU forms: ``behavior: {name: sfm}`` on ``diff`` and
+  ``omni`` objects (each object at its turn, like ``rvo``) and ``group_behavior: {name: sfm}`` on a group
+  (every member from the state at the start of the step, with the coherence, repulsion and gaze forces of
+  ``social_groups``); an action given to a member replaces its group velocity;
 * kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
 * ``reset``, ``set_state``, ``set_goal``, ``place`` (episode resets: any objects of any worlds, only their
   own sensors cast again); ``status = False`` to skip the flags when a task decides arrival and collision
@@ -40,7 +44,7 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-the ``sfm`` and ``orca`` behaviours, grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
+the ``orca`` group behaviour, grid maps, sensors other than ``lidar2d``, LiDAR ``has_velocity``.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -52,6 +56,11 @@ import math
 
 import numpy as np
 import torch
+
+from irsim.gpu.rvo import rvo_velocity
+from irsim.gpu.sfm import PARAMS as SFM_PARAMS
+from irsim.gpu.sfm import read_params as read_sfm_params
+from irsim.gpu.sfm import sfm_group_velocity, sfm_velocity
 
 ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
 _NEIGHBOURS = (-1, 0, 1)
@@ -76,6 +85,47 @@ def _unit_circle():
     return v, ang, float(np.hypot(mid[:, 0], mid[:, 1]).min())
 
 
+def _groups_from_env(env, objs) -> list:
+    """The groups that run a ``group_behavior`` (``EnvBase._assign_group_action``), as plain data."""
+    index = {id(o): i for i, o in enumerate(objs)}
+    groups = []
+    for group in getattr(env, "_object_groups", []):
+        gb = getattr(group, "group_behavior", None)
+        if gb is None or not gb.behavior_dict or gb.name is None:
+            continue
+        members = [index[id(m)] for m in group.members if id(m) in index]
+        if not members:
+            continue
+        solver = getattr(gb._invoke_func, "sfm", None)
+        if gb.name != "sfm" or gb.kinematics not in ("diff", "omni") or solver is None:
+            raise NotImplementedError(
+                f"BatchEnv: group behaviour '{gb.name}' ({gb.kinematics}) of "
+                f"{objs[members[0]].name} is not supported"
+            )
+        cfg = {
+            "vmax": solver.vmax,
+            "neighbor_threshold": solver.neighbor_range,
+            **{k: getattr(solver, k) for k in SFM_PARAMS[2:]},
+        }
+        groups.append(
+            {
+                "kind": "sfm",
+                "members": members,
+                "target_roles": RVO_ROLES.get(gb.target_roles, 0),
+                "par": read_sfm_params(cfg, objs[members[0]].name),
+                "social_groups": [[int(k) for k in g] for g in solver.social_groups],
+                "coherence": float(solver.force_factor_coherence),
+                "repulsion": float(solver.force_factor_group_repulsion),
+                "threshold": None
+                if solver.group_repulsion_threshold is None
+                else float(solver.group_repulsion_threshold),
+                "gaze": float(solver.force_factor_gaze),
+                "vision": float(solver.gaze_vision_angle),
+            }
+        )
+    return groups
+
+
 def spec_from_env(env) -> dict:
     """Read every object of a CPU environment into plain arrays (one world)."""
     wp = env._world_param
@@ -86,6 +136,8 @@ def spec_from_env(env) -> dict:
         )
     objs = list(env.objects)
     n_obj = len(objs)
+    groups = _groups_from_env(env, objs)
+    grouped = {i for g in groups for i in g["members"]}
     G = max(
         [len(o._goal) if o._goal is not None else 0 for o in objs]
         + [len(o._init_goal) if o._init_goal else 0 for o in objs]
@@ -129,6 +181,9 @@ def spec_from_env(env) -> dict:
         "init_goal_dim": np.full(n_obj, 3, int),
         "n_init_goals": np.zeros(n_obj, int),
         "init_state": np.zeros((n_obj, 3)),
+        "sfm": np.zeros(n_obj, bool),
+        "sfm_params": np.zeros((n_obj, 12)),
+        "groups": groups,
         "rvo": np.zeros(n_obj, bool),
         "rvo_params": np.zeros((n_obj, 5)),
         "rvo_mode": np.zeros(n_obj, int),
@@ -186,14 +241,17 @@ def spec_from_env(env) -> dict:
                     s["init_goal_dim"][i] = min(3, len(g))
                     s["init_goals"][i, k, : min(3, len(g))] = g[:3]
                 s["init_state"][i] = np.asarray(o._init_state, float).ravel()[:3]
-            beh = (o.beh_config or {}).get("name")
+            # a group behaviour hands every member its velocity, so the member's own behaviour is not run
+            cfg = {} if i in grouped else dict(o.obj_behavior.behavior_dict or {})
+            beh = cfg.get("name")
             if beh == "dash":
                 s["dash"][i] = True
-                s["angle_tolerance"][i] = float(
-                    o.beh_config.get("angle_tolerance", 0.1)
-                )
+                s["angle_tolerance"][i] = float(cfg.get("angle_tolerance", 0.1))
+            elif beh == "sfm" and kname in ("diff", "omni"):
+                s["sfm"][i] = True
+                s["sfm_params"][i] = read_sfm_params(cfg, o.name)
+                s["target_roles"][i] = RVO_ROLES.get(cfg.get("target_roles", "all"), 0)
             elif beh == "rvo" and kname in ("diff", "omni"):
-                cfg = o.beh_config
                 s["rvo"][i] = True
                 s["rvo_params"][i] = [
                     float(cfg.get("vxmax", 1.5)),
@@ -277,7 +335,7 @@ _SAME = (
     "robot", "static", "unobstructed", "kin", "state_dim", "vel_min", "vel_max", "acce", "wheelbase",
     "acker_angular", "goal_threshold", "arrive_state", "dash", "angle_tolerance", "circle", "closed",
     "kin_noise", "alpha", "wander", "loop", "rl", "rh", "rvo", "rvo_params", "rvo_mode", "target_roles",
-    "linestring",
+    "linestring", "sfm", "sfm_params",
 )  # fmt: skip
 
 
@@ -297,6 +355,10 @@ def _check_same_structure(specs):
         for key in _SAME:
             if not np.array_equal(np.asarray(sp[key]), np.asarray(first[key])):
                 raise ValueError(f"BatchEnv: scene {k} differs from scene 0 in '{key}'")
+        if sp["groups"] != first["groups"]:
+            raise ValueError(
+                f"BatchEnv: scene {k} differs from scene 0 in its group behaviours"
+            )
         for i, (a, b) in enumerate(zip(sp["verts"], first["verts"], strict=True)):
             if (a is None) != (b is None) or (a is not None and len(a) != len(b)):
                 raise ValueError(
@@ -489,8 +551,24 @@ class BatchEnv:
             t(pw("init_state")),
         )
         self.kin_noise, self.alpha = tb(spec["kin_noise"]), t(spec["alpha"])
-        # rvo behaviour (irsim.gpu.rvo): the objects that run it and what each of them avoids
+        # reactive behaviours (irsim.gpu.rvo, irsim.gpu.sfm): the objects that run them and what each one reads
         self.obj_radius, self.centroid_local = t(pw("obj_radius")), t(pw("centroid"))
+        is_robot = np.asarray(spec["robot"], bool)
+        is_line = np.asarray(spec["linestring"], bool)
+
+        def reads(roles, own, among=None):
+            """``(len(own), n_obj)``: the objects each of ``own`` reads - the ones ``roles`` (0 all, 1 robot,
+            2 obstacle) selects ``among`` the given ones (default: all), never itself."""
+            roles = np.asarray(roles)[:, None]
+            sel = (
+                (roles == 0)
+                | ((roles == 1) & is_robot[None])
+                | ((roles == 2) & ~is_robot[None])
+            )
+            if among is not None:
+                sel &= among[None]
+            return sel & (np.arange(n_obj)[None] != np.asarray(own)[:, None])
+
         rvo = np.asarray(spec["rvo"], bool)
         self.rvo_obj = tl(np.flatnonzero(rvo))
         par = np.asarray(spec["rvo_params"])[rvo]
@@ -504,14 +582,47 @@ class BatchEnv:
         self.rvo_n_max = (
             int(np.ceil(2 * par[:, 2].max() / 0.05)) + 1 if rvo.any() else 1
         )
-        roles = np.asarray(spec["target_roles"])[rvo][
-            :, None
-        ]  # 0 all, 1 robot, 2 obstacle
-        is_robot = np.asarray(spec["robot"], bool)[None]
-        avoid = (roles == 0) | ((roles == 1) & is_robot) | ((roles == 2) & ~is_robot)
-        avoid &= np.arange(n_obj)[None] != np.flatnonzero(rvo)[:, None]  # not itself
-        self._rvo_avoid = avoid
-        self.rvo_disc_mask = tb(avoid & ~np.asarray(spec["linestring"], bool)[None])
+        rvo_reads = reads(np.asarray(spec["target_roles"])[rvo], np.flatnonzero(rvo))
+        self.rvo_disc_mask = tb(rvo_reads & ~is_line[None])
+        sfm = np.asarray(spec["sfm"], bool)
+        self.sfm_obj = tl(np.flatnonzero(sfm))
+        self.sfm_par = t(np.asarray(spec["sfm_params"])[sfm])
+        sfm_reads = reads(np.asarray(spec["target_roles"])[sfm], np.flatnonzero(sfm))
+        self.sfm_disc_mask = tb(sfm_reads & ~is_line[None])
+        kind = np.full(n_obj, -1)
+        kind[rvo], kind[sfm] = 0, 1
+        self.reactive_kind = tl(kind)
+        self.reactive_obj = tl(np.flatnonzero(kind >= 0))
+        group_reads = []
+        self.sfm_groups = []
+        for g in spec["groups"]:
+            members = np.asarray(g["members"])
+            inside = np.zeros(n_obj, bool)
+            inside[members] = True
+            m = len(members)
+            # the other members, and the outside objects the role filter selects
+            sel = reads(np.zeros(m, int), members, inside) | reads(
+                np.full(m, g["target_roles"]), members, ~inside
+            )
+            group_reads.append(sel)
+            same = np.zeros((m, m), bool)
+            for social in g["social_groups"]:
+                same[np.ix_(social, social)] = True
+            self.sfm_groups.append(
+                {
+                    "members": tl(members),
+                    "par": t(np.tile(np.asarray(g["par"]), (m, 1))),
+                    "disc_mask": tb(sel & ~is_line[None]),
+                    "same": tb(same),
+                    "grouped": tb(same.any(-1)),
+                    "has_social": bool(same.any()),
+                    "coherence": g["coherence"],
+                    "repulsion": g["repulsion"],
+                    "threshold": g["threshold"],
+                    "gaze": g["gaze"],
+                    "vision": g["vision"],
+                }
+            )
         self.goal_threshold, self.arrive_state = (
             t(spec["goal_threshold"]),
             tb(spec["arrive_state"]),
@@ -597,12 +708,14 @@ class BatchEnv:
         self.seg_static = (self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.seg_moving = (~self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.cir_visible = vis[self.cir_obj] if self.C else tb([])
-        # segments of the line-string obstacles, which the rvo behaviour avoids one by one
-        line = np.asarray(spec["linestring"], bool)
+        # segments of the line-string obstacles, which the reactive behaviours read one by one
         owner = pol[np.asarray(so, dtype=int)] if len(so) else np.zeros(0, int)
-        ridx = np.flatnonzero(line[owner]) if len(so) else np.zeros(0, int)
-        self.rvo_seg_index = tl(ridx)
-        self.rvo_seg_mask = tb(self._rvo_avoid[:, owner[ridx]])
+        ridx = np.flatnonzero(is_line[owner]) if len(so) else np.zeros(0, int)
+        self.line_seg_index = tl(ridx)
+        self.rvo_seg_mask = tb(rvo_reads[:, owner[ridx]])
+        self.sfm_seg_mask = tb(sfm_reads[:, owner[ridx]])
+        for g, sel in zip(self.sfm_groups, group_reads, strict=True):
+            g["seg_mask"] = tb(sel[:, owner[ridx]])
 
         # ---- sensors, grouped by identical configuration
         groups: dict = {}
@@ -767,7 +880,14 @@ class BatchEnv:
         B = self.B
         self._renew_goals(~self.static[None] & ~self.stop)
         cmd, commanded = self._behaviour_velocity()
-        reactive = self.rvo_obj  # objects whose behaviour reads the other objects
+        for g in (
+            self.sfm_groups
+        ):  # group behaviours: every member from the state at the start of the step
+            cmd[:, g["members"]] = sfm_group_velocity(self, g)
+            commanded[:, g["members"]] = True
+        reactive = (
+            self.reactive_obj
+        )  # objects whose behaviour reads the others at their turn
         if action is not None:
             a = torch.as_tensor(
                 np.asarray(action) if not torch.is_tensor(action) else action,
@@ -803,8 +923,7 @@ class BatchEnv:
             self.velocity = v
         elif self.reactive_update == "synchronous":
             # every reactive object decides from the state at the start of the step
-            sel = torch.searchsorted(self.rvo_obj, reactive)
-            cmd[:, reactive] = self._reactive_velocity(sel)
+            cmd[:, reactive] = self._reactive_velocity(reactive)
             commanded[:, reactive] = True
             cmd = torch.where(commanded[..., None], limit(cmd), cmd)
             v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
@@ -817,11 +936,18 @@ class BatchEnv:
         if self.status:
             self._status_step()
 
-    def _reactive_velocity(self, sel):
-        """Commands ``(B, len(sel), 3)`` of the reactive objects at the positions ``sel`` of ``rvo_obj``."""
-        from irsim.gpu.rvo import rvo_velocity
-
-        return rvo_velocity(self, sel)
+    def _reactive_velocity(self, obj):
+        """Commands ``(B, len(obj), 3)`` of the reactive objects ``obj`` from the current state."""
+        out = torch.zeros(self.B, obj.shape[0], 3, dtype=self.dtype, device=self.device)
+        kind = self.reactive_kind[obj]
+        for code, own, fn in (
+            (0, self.rvo_obj, rvo_velocity),
+            (1, self.sfm_obj, sfm_velocity),
+        ):
+            m = kind == code
+            if bool(m.any()):
+                out[:, m] = fn(self, torch.searchsorted(own, obj[m]))
+        return out
 
     def _step_sequential(self, cmd, commanded, reactive, active, limit):
         """Move the objects one after another, as ``EnvBase._objects_step`` does: a reactive object sees the
@@ -837,11 +963,10 @@ class BatchEnv:
         new_state = self.state
         state, vel = state.clone(), vel.clone()
         prev = 0
-        sel_all = torch.searchsorted(self.rvo_obj, reactive)
         for k, i in enumerate(reactive.tolist()):
             state[:, prev:i], vel[:, prev:i] = new_state[:, prev:i], new_vel[:, prev:i]
             self.state, self.velocity = state, vel
-            c = limit(self._reactive_velocity(sel_all[k : k + 1]), slice(i, i + 1))
+            c = limit(self._reactive_velocity(reactive[k : k + 1]), slice(i, i + 1))
             on = active[:, i : i + 1]
             c = torch.where(on[..., None], c, torch.zeros_like(c))
             one = torch.zeros_like(cmd)

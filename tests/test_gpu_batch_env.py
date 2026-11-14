@@ -329,7 +329,15 @@ def test_scan_noise_is_drawn_on_the_device(tmp_path):
         ("collision_mode: stop", "collision_mode: contact"),
         (
             "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: dash}",
-            "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: sfm}",
+            "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: orca}",
+        ),
+        (  # sfm is defined for diff and omni only
+            "goal: [5, 15, 0]\n    vel_max: [2, 0.7]\n    behavior: {name: dash}",
+            "goal: [5, 15, 0]\n    vel_max: [2, 0.7]\n    behavior: {name: sfm}",
+        ),
+        (  # group behaviours other than sfm
+            "    state: [14, 5, 0]\n    goal: [3, 5, 0]\n    behavior: {name: dash}",
+            "    state: [14, 5, 0]\n    goal: [3, 5, 0]\n    group_behavior: {name: orca}",
         ),
         (  # rvo is defined for diff and omni only
             "goal: [5, 15, 0]\n    vel_max: [2, 0.7]\n    behavior: {name: dash}",
@@ -806,3 +814,160 @@ def test_place_resets_any_objects_of_any_world(tmp_path):
         genv.lidar[0],
         before[0].clone().index_put((torch.tensor([1, 4]),), genv.lidar[0, [1, 4]]),
     )
+
+
+SFM = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - number: 5
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.25}
+    state: [[3, 3.2, 0.3], [16.5, 3.4, 2.0], [3.4, 16.2, -0.5], [16.1, 16.8, -2.4], [10.3, 2.1, 1.5]]
+    goal: [[16, 17, 0], [3.2, 16.6, 0], [16.4, 3.1, 0], [3.3, 3.5, 0], [9.8, 17.5, 0]]
+    vel_max: [1.2, 1.2]
+    behavior: {name: sfm, vmax: 1.2, neighbor_threshold: 6.0, safety_radius: 0.2}
+  - number: 4
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [[2.2, 9.7, 0.4], [17.6, 10.4, 3.0], [6.3, 6.1, 0.7], [13.1, 6.4, 2.2]]
+    goal: [[17.5, 9.2, 0], [2.6, 10.9, 0], [13.7, 13.3, 0], [6.2, 13.9, 0]]
+    vel_max: [1.0, 2.0]
+    acce: [3.0, 6.0]
+    behavior: {name: sfm, vmax: 1.0, target_roles: obstacle, relaxation_time: 0.4, force_factor_social: 3.0}
+obstacle:
+  - number: 3
+    distribution: {name: manual}
+    state: [[8.2, 10.7, 0.3], [12.4, 8.9, 0.9], [10.1, 13.2, 0]]
+    shape:
+      - {name: circle, radius: 0.6}
+      - {name: rectangle, length: 1.2, width: 0.7}
+      - {name: circle, radius: 0.4}
+  - shape: {name: linestring, vertices: [[5.1, 12.2], [7.3, 14.1], [9.2, 14.6]]}
+    state: [0, 0, 0]
+  - shape: {name: linestring, vertices: [[11.5, 4.5], [14.5, 5.2]]}
+    state: [0, 0, 0]
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.3}
+    state: [14.2, 12.3, 0]
+    goal: [5.6, 8.1, 0]
+    vel_max: [0.6, 0.6]
+    behavior: {name: dash}
+"""
+
+SFM_GROUPS = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [2.5, 10.3, 0]
+    goal: [17.5, 9.6, 0]
+    vel_max: [1.0, 1.5]
+    behavior: {name: dash}
+obstacle:
+  - number: 8
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.25}
+    state: [[4.1, 4.2, 0], [4.9, 4.6, 0], [4.4, 5.3, 0], [15.8, 15.1, 0], [15.2, 15.9, 0], [16.3, 4.4, 0], [3.6, 15.7, 0], [10.2, 17.1, 0]]
+    goal: [[15.5, 15.2, 0], [15.9, 14.6, 0], [14.9, 15.8, 0], [4.4, 4.9, 0], [4.9, 4.1, 0], [3.9, 15.2, 0], [16.1, 4.8, 0], [10.4, 2.6, 0]]
+    vel_max: [1.3, 1.3]
+    group_behavior: {name: sfm, vmax: 1.1, neighbor_threshold: 8.0, social_groups: [[0, 1, 2], [3, 4]], target_roles: all, force_factor_gaze: 2.0}
+  - number: 4
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [[9.1, 3.3, 1.5], [10.6, 3.1, 1.6], [8.7, 16.2, -1.5], [11.4, 16.6, -1.4]]
+    goal: [[9.4, 16.5, 0], [10.9, 16.8, 0], [9.2, 3.4, 0], [11.1, 3.2, 0]]
+    vel_max: [1.0, 2.0]
+    group_behavior: {name: sfm, vmax: 0.9, social_groups: [[0, 1]], group_repulsion_threshold: 0.9}
+  - number: 2
+    distribution: {name: manual}
+    state: [[8.2, 10.7, 0.3], [12.4, 8.9, 0.9]]
+    shape:
+      - {name: circle, radius: 0.6}
+      - {name: rectangle, length: 1.2, width: 0.7}
+  - shape: {name: linestring, vertices: [[5.1, 12.2], [7.3, 14.1], [9.2, 14.6]]}
+    state: [0, 0, 0]
+"""
+
+
+@pytest.mark.parametrize("device", _devices())
+@pytest.mark.parametrize("scene", ["objects", "groups"])
+def test_sfm_takes_the_cpu_decisions(tmp_path, device, scene):
+    """``behavior: sfm`` (each object at its turn) and ``group_behavior: sfm`` (all members from the start of the
+    step, with coherence, repulsion and gaze forces of the social groups), diff and omni, role filters, walls.
+
+    Compared step by step from the CPU state: towards a neighbour straight ahead and at relative rest (every
+    pair at the first step) the CPU's sideways force points to the side its rounding error picks, so a free
+    run can leave the CPU trajectory there."""
+    env = _make(tmp_path, SFM if scene == "objects" else SFM_GROUPS)
+    genv = env.to_gpu(num_envs=1, device=device, dtype=torch.float64)
+    assert len(genv.sfm_groups) == (0 if scene == "objects" else 2)
+    different, total = _decisions([env], genv, 250)
+    assert different <= 0.01 * total, (different, total)
+
+
+@pytest.mark.parametrize("scene", ["objects", "groups"])
+def test_sfm_free_run_stays_with_the_cpu(tmp_path, scene):
+    env = _make(tmp_path, SFM if scene == "objects" else SFM_GROUPS)
+    genv = env.to_gpu(num_envs=2, device="cpu", dtype=torch.float64)
+    for _ in range(200):
+        env.step()
+        genv.step()
+    for i, o in enumerate(env.objects):
+        assert np.abs(genv.state[1, i, :2].numpy() - o.state.ravel()[:2]).max() < 0.2, (
+            o.name
+        )
+    moved = [
+        np.linalg.norm(o.state.ravel()[:2] - np.asarray(o.trajectory[0]).ravel()[:2])
+        for o in env.objects
+        if not o.static
+    ]
+    assert (
+        np.median(moved) > 5.0
+    )  # the crowd did walk (a few members stay behind the wall, as on the CPU)
+
+
+def test_a_group_member_under_an_action_follows_the_action(tmp_path):
+    env = _make(tmp_path, SFM_GROUPS)
+    genv = env.to_gpu(num_envs=1, device="cpu", dtype=torch.float64)
+    member = env.objects[3]
+    act = np.array([[0.4], [-0.2]])
+    for _ in range(5):
+        env.step([act], action_id=[member.id])
+        genv.step(act.reshape(1, 2), action_index=[3])
+    assert np.abs(genv.velocity[0, 3, :2].numpy() - act.ravel()).max() < 1e-12
+    assert np.abs(genv.state[0, 3, :2].numpy() - member.state.ravel()[:2]).max() < 1e-9
+
+
+def test_sfm_parameters_are_checked_like_on_the_cpu(tmp_path):
+    env = _make(
+        tmp_path, SFM.replace("safety_radius: 0.2}", "safety_radius: 0.2, gamma: 0.0}")
+    )
+    with pytest.raises(ValueError, match="gamma"):
+        env.to_gpu(num_envs=1, device="cpu")
+
+
+def test_sfm_float32_on_the_device(tmp_path):
+    """float32 worlds get as many members to their goals as the CPU does, and identical worlds stay identical."""
+    env = _make(tmp_path, SFM_GROUPS)
+    device = _devices()[-1]
+    genv = env.to_gpu(num_envs=32, device=device)
+    members = torch.cat([g["members"] for g in genv.sfm_groups]).tolist()
+    goal = np.array([env.objects[i].goal.ravel()[:2] for i in members])
+    for _ in range(450):
+        env.step()
+        genv.step()
+    cpu_left = np.linalg.norm(
+        np.array([env.objects[i].state.ravel()[:2] for i in members]) - goal, axis=1
+    )
+    left = (
+        genv.state[:, members, :2]
+        - torch.as_tensor(goal, device=device, dtype=genv.dtype)
+    ).norm(dim=-1)
+    arrived, cpu_arrived = (left < 0.5).float().mean(), (cpu_left < 0.5).mean()
+    assert cpu_arrived > 0.5
+    assert abs(float(arrived) - cpu_arrived) <= 0.2, (float(arrived), cpu_arrived)
+    assert torch.allclose(genv.state[0], genv.state[-1], atol=1e-3)
