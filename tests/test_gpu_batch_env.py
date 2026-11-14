@@ -338,3 +338,114 @@ def test_unsupported_features_raise(tmp_path, old, new):
     env = _make(tmp_path, MIXED.replace(old, new))
     with pytest.raises(NotImplementedError):
         env.to_gpu(num_envs=1, device="cpu")
+
+
+LOOP = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.2}
+    state: [2, 2, 0]
+    goal: [[6, 2, 0], [6, 6, 0], [2, 6, 0]]
+    behavior: {name: dash, loop: true}
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [12, 3, 0]
+    goal: [16, 3, 0]
+    vel_max: [1.0, 2.0]
+    behavior: {name: dash, loop: true}
+  - kinematics: {name: omni_angular}
+    shape: {name: circle, radius: 0.2}
+    state: [3, 12, 0.5]
+    goal: [8, 14, -1.0]
+    vel_max: [1.0, 1.0, 1.5]
+    arrive_mode: state
+    goal_threshold: 0.15
+    behavior: {name: dash, loop: true}
+"""
+
+WANDER = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - number: 4
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: {name: circle, radius: 0.2}
+    state: [[5, 5, 0], [6, 5, 0], [5, 6, 0], [6, 6, 0]]
+    vel_max: [2, 2]
+    behavior: {name: dash, wander: true, range_low: [4, 4, -3.14], range_high: [8, 9, 3.14]}
+"""
+
+NOISE = """
+world: {height: 40, width: 40, step_time: 0.1, collision_mode: unobstructed}
+robot:
+  - kinematics: {name: diff, noise: true, alpha: [0.04, 0, 0, 0.09]}
+    shape: {name: circle, radius: 0.2}
+    state: [5, 5, 0]
+    vel_max: [1, 1]
+  - kinematics: {name: omni, noise: true, alpha: [0.01, 0.0025]}
+    shape: {name: circle, radius: 0.2}
+    state: [5, 15, 0]
+    vel_max: [1, 1]
+    sensors:
+      - {name: lidar2d, range_max: 10, angle_range: 1.0, number: 9, noise: true, std: 0.0, angle_std: 0.05}
+obstacle:
+  - shape: {name: rectangle, length: 0.5, width: 12}
+    state: [11, 15, 0.6]
+"""
+
+
+def test_loop_goals_match_cpu(tmp_path):
+    env = _make(tmp_path, LOOP)
+    genv = env.to_gpu(num_envs=2, device="cpu", dtype=torch.float64)
+    seen = _compare(env, genv, 500)
+    assert seen["arrive"]
+    # every robot has been through its goal list more than once
+    assert all(len(o.trajectory) > 400 for o in env.objects)
+
+
+def test_wander_draws_new_goals_in_range(tmp_path):
+    env = _make(tmp_path, WANDER)
+    genv = env.to_gpu(num_envs=8, device="cpu", dtype=torch.float64, seed=3)
+    first = genv.goals[:, :, 0].clone()
+    renewed = torch.zeros(8, 4, dtype=torch.bool)
+    for _ in range(300):
+        genv.step()
+        renewed |= (genv.goals[:, :, 0] != first).any(-1)
+        g = genv.goals[:, :, 0]
+        assert bool(
+            (
+                (g[..., 0] >= 4)
+                & (g[..., 0] <= 8)
+                & (g[..., 1] >= 4)
+                & (g[..., 1] <= 9)
+            ).all()
+        )
+    assert bool(renewed.all())  # each robot arrived and was given a new goal
+    assert (
+        len({tuple(x) for x in genv.goals[:, 0, 0, :2].round(decimals=6).tolist()}) > 1
+    )  # worlds differ
+
+
+def test_motion_and_angle_noise_have_the_cpu_statistics(tmp_path):
+    env = _make(tmp_path, NOISE)
+    genv = env.to_gpu(num_envs=4000, device="cpu", dtype=torch.float64, seed=1)
+    start = genv.state.clone()
+    genv.step([[1.0, 0.5, 0.0], [1.0, 0.0, 0.0]])
+    moved = genv.state - start
+    dt = 0.1
+    # diff: sd of the linear speed = sqrt(0.04 * 1 + 0) = 0.2, of the turn rate = sqrt(0.09 * 0.25) = 0.15
+    assert abs(float(moved[:, 0, 0].std()) - 0.2 * dt) < 0.1 * 0.2 * dt
+    assert abs(float(moved[:, 0, 2].std()) - 0.15 * dt) < 0.1 * 0.15 * dt
+    assert abs(float(moved[:, 0, 0].mean()) - 1.0 * dt) < 0.002
+    # omni: sd of forward / lateral speed = sqrt(alpha) = 0.1 / 0.05
+    assert abs(float(moved[:, 1, 0].std()) - 0.1 * dt) < 0.1 * 0.1 * dt
+    assert abs(float(moved[:, 1, 1].std()) - 0.05 * dt) < 0.1 * 0.05 * dt
+    # the commanded velocity is what the object reports, as on the CPU
+    assert torch.allclose(
+        genv.velocity[:, 0, :2],
+        torch.tensor([1.0, 0.5], dtype=torch.float64).expand(4000, 2),
+    )
+    # angle noise: the scans of identical worlds differ where the wall is seen obliquely
+    spread = genv.lidar[:, 0].std(0)
+    assert float(spread.max()) > 1e-3
