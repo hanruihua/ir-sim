@@ -34,7 +34,9 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   one evaluation (about 1.6 times faster at 1,024 worlds, not the CPU's order). The decisions are the CPU's
   except where its own choice hangs on the last bit (about one decision in a thousand, see the tests);
 * kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
-* ``reset``, ``set_state``, ``set_goal``; per-world states and goals; a different scene in every world
+* ``reset``, ``set_state``, ``set_goal``, ``place`` (episode resets: any objects of any worlds, only their
+  own sensors cast again); ``status = False`` to skip the flags when a task decides arrival and collision
+  itself; per-world states and goals; a different scene in every world
   (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
 
 Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
@@ -444,6 +446,9 @@ class BatchEnv:
                 "BatchEnv: reactive_update must be 'sequential' or 'synchronous'"
             )
         self.reactive_update = reactive_update
+        #: ``False`` skips the arrive / collision / stop flags of every step (and the body-against-body test
+        #: behind them), for a task that decides arrival and collision itself; the flags then keep their values
+        self.status = True
         self.generator = torch.Generator(device=self.device).manual_seed(seed)
         B, n_obj, dev = self.B, self.n_obj, self.device
 
@@ -809,7 +814,8 @@ class BatchEnv:
             self._step_sequential(cmd, commanded, reactive, active, limit)
         self._refresh_geometry()
         self._sensor_step()
-        self._status_step()
+        if self.status:
+            self._status_step()
 
     def _reactive_velocity(self, sel):
         """Commands ``(B, len(sel), 3)`` of the reactive objects at the positions ``sel`` of ``rvo_obj``."""
@@ -1143,12 +1149,18 @@ class BatchEnv:
         for g in self.sensor_groups:
             g["ranges"], g["valid"] = self._cast(g)
 
-    def _cast(self, g, index=None):
-        """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``."""
+    def _cast(self, g, pairs=None):
+        """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``; with
+        ``pairs = (world (Q,), sensor (Q,))`` only those sensors -> ``(Q, K)`` each."""
         K, rmax, dev = g["K"], g["range_max"], self.device
         S = g["obj"].shape[0]
-        bi = torch.arange(self.B, device=dev).repeat_interleave(S)
-        obj = g["obj"].repeat(self.B)
+        if pairs is None:
+            bi = torch.arange(self.B, device=dev).repeat_interleave(S)
+            obj = g["obj"].repeat(self.B)
+            shape = (self.B, S, K)
+        else:
+            bi, obj = pairs[0], g["obj"][pairs[1]]
+            shape = (bi.shape[0], K)
         st = self.state[bi, obj]
         c, s = torch.cos(st[:, 2]), torch.sin(st[:, 2])
         off = g["offset"]
@@ -1197,10 +1209,10 @@ class BatchEnv:
                 )
         if self.C and bool(self.cir_visible.any()):
             self._cast_circles(bi, Og, D, best, K, rmax, obj)
-        hit = torch.isfinite(best).view(self.B, S, K)
+        hit = torch.isfinite(best).view(shape)
         ranges = torch.where(
             hit,
-            best.view(self.B, S, K),
+            best.view(shape),
             torch.full((), rmax, dtype=self.dtype, device=dev),
         )
         if g["std"] > 0:
@@ -1412,6 +1424,55 @@ class BatchEnv:
             self._goals0[e[:, None], o[None], 0, : g.shape[-1]] = g
             self._n_goals0[e[:, None], o[None]] = 1
             self._goal_dim0[e[:, None], o[None]] = min(3, g.shape[-1])
+
+    @torch.no_grad()
+    def place(self, mask, state, goal=None):
+        """Put the objects that ``mask (B, n_obj)`` selects at ``state (B, n_obj, d)``, at rest and with their
+        flags cleared, and give them the single goal ``goal (B, n_obj, d)`` if one is passed.
+
+        Unlike :meth:`set_state` the selection is free in every world, which is what the episode resets of a
+        learning task need. The sensors mounted on the placed objects are cast again; if other sensors can see a
+        placed object (it is not ``unobstructed``), all of them are.
+        """
+        mask = torch.as_tensor(mask, dtype=torch.bool, device=self.device)
+        s = torch.as_tensor(state, dtype=self.dtype, device=self.device)
+        d = s.shape[-1]
+        self.state[..., :d] = torch.where(mask[..., None], s, self.state[..., :d])
+        self.velocity = torch.where(
+            mask[..., None], torch.zeros_like(self.velocity), self.velocity
+        )
+        self.stop, self.arrive, self.collision = (
+            self.stop & ~mask,
+            self.arrive & ~mask,
+            self.collision & ~mask,
+        )
+        if goal is not None:
+            g = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
+            gd = g.shape[-1]
+            self.goals[:, :, 0, :gd] = torch.where(
+                mask[..., None], g, self.goals[:, :, 0, :gd]
+            )
+            self.goal_index = torch.where(
+                mask, torch.zeros_like(self.goal_index), self.goal_index
+            )
+            self.n_goals = torch.where(
+                mask, torch.ones_like(self.n_goals), self.n_goals
+            )
+            self.goal_dim = torch.where(
+                mask, torch.full_like(self.goal_dim, min(3, gd)), self.goal_dim
+            )
+        static_moved = bool((mask & self.static[None]).any())
+        self._static_dirty = self._static_dirty or static_moved
+        self._refresh_geometry(static=static_moved)
+        if bool((mask & ~self.unobstructed[None]).any()):
+            self._sensor_step()
+            return
+        for grp in self.sensor_groups:
+            bi, si = torch.nonzero(mask[:, grp["obj"]], as_tuple=True)
+            if bi.numel():
+                ranges, valid = self._cast(grp, (bi, si))
+                grp["ranges"][bi, si] = ranges
+                grp["valid"][bi, si] = valid
 
     def _after_manual_change(self):
         """Geometry and scans follow the new states; flags change at the next step, as on the CPU."""

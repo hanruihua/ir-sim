@@ -757,3 +757,52 @@ def test_rvo_float32_on_the_device(tmp_path):
     left = (genv.state[:, ped, :2] - goal).norm(dim=-1)
     assert float((left < 0.3).float().mean()) > 0.8
     assert float((genv.state[:, ped, :2] - start).norm(dim=-1).min()) > 1.0
+
+
+def test_place_resets_any_objects_of_any_world(tmp_path):
+    """Episode resets: other robots in every world, their scans cast again, everything else untouched."""
+    text = CROWD.replace("    behavior: {name: dash}\n", "    unobstructed: true\n")
+    env = _make(tmp_path, text)
+    genv = env.to_gpu(num_envs=3, device="cpu", dtype=torch.float64)
+    genv.status = False
+    for _ in range(5):
+        genv.step(np.full((12, 3), 0.3))
+    before, flags = genv.lidar.clone(), genv.collision.clone()
+    mask = torch.zeros(3, genv.n_obj, dtype=torch.bool)
+    mask[0, [1, 4]] = True
+    mask[2, 7] = True
+    new = genv.state[..., :3].clone()
+    new[0, 1] = torch.tensor([6.0, 6.5, 1.0])
+    new[0, 4] = torch.tensor([13.0, 9.0, -2.0])
+    new[2, 7] = torch.tensor([9.0, 11.5, 0.4])
+    goal = torch.zeros(3, genv.n_obj, 3)
+    goal[2, 7] = torch.tensor([1.0, 2.0, 0.0])
+    genv.place(mask, new, goal)
+    assert torch.equal(genv.state[..., :3][mask], new[mask])
+    assert not genv.velocity[mask].any()
+    assert torch.equal(genv.goals[2, 7, 0], goal[2, 7])
+    assert torch.equal(
+        genv.collision, flags
+    )  # status is off: the flags keep their values
+    # the scans of the placed robots are the CPU's at the new pose; the other scans did not change
+    untouched = ~mask[:, genv.sensor_groups[0]["obj"]]
+    assert torch.equal(genv.lidar[untouched], before[untouched])
+    for b, i in ((0, 1), (0, 4), (2, 7)):
+        robot = env.robot_list[i]
+        robot.set_state(new[b, i].tolist())
+        robot.sensors[0]._cast_alone(robot.state)
+        assert (
+            np.abs(genv.lidar[b, i].numpy() - robot.sensors[0].range_data).max() < 1e-7
+        )
+    # a placed object that others can see makes every sensor look again
+    seen = torch.zeros(3, genv.n_obj, dtype=torch.bool)
+    seen[1, 12] = True  # the first obstacle
+    moved = genv.state[..., :3].clone()
+    moved[1, 12, :2] = genv.state[1, 0, :2] + torch.tensor([1.0, 0.0])
+    scan = genv.lidar[1, 0].clone()
+    genv.place(seen, moved)
+    assert not torch.equal(genv.lidar[1, 0], scan)
+    assert torch.equal(
+        genv.lidar[0],
+        before[0].clone().index_put((torch.tensor([1, 4]),), genv.lidar[0, [1, 4]]),
+    )
