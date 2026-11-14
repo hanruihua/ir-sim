@@ -1,0 +1,1117 @@
+"""General batched IR-SIM environment on a torch device, built once from a CPU environment.
+
+Workflow::
+
+    import irsim
+    env = irsim.make("world.yaml", display=False)        # the scenario is resolved by the CPU IR-SIM as usual
+    genv = env.to_gpu(num_envs=1024, device="cuda")      # every object, goal and sensor is copied to tensors
+    for _ in range(1000):
+        genv.step()                                      # behaviours, or genv.step(actions) for the robots
+    genv.sync_to(env, 0)                                  # write world 0 back into the CPU objects (to render)
+
+``BatchEnv`` steps ``B`` copies of the environment as ``(B, O, ...)`` tensors, ``O`` objects per world in the
+order of ``env.objects`` (robots first). One step follows :meth:`irsim.env.EnvBase.step`: command (action or
+behaviour) clipped to the velocity range, kinematics, sensors, then arrival, collision and stop flags.
+
+Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
+
+* kinematics ``diff``, ``omni``, ``omni_angular``, ``acker`` (``steer`` and ``angular`` modes) and static
+  objects, heterogeneous within one world; velocity limits and acceleration windows (``acce``);
+* shapes ``circle``, ``rectangle``, ``polygon`` (convex or not) and ``linestring``, for robots and obstacles;
+  bodies are the CPU geometries (a circle is the ``Point.buffer`` polygon) and ``intersects`` is exact;
+* ``collision_mode``: ``stop``, ``unobstructed``, ``unobstructed_obstacles``, ``reactive``; ``unobstructed``
+  objects;
+* goals (one or several way-points), ``arrive_mode`` ``position`` / ``state``, arrive / collision / stop flags,
+  ``done``;
+* ``lidar2d`` sensors with their own beam number, range, field of view and mounting offset; range noise is
+  drawn on the device (same distribution, not the same numbers as the CPU);
+* the ``dash`` behaviour of every kinematics;
+* ``reset``, ``set_state``, ``set_goal``; per-world states and goals.
+
+Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
+behaviours other than ``dash`` (rvo, orca, sfm, ...), ``wander`` / ``loop`` goals, grid maps, kinematics noise,
+sensors other than ``lidar2d``, LiDAR angle noise, ``has_velocity``.
+
+``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
+(rare hit/miss flips of grazing beams and of contacts closer than that).
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import torch
+
+ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
+_NEIGHBOURS = (-1, 0, 1)
+KINEMATICS = {"diff": 1, "omni": 2, "omni_angular": 3, "acker": 4}
+_VEL_DIM = {0: 0, 1: 2, 2: 2, 3: 3, 4: 2}
+_MODES = ("stop", "unobstructed", "unobstructed_obstacles", "reactive")
+
+
+# ------------------------------------------------------------------ transfer
+def _unit_circle():
+    """``Point(0, 0).buffer(1)`` sorted by angle and its inscribed radius (see ``TorchBatchWorld``)."""
+    from shapely.geometry import Point
+
+    c = np.asarray(Point(0.0, 0.0).buffer(1.0).exterior.coords, dtype=float)[:-1]
+    c = c - c.mean(axis=0)
+    ang = np.arctan2(c[:, 1], c[:, 0])
+    order = np.argsort(ang)
+    v, ang = c[order], ang[order]
+    mid = 0.5 * (v + np.roll(v, -1, axis=0))
+    return v, ang, float(np.hypot(mid[:, 0], mid[:, 1]).min())
+
+
+def spec_from_env(env) -> dict:
+    """Read every object of a CPU environment into plain arrays (one world)."""
+    wp = env._world_param
+    mode = wp.collision_mode
+    if mode not in _MODES:
+        raise NotImplementedError(
+            f"BatchEnv: collision_mode '{mode}' is not supported (supported: {_MODES})"
+        )
+    objs = list(env.objects)
+    n_obj = len(objs)
+    G = max([len(o._goal) if o._goal is not None else 0 for o in objs] + [1])
+    s = {
+        "dt": float(wp.step_time),
+        "mode": mode,
+        "names": [o.name for o in objs],
+        "robot": np.array([o.role == "robot" for o in objs]),
+        "static": np.zeros(n_obj, bool),
+        "unobstructed": np.array([bool(o.unobstructed) for o in objs]),
+        "kin": np.zeros(n_obj, int),
+        "state": np.zeros((n_obj, 4)),
+        "state_dim": np.zeros(n_obj, int),
+        "vel_min": np.zeros((n_obj, 3)),
+        "vel_max": np.zeros((n_obj, 3)),
+        "acce": np.full((n_obj, 3), np.inf),
+        "wheelbase": np.ones(n_obj),
+        "acker_angular": np.zeros(n_obj, bool),
+        "goals": np.zeros((n_obj, G, 3)),
+        "goal_dim": np.full(n_obj, 3, int),
+        "n_goals": np.zeros(n_obj, int),
+        "goal_threshold": np.zeros(n_obj),
+        "arrive_state": np.zeros(n_obj, bool),
+        "dash": np.zeros(n_obj, bool),
+        "angle_tolerance": np.full(n_obj, 0.1),
+        "circle": np.zeros(n_obj, bool),
+        "radius": np.zeros(n_obj),
+        "center": np.zeros((n_obj, 2)),
+        "verts": [None] * n_obj,
+        "closed": np.ones(n_obj, bool),
+        "sensors": [],
+        "velocity": np.zeros((n_obj, 3)),
+        "arrive": np.array([bool(o.arrive_flag) for o in objs]),
+        "collision": np.array([bool(o.collision_flag) for o in objs]),
+        "stop": np.array([bool(o.stop_flag) for o in objs]),
+    }
+    for i, o in enumerate(objs):
+        kname = getattr(o.kf, "name", None)
+        s["static"][i] = bool(o.static) or kname is None
+        if not s["static"][i]:
+            if kname not in KINEMATICS:
+                raise NotImplementedError(
+                    f"BatchEnv: kinematics '{kname}' of {o.name} is not supported"
+                )
+            if getattr(o.kf, "noise", False):
+                raise NotImplementedError(
+                    f"BatchEnv: kinematics noise ({o.name}) is not supported"
+                )
+            s["kin"][i] = KINEMATICS[kname]
+            nv = _VEL_DIM[s["kin"][i]]
+            s["velocity"][i, :nv] = np.asarray(o._velocity, float).ravel()[:nv]
+            s["vel_min"][i, :nv] = np.asarray(o.vel_min, float).ravel()[:nv]
+            s["vel_max"][i, :nv] = np.asarray(o.vel_max, float).ravel()[:nv]
+            s["acce"][i, :nv] = np.asarray(o.info.acce, float).ravel()[:nv]
+            if kname == "acker":
+                s["wheelbase"][i] = float(o.kf.wheelbase)
+                if o.kf.mode not in ("steer", "angular"):
+                    raise NotImplementedError(
+                        f"BatchEnv: ackermann mode '{o.kf.mode}' is not supported"
+                    )
+                s["acker_angular"][i] = o.kf.mode == "angular"
+            ar = np.asarray(o.info.angle_range, float).ravel()
+            if not (abs(ar[0] + math.pi) < 1e-9 and abs(ar[1] - math.pi) < 1e-9):
+                raise NotImplementedError(
+                    f"BatchEnv: angle_range {ar.tolist()} of {o.name} is not supported"
+                )
+            if getattr(o, "wander", False) or getattr(o, "loop", False):
+                raise NotImplementedError(
+                    f"BatchEnv: wander / loop goals ({o.name}) are not supported"
+                )
+            beh = (o.beh_config or {}).get("name")
+            if beh == "dash":
+                s["dash"][i] = True
+                s["angle_tolerance"][i] = float(
+                    o.beh_config.get("angle_tolerance", 0.1)
+                )
+            elif beh is not None:
+                raise NotImplementedError(
+                    f"BatchEnv: behaviour '{beh}' of {o.name} is not supported"
+                )
+        st = np.asarray(o.state, float).ravel()
+        s["state_dim"][i] = len(st)
+        s["state"][i, : min(4, len(st))] = st[:4]
+        if o._goal is not None and len(o._goal):
+            s["n_goals"][i] = len(o._goal)
+            for k, g in enumerate(o._goal):
+                g = np.asarray(g, float).ravel()
+                s["goal_dim"][i] = min(3, len(g))
+                s["goals"][i, k, : min(3, len(g))] = g[:3]
+        s["goal_threshold"][i] = float(o.goal_threshold)
+        if o.arrive_mode not in ("position", "state"):
+            raise NotImplementedError(
+                f"BatchEnv: arrive_mode '{o.arrive_mode}' is not supported"
+            )
+        s["arrive_state"][i] = o.arrive_mode == "state"
+        geom = o.gf._original_geometry
+        if o.shape == "circle":
+            c = np.asarray(geom.exterior.coords, float)[:-1]
+            s["circle"][i] = True
+            s["center"][i] = c.mean(axis=0)
+            s["radius"][i] = float(np.hypot(*(c - c.mean(axis=0)).T).max())
+        elif geom.geom_type == "Polygon":
+            if len(geom.interiors):
+                raise NotImplementedError(
+                    f"BatchEnv: polygon with holes ({o.name}) is not supported"
+                )
+            s["verts"][i] = np.asarray(geom.exterior.coords, float)[:-1]
+        elif geom.geom_type == "LineString":
+            s["verts"][i] = np.asarray(geom.coords, float)
+            s["closed"][i] = False
+        else:
+            raise NotImplementedError(
+                f"BatchEnv: shape '{o.shape}' ({geom.geom_type}) of {o.name} is not supported"
+            )
+        for sensor in o.sensors:
+            if getattr(sensor, "sensor_type", None) != "lidar2d":
+                raise NotImplementedError(
+                    f"BatchEnv: sensor '{getattr(sensor, 'sensor_type', type(sensor).__name__)}' is not supported"
+                )
+            if sensor.noise and sensor.angle_std > 0:
+                raise NotImplementedError(
+                    "BatchEnv: LiDAR angle noise is not supported"
+                )
+            if sensor.has_velocity:
+                raise NotImplementedError(
+                    "BatchEnv: LiDAR has_velocity is not supported"
+                )
+            s["sensors"].append(
+                {
+                    "obj": i,
+                    "number": int(sensor.number),
+                    "range_min": float(sensor.range_min),
+                    "range_max": float(sensor.range_max),
+                    "angle_min": float(sensor.angle_min),
+                    "angle_max": float(sensor.angle_max),
+                    "offset": np.asarray(sensor.offset, float).ravel()[:3],
+                    "std": float(sensor.std) if sensor.noise else 0.0,
+                }
+            )
+    return s
+
+
+# --------------------------------------------------------------- tensor geometry
+def _wrap(theta):
+    return torch.remainder(theta + math.pi, 2 * math.pi) - math.pi
+
+
+def _ray_segments(origin, D, A, Bv, maxr):
+    """Rays ``origin``, ``D`` against segments ``A``, ``Bv`` (broadcast together) -> distances, ``inf`` where missed;
+    port of ``lidar_batch._pair_segment_distances`` (collinear overlaps as in the caster)."""
+    V = Bv - A
+    AO = A - origin
+    denom = D[..., 0] * V[..., 1] - D[..., 1] * V[..., 0]
+    num_t = AO[..., 0] * V[..., 1] - AO[..., 1] * V[..., 0]
+    num_u = AO[..., 0] * D[..., 1] - AO[..., 1] * D[..., 0]
+    crossing = denom != 0
+    safe = torch.where(crossing, denom, torch.ones_like(denom))
+    t = num_t / safe
+    u = num_u / safe
+    valid = crossing & (u >= 0) & (u <= 1) & (t > ORIGIN_EPS) & (t <= maxr)
+    t = torch.where(valid, t, torch.full_like(t, float("inf")))
+    coll = ~crossing & (num_t.abs() <= ORIGIN_EPS)
+    if bool(coll.any()):
+        dA = torch.sum(AO * D, -1)
+        dB = torch.sum((Bv - origin) * D, -1)
+        lo, hi = torch.minimum(dA, dB), torch.maximum(dA, dB)
+        hitd = torch.where(
+            lo > ORIGIN_EPS,
+            lo,
+            torch.minimum(hi, torch.as_tensor(maxr, dtype=hi.dtype, device=hi.device)),
+        )
+        ok = coll & (hi > ORIGIN_EPS) & (lo <= maxr) & (hitd <= maxr)
+        t = torch.where(ok, hitd, t)
+    return t
+
+
+def _cross(a, b):
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
+def _segments_touch(a, b, c, d):
+    """Closed segments ``ab`` and ``cd`` share a point (broadcast); touching and collinear overlap count."""
+    ab, cd = b - a, d - c
+    o1, o2 = _cross(ab, c - a), _cross(ab, d - a)
+    o3, o4 = _cross(cd, a - c), _cross(cd, b - c)
+    general = (o1 * o2 <= 0) & (o3 * o4 <= 0) & ~((o1 == 0) & (o2 == 0))
+    # collinear: the projections on the longer axis overlap
+    col = (o1 == 0) & (o2 == 0)
+    lo1, hi1 = torch.minimum(a, b), torch.maximum(a, b)
+    lo2, hi2 = torch.minimum(c, d), torch.maximum(c, d)
+    overlap = ((lo1 <= hi2) & (lo2 <= hi1)).all(-1)
+    return general | (col & overlap)
+
+
+def _point_in_polygon(p, V, n):
+    """Points ``p (K, 2)`` inside or on the closed polygons ``V (K, m, 2)`` with ``n (K,)`` vertices (even-odd)."""
+    m = V.shape[1]
+    k = torch.arange(m, device=V.device)[None]
+    nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
+    valid = k < n[:, None]
+    a, b = V, nxt
+    py, px = p[:, None, 1], p[:, None, 0]
+    straddle = (a[..., 1] > py) != (b[..., 1] > py)
+    dy = b[..., 1] - a[..., 1]
+    xint = a[..., 0] + (py - a[..., 1]) * (b[..., 0] - a[..., 0]) / torch.where(
+        dy == 0, torch.ones_like(dy), dy
+    )
+    crossings = (straddle & (px < xint) & valid).sum(-1)
+    return crossings % 2 == 1
+
+
+def _shapes_intersect(Va, na, ca, Vb, nb, cb):
+    """``shapely.intersects`` of shapes given as padded vertex lists ``V (K, m, 2)``, vertex counts ``n (K,)``
+    and ``closed (K,)`` (polygon) or open (polyline): an edge pair touches, or one lies inside the other."""
+
+    def edges(V, n, closed):
+        m = V.shape[1]
+        k = torch.arange(m, device=V.device)[None]
+        nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
+        valid = k < (n - (~closed).long())[:, None]
+        return V, nxt, valid
+
+    a0, a1, va = edges(Va, na, ca)
+    b0, b1, vb = edges(Vb, nb, cb)
+    touch = _segments_touch(a0[:, :, None], a1[:, :, None], b0[:, None], b1[:, None])
+    hit = (touch & va[:, :, None] & vb[:, None]).flatten(1).any(-1)
+    hit |= ca & _point_in_polygon(Vb[:, 0], Va, na)
+    hit |= cb & _point_in_polygon(Va[:, 0], Vb, nb)
+    return hit
+
+
+# ------------------------------------------------------------------- environment
+class BatchEnv:
+    """``B`` IR-SIM worlds on a torch device; see the module docstring."""
+
+    def __init__(
+        self,
+        spec: dict,
+        num_envs: int = 1,
+        device: str = "cuda",
+        dtype=torch.float32,
+        chunk_elements: int = 1 << 26,
+        seed: int = 0,
+    ):
+        self.B, self.n_obj = int(num_envs), len(spec["names"])
+        self.device, self.dtype = torch.device(device), dtype
+        self.dt, self.mode, self.names = spec["dt"], spec["mode"], list(spec["names"])
+        self.chunk_elements = chunk_elements
+        self.generator = torch.Generator(device=self.device).manual_seed(seed)
+        B, n_obj, dev = self.B, self.n_obj, self.device
+
+        def t(a):
+            return torch.as_tensor(np.asarray(a, dtype=float), dtype=dtype, device=dev)
+
+        tb = lambda a: torch.as_tensor(np.asarray(a, dtype=bool), device=dev)  # noqa: E731
+        tl = lambda a: torch.as_tensor(np.asarray(a, dtype=np.int64), device=dev)  # noqa: E731
+        self._t = t
+
+        # ---- per-object constants (n_obj, ...)
+        self.is_robot, self.static, self.unobstructed = (
+            tb(spec["robot"]),
+            tb(spec["static"]),
+            tb(spec["unobstructed"]),
+        )
+        self.kin, self.state_dim = tl(spec["kin"]), tl(spec["state_dim"])
+        self.vel_min, self.vel_max, self.acce = (
+            t(spec["vel_min"]),
+            t(spec["vel_max"]),
+            t(spec["acce"]),
+        )
+        self.wheelbase, self.acker_angular = (
+            t(spec["wheelbase"]),
+            tb(spec["acker_angular"]),
+        )
+        self.n_goals, self.goal_dim = tl(spec["n_goals"]), tl(spec["goal_dim"])
+        self.goal_threshold, self.arrive_state = (
+            t(spec["goal_threshold"]),
+            tb(spec["arrive_state"]),
+        )
+        self.dash, self.angle_tolerance = tb(spec["dash"]), t(spec["angle_tolerance"])
+        self.robot_index = torch.nonzero(self.is_robot).flatten()
+        self.moving_index = torch.nonzero(~self.static).flatten()
+        self._arange_o = torch.arange(n_obj, device=dev)
+
+        # ---- per-world state (B, n_obj, ...)
+        self._state0 = t(spec["state"])[None].repeat(B, 1, 1).contiguous()
+        self._goals0 = t(spec["goals"])[None].repeat(B, 1, 1, 1).contiguous()
+        self.state, self.goals = self._state0.clone(), self._goals0.clone()
+        self.velocity = t(spec["velocity"])[None].repeat(B, 1, 1).contiguous()
+        self.goal_index = torch.zeros(B, n_obj, dtype=torch.long, device=dev)
+        self.arrive = tb(spec["arrive"])[None].repeat(B, 1)
+        self.collision = tb(spec["collision"])[None].repeat(B, 1)
+        self.stop = tb(spec["stop"])[None].repeat(B, 1)
+        self._static_dirty = True
+
+        # ---- geometry: circles (unit polygon scaled) and vertex shapes (polygons, polylines)
+        uv, ua, rin = _unit_circle()
+        self.unit_verts, self.unit_angles, self.M = t(uv), t(ua), len(uv)
+        circle = np.asarray(spec["circle"], bool)
+        self.is_circle = tb(circle)
+        self.cir_obj = tl(np.flatnonzero(circle))  # (C,)
+        self.cir_radius = t(np.asarray(spec["radius"])[circle])
+        self.cir_rin = self.cir_radius * rin
+        self.cir_center_local = t(np.asarray(spec["center"])[circle])
+        self.C = int(circle.sum())
+        pol = np.flatnonzero(~circle)
+        self.pol_obj = tl(pol)
+        self.P = len(pol)
+        V = max([len(spec["verts"][i]) for i in pol] + [2])
+        pv = np.zeros((self.P, V, 2))
+        pn = np.zeros(self.P, int)
+        for k, i in enumerate(pol):
+            v = spec["verts"][i]
+            pv[k, : len(v)] = v
+            pv[k, len(v) :] = v[-1]
+            pn[k] = len(v)
+        self.pol_verts, self.pol_n, self.pol_closed = (
+            t(pv),
+            tl(pn),
+            tb(np.asarray(spec["closed"])[pol]),
+        )
+        cen = np.array([pv[k, : pn[k]].mean(axis=0) for k in range(self.P)]).reshape(
+            -1, 2
+        )
+        self.pol_center_local = t(cen)
+        self.pol_bound = t(
+            [np.hypot(*(pv[k, : pn[k]] - cen[k]).T).max() for k in range(self.P)]
+        )
+        # object -> its slot among the circles / vertex shapes
+        slot = np.zeros(n_obj, int)
+        slot[circle] = np.arange(self.C)
+        slot[~circle] = np.arange(self.P)
+        self.slot = tl(slot)
+        # edges of the vertex shapes, as a flat list of segments in the local frame
+        so, sa, sb = [], [], []
+        for k, i in enumerate(pol):
+            n, closed = pn[k], bool(spec["closed"][i])
+            for e in range(n if closed else n - 1):
+                so.append(k)
+                sa.append(pv[k, e])
+                sb.append(pv[k, (e + 1) % n])
+        self.seg_pol = tl(so)
+        self.seg_a_local, self.seg_b_local = (
+            t(np.array(sa).reshape(-1, 2)),
+            t(np.array(sb).reshape(-1, 2)),
+        )
+        seg_obj = self.pol_obj[self.seg_pol] if len(so) else tl([])
+        self.seg_obj = seg_obj
+        vis = ~self.unobstructed
+        self.seg_static = (self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
+        self.seg_moving = (~self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
+        self.cir_visible = vis[self.cir_obj] if self.C else tb([])
+
+        # ---- sensors, grouped by identical configuration
+        groups: dict = {}
+        for sen in spec["sensors"]:
+            key = (
+                sen["number"],
+                sen["range_min"],
+                sen["range_max"],
+                sen["angle_min"],
+                sen["angle_max"],
+                tuple(np.round(sen["offset"], 12)),
+                sen["std"],
+            )
+            groups.setdefault(key, []).append(sen["obj"])
+        self.sensor_groups = []
+        for (number, rmin, rmax, amin, amax, offset, std), objs in groups.items():
+            self.sensor_groups.append(
+                {
+                    "obj": tl(objs),
+                    "K": number,
+                    "range_min": rmin,
+                    "range_max": rmax,
+                    "std": std,
+                    "offset": t(offset),
+                    "angles": torch.as_tensor(
+                        np.linspace(amin, amax, num=number), dtype=dtype, device=dev
+                    ),
+                    "ranges": torch.full(
+                        (B, len(objs), number), rmax, dtype=dtype, device=dev
+                    ),
+                    "valid": torch.zeros(
+                        B, len(objs), number, dtype=torch.bool, device=dev
+                    ),
+                }
+            )
+        self._refresh_geometry(static=True)
+        self._sensor_step()
+
+    # ------------------------------------------------------------ constructors
+    @classmethod
+    def from_env(cls, env, num_envs: int = 1, **kwargs) -> BatchEnv:
+        """Copy a CPU :class:`irsim.env.EnvBase` (as built by :func:`irsim.make`) to ``num_envs`` worlds."""
+        return cls(spec_from_env(env), num_envs=num_envs, **kwargs)
+
+    # ---------------------------------------------------------------- geometry
+    def _transform(self, obj, local):
+        """World coordinates of ``local (n, 2)`` points attached to the objects ``obj (n,)`` -> ``(B, n, 2)``."""
+        x, y, th = self.state[:, obj, 0], self.state[:, obj, 1], self.state[:, obj, 2]
+        c, s = torch.cos(th), torch.sin(th)
+        return torch.stack(
+            (
+                local[:, 0] * c - local[:, 1] * s + x,
+                local[:, 0] * s + local[:, 1] * c + y,
+            ),
+            -1,
+        )
+
+    def _refresh_geometry(self, static: bool = False):
+        """World-frame circles, segments and bounding circles; the static part only when asked."""
+        if self.C:
+            self.cir_center = self._transform(
+                self.cir_obj, self.cir_center_local
+            )  # (B, C, 2)
+            self.cir_theta = self.state[:, self.cir_obj, 2]
+        if self.P:
+            self.pol_center = self._transform(
+                self.pol_obj, self.pol_center_local
+            )  # (B, P, 2)
+        if self.seg_obj.numel():
+            if static or not hasattr(self, "sseg_a"):
+                idx = torch.nonzero(self.seg_static).flatten()
+                self.sseg_a = self._transform(self.seg_obj[idx], self.seg_a_local[idx])
+                self.sseg_b = self._transform(self.seg_obj[idx], self.seg_b_local[idx])
+                self.sseg_box = self._boxes(self.sseg_a, self.sseg_b)
+            idx = torch.nonzero(self.seg_moving).flatten()
+            self.mseg_owner = self.seg_obj[idx]
+            self.mseg_a = self._transform(self.mseg_owner, self.seg_a_local[idx])
+            self.mseg_b = self._transform(self.mseg_owner, self.seg_b_local[idx])
+            self.mseg_box = self._boxes(self.mseg_a, self.mseg_b)
+
+    @staticmethod
+    def _boxes(a, b):
+        return torch.stack(
+            (
+                torch.minimum(a[..., 0], b[..., 0]),
+                torch.maximum(a[..., 0], b[..., 0]),
+                torch.minimum(a[..., 1], b[..., 1]),
+                torch.maximum(a[..., 1], b[..., 1]),
+            ),
+            -1,
+        )
+
+    def _shape_vertices(self, bi, obj):
+        """Padded world vertices of the objects ``obj (K,)`` in the worlds ``bi (K,)``:
+        ``(V (K, m, 2), n (K,), closed (K,))`` with ``m`` = 64 when a circle is involved."""
+        K = obj.shape[0]
+        circ = self.is_circle[obj]
+        m = self.M if bool(circ.any()) else self.pol_verts.shape[1]
+        m = max(m, self.pol_verts.shape[1]) if self.P else m
+        V = torch.zeros(K, m, 2, dtype=self.dtype, device=self.device)
+        n = torch.zeros(K, dtype=torch.long, device=self.device)
+        closed = torch.ones(K, dtype=torch.bool, device=self.device)
+        st = self.state[bi, obj]
+        c, s = torch.cos(st[:, 2])[:, None], torch.sin(st[:, 2])[:, None]
+        if bool(circ.any()):
+            k = torch.nonzero(circ).flatten()
+            sl = self.slot[obj[k]]
+            loc = (
+                self.unit_verts[None] * self.cir_radius[sl][:, None, None]
+                + self.cir_center_local[sl][:, None]
+            )
+            V[k, : self.M] = torch.stack(
+                (
+                    loc[..., 0] * c[k] - loc[..., 1] * s[k] + st[k, 0:1],
+                    loc[..., 0] * s[k] + loc[..., 1] * c[k] + st[k, 1:2],
+                ),
+                -1,
+            )
+            n[k] = self.M
+        if bool((~circ).any()):
+            k = torch.nonzero(~circ).flatten()
+            sl = self.slot[obj[k]]
+            loc = self.pol_verts[sl]
+            w = torch.stack(
+                (
+                    loc[..., 0] * c[k] - loc[..., 1] * s[k] + st[k, 0:1],
+                    loc[..., 0] * s[k] + loc[..., 1] * c[k] + st[k, 1:2],
+                ),
+                -1,
+            )
+            V[k, : w.shape[1]] = w
+            if m > w.shape[1]:
+                V[k, w.shape[1] :] = w[:, -1:]
+            n[k] = self.pol_n[sl]
+            closed[k] = self.pol_closed[sl]
+        return V, n, closed
+
+    # ------------------------------------------------------------------- step
+    @torch.no_grad()
+    def step(self, action=None, action_index=None):
+        """Advance every world by one step.
+
+        ``action``: ``None`` (every object follows its behaviour; an object without one stays put) or the
+        commanded velocities ``(n, d)`` / ``(B, n, d)`` of the objects ``action_index`` (default: the robots, in
+        order), in the format of the object's kinematics (``d`` up to 3; missing components are 0). Objects that
+        receive no action follow their behaviour.
+        """
+        B, _O = self.B, self.n_obj
+        cmd, commanded = self._behaviour_velocity()
+        if action is not None:
+            a = torch.as_tensor(
+                np.asarray(action) if not torch.is_tensor(action) else action,
+                dtype=self.dtype,
+                device=self.device,
+            )
+            if a.dim() == 2:
+                a = a[None].expand(B, -1, -1)
+            idx = (
+                self.robot_index
+                if action_index is None
+                else torch.as_tensor(action_index, device=self.device)
+            )
+            full = torch.zeros(B, idx.shape[0], 3, dtype=self.dtype, device=self.device)
+            full[..., : a.shape[-1]] = a
+            cmd[:, idx] = full
+            commanded[:, idx] = True
+        window = self.acce * self.dt
+        lo = torch.maximum(self.vel_min, self.velocity - window)
+        hi = torch.minimum(self.vel_max, self.velocity + window)
+        cmd = torch.where(
+            commanded[..., None], torch.minimum(torch.maximum(cmd, lo), hi), cmd
+        )
+        active = ~self.static[None] & ~self.stop
+        v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
+        self._integrate(v, active)
+        self.velocity = v
+        self._refresh_geometry()
+        self._sensor_step()
+        self._status_step()
+
+    def _behaviour_velocity(self):
+        """``(B, n_obj, 3)`` behaviour velocities and the objects that have a behaviour (dash to the current goal)."""
+        B, n_obj = self.B, self.n_obj
+        cmd = torch.zeros(B, n_obj, 3, dtype=self.dtype, device=self.device)
+        commanded = self.dash[None].expand(B, n_obj).clone()
+        if not bool(self.dash.any()):
+            return cmd, commanded
+        goal = torch.gather(
+            self.goals, 2, self.goal_index[..., None, None].expand(-1, -1, 1, 3)
+        )[:, :, 0]
+        has_goal = (self.n_goals > 0)[None]
+        d = goal[..., :2] - self.state[..., :2]
+        dist = torch.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2)
+        radian = torch.atan2(d[..., 1], d[..., 0])
+        theta = self.state[..., 2]
+        diff = _wrap(radian - theta)
+        thr, tol = self.goal_threshold[None], self.angle_tolerance[None]
+        vmax = self.vel_max[None]
+        kin = self.kin[None]
+
+        def ramp(
+            err, a, limit
+        ):  # largest turn rate from which the object still stops inside the tolerance
+            finite = torch.isfinite(a) & (a > 0)
+            a_safe = torch.where(finite, a, torch.ones_like(a))
+            a_dt = a_safe * self.dt
+            lim = -a_dt + torch.sqrt(
+                torch.clamp(a_dt**2 + 2.0 * a_safe * (err.abs() - tol), min=0.0)
+            )
+            return torch.where(
+                finite, torch.minimum(limit.abs(), lim), limit.abs().expand_as(lim)
+            )
+
+        # diff: turn towards the goal, speed scaled by the heading error
+        far = dist >= thr
+        lin = vmax[..., 0] * torch.cos(diff)
+        ang = torch.where(
+            diff.abs() < tol,
+            torch.zeros_like(diff),
+            torch.sign(diff)
+            * ramp(diff, self.acce[None, :, 1].expand(B, n_obj), vmax[..., 1]),
+        )
+        v_diff = torch.stack(
+            (
+                torch.where(far, lin, torch.zeros_like(lin)),
+                torch.where(far, ang, torch.zeros_like(ang)),
+                torch.zeros_like(lin),
+            ),
+            -1,
+        )
+        # omni / omni_angular: head for the goal in the body frame
+        out = dist > thr
+        fwd = torch.where(out, vmax[..., 0] * torch.cos(diff), torch.zeros_like(diff))
+        lat = torch.where(out, vmax[..., 1] * torch.sin(diff), torch.zeros_like(diff))
+        v_omni = torch.stack((fwd, lat, torch.zeros_like(fwd)), -1)
+        goal_theta = torch.where((self.goal_dim > 2)[None], goal[..., 2], theta)
+        yaw_err = _wrap(torch.where(out, radian, goal_theta) - theta)
+        yaw = torch.where(
+            yaw_err.abs() <= tol,
+            torch.zeros_like(yaw_err),
+            torch.sign(yaw_err)
+            * ramp(yaw_err, self.acce[None, :, 2].expand(B, n_obj), vmax[..., 2]),
+        )
+        v_oa = torch.stack((fwd, lat, yaw), -1)
+        # acker: full speed, steer by the heading error
+        steer_err = torch.where(diff.abs() < tol, torch.zeros_like(diff), diff)
+        steer = torch.minimum(torch.maximum(steer_err, -vmax[..., 1]), vmax[..., 1])
+        v_ack = torch.stack(
+            (
+                torch.where(far, vmax[..., 0].expand(B, n_obj), torch.zeros_like(diff)),
+                torch.where(far, steer, torch.zeros_like(steer)),
+                torch.zeros_like(diff),
+            ),
+            -1,
+        )
+        k = kin[..., None]
+        beh = torch.where(
+            k == 1,
+            v_diff,
+            torch.where(k == 2, v_omni, torch.where(k == 3, v_oa, v_ack)),
+        )
+        cmd = torch.where((self.dash[None] & has_goal)[..., None], beh, cmd)
+        return cmd, commanded
+
+    def _integrate(self, v, active):
+        x, y, th, psi = self.state.unbind(-1)
+        c, s = torch.cos(th), torch.sin(th)
+        kin = self.kin[None].expand_as(th)
+        dt = self.dt
+        v0, v1, v2 = v.unbind(-1)
+        body = (kin == 2) | (kin == 3)
+        dx = torch.where(body, v0 * c - v1 * s, v0 * c)
+        dy = torch.where(body, v0 * s + v1 * c, v0 * s)
+        dth = torch.where(
+            kin == 1,
+            v1,
+            torch.where(
+                kin == 3,
+                v2,
+                torch.where(
+                    kin == 4,
+                    v0 * torch.tan(psi) / self.wheelbase[None],
+                    torch.zeros_like(v0),
+                ),
+            ),
+        )
+        nth = torch.where(kin == 2, th, _wrap(th + dth * dt))
+        npsi = torch.where(
+            kin == 4, torch.where(self.acker_angular[None], psi + v1 * dt, v1), psi
+        )
+        new = torch.stack((x + dx * dt, y + dy * dt, nth, npsi), -1)
+        self.state = torch.where(active[..., None], new, self.state)
+
+    # ------------------------------------------------------------------ status
+    def _status_step(self):
+        self._check_arrive()
+        self.collision = self._collisions()
+        if self.mode == "stop":
+            self.stop = self.collision.clone()
+        elif self.mode == "unobstructed_obstacles":
+            self.stop = self.collision & self.is_robot[None]
+
+    def _check_arrive(self):
+        goal = torch.gather(
+            self.goals, 2, self.goal_index[..., None, None].expand(-1, -1, 1, 3)
+        )[:, :, 0]
+        d = self.state[..., :2] - goal[..., :2]
+        pos2 = d[..., 0] ** 2 + d[..., 1] ** 2
+        head = _wrap(self.state[..., 2] - goal[..., 2])
+        use_heading = self.arrive_state[None] & (self.goal_dim > 2)[None]
+        diff = torch.sqrt(torch.where(use_heading, pos2 + head**2, pos2))
+        at = (diff < self.goal_threshold[None]) & (self.n_goals > 0)[None]
+        last = self.goal_index >= (self.n_goals - 1)[None]
+        self.arrive = at & last
+        self.goal_index = torch.where(at & ~last, self.goal_index + 1, self.goal_index)
+
+    def _collisions(self):
+        """``(B, n_obj)``: the body intersects another object that takes part in collisions."""
+        B, n_obj, dev = self.B, self.n_obj, self.device
+        hit = torch.zeros(
+            B, n_obj, n_obj, dtype=torch.bool, device=dev
+        )  # hit[b, i, j]: bodies i and j intersect
+        if n_obj < 2:
+            return hit.any(-1)
+        # bounding circles of every object
+        cen = torch.zeros(B, n_obj, 2, dtype=self.dtype, device=dev)
+        rad = torch.zeros(n_obj, dtype=self.dtype, device=dev)
+        rin = torch.zeros(n_obj, dtype=self.dtype, device=dev)
+        if self.C:
+            cen[:, self.cir_obj] = self.cir_center
+            rad[self.cir_obj] = self.cir_radius
+            rin[self.cir_obj] = self.cir_rin
+        if self.P:
+            cen[:, self.pol_obj] = self.pol_center
+            rad[self.pol_obj] = self.pol_bound
+        mov = self.moving_index
+        if self._static_dirty:
+            self._static_hit = self._pair_hits(
+                cen, rad, rin, torch.nonzero(self.static).flatten()
+            )
+            self._static_dirty = False
+        hit |= self._static_hit
+        if mov.numel():
+            hit |= self._pair_hits(cen, rad, rin, mov)
+        hit = hit | hit.transpose(1, 2)
+        return (hit & ~self.unobstructed[None, None, :]).any(-1)
+
+    def _pair_hits(self, cen, rad, rin, subjects):
+        """``hit (B, n_obj, n_obj)`` restricted to the rows ``subjects``: exact ``intersects`` of the subject with every
+        other object (static-static pairs are computed once and cached by the caller)."""
+        B, n_obj, dev = self.B, self.n_obj, self.device
+        out = torch.zeros(B, n_obj, n_obj, dtype=torch.bool, device=dev)
+        if subjects.numel() == 0:
+            return out
+        static_rows = bool(self.static[subjects].all())
+        d = cen[:, subjects, None] - cen[:, None]  # (B, S, n_obj, 2)
+        dist = torch.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2)
+        other = self._arange_o[None, None]
+        differ = other != subjects[None, :, None]
+        if static_rows:
+            differ = (
+                differ & self.static[None, None]
+            )  # static-static only; moving partners come from their own row
+        else:
+            # each unordered pair once: a moving subject against statics, and against moving objects of higher index
+            differ = differ & (
+                self.static[None, None] | (other > subjects[None, :, None])
+            )
+        near = differ & (dist <= rad[subjects][None, :, None] + rad[None, None])
+        circ_s, circ_o = (
+            self.is_circle[subjects][None, :, None],
+            self.is_circle[None, None],
+        )
+        sure = (
+            near
+            & circ_s
+            & circ_o
+            & (dist <= rin[subjects][None, :, None] + rin[None, None])
+        )
+        maybe = near & ~sure
+        bi, si, oi = torch.nonzero(sure, as_tuple=True)
+        out[bi, subjects[si], oi] = True
+        bi, si, oi = torch.nonzero(maybe, as_tuple=True)
+        block = max(1, self.chunk_elements // (self.M * self.M * 4))
+        for p0 in range(0, bi.shape[0], block):
+            b, a, o = (
+                bi[p0 : p0 + block],
+                subjects[si[p0 : p0 + block]],
+                oi[p0 : p0 + block],
+            )
+            Va, na, ca = self._shape_vertices(b, a)
+            Vb, nb, cb = self._shape_vertices(b, o)
+            h = _shapes_intersect(Va, na, ca, Vb, nb, cb)
+            out[b[h], a[h], o[h]] = True
+        return out
+
+    # ------------------------------------------------------------------- lidar
+    def _sensor_step(self):
+        for g in self.sensor_groups:
+            g["ranges"], g["valid"] = self._cast(g)
+
+    def _cast(self, g, index=None):
+        """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``."""
+        K, rmax, dev = g["K"], g["range_max"], self.device
+        S = g["obj"].shape[0]
+        bi = torch.arange(self.B, device=dev).repeat_interleave(S)
+        obj = g["obj"].repeat(self.B)
+        st = self.state[bi, obj]
+        c, s = torch.cos(st[:, 2]), torch.sin(st[:, 2])
+        off = g["offset"]
+        Og = torch.stack(
+            (st[:, 0] + off[0] * c - off[1] * s, st[:, 1] + off[0] * s + off[1] * c), -1
+        )
+        ang = (st[:, 2] + off[2])[:, None] + g["angles"][None]
+        D = torch.stack((torch.cos(ang), torch.sin(ang)), -1)  # (Q, K, 2)
+        best = torch.full(
+            (bi.shape[0] * K,), float("inf"), dtype=self.dtype, device=dev
+        )
+        if self.seg_obj.numel():
+            if self.sseg_a.shape[1]:
+                self._cast_segments(
+                    bi,
+                    Og,
+                    D,
+                    best,
+                    K,
+                    rmax,
+                    self.sseg_a,
+                    self.sseg_b,
+                    self.sseg_box,
+                    None,
+                    obj,
+                )
+            if self.mseg_a.shape[1]:
+                self._cast_segments(
+                    bi,
+                    Og,
+                    D,
+                    best,
+                    K,
+                    rmax,
+                    self.mseg_a,
+                    self.mseg_b,
+                    self.mseg_box,
+                    self.mseg_owner,
+                    obj,
+                )
+        if self.C and bool(self.cir_visible.any()):
+            self._cast_circles(bi, Og, D, best, K, rmax, obj)
+        hit = torch.isfinite(best).view(self.B, S, K)
+        ranges = torch.where(
+            hit,
+            best.view(self.B, S, K),
+            torch.full((), rmax, dtype=self.dtype, device=dev),
+        )
+        if g["std"] > 0:
+            noise = (
+                torch.randn(
+                    ranges.shape, generator=self.generator, dtype=self.dtype, device=dev
+                )
+                * g["std"]
+            )
+            ranges = torch.where(hit, ranges + noise, ranges)
+        valid = hit & (ranges >= g["range_min"]) & (ranges <= rmax)
+        return torch.clamp(ranges, min=g["range_min"], max=rmax), valid
+
+    def _fold(self, best, qi, t, K):
+        idx = (qi * K)[:, None] + torch.arange(K, device=self.device)[None]
+        best.scatter_reduce_(
+            0, idx.reshape(-1), t.reshape(-1), reduce="amin", include_self=True
+        )
+
+    def _cast_segments(self, bi, Og, D, best, K, rmax, seg_a, seg_b, box, owner, obj):
+        ox, oy = Og[:, 0:1], Og[:, 1:2]
+        bx = box[bi]  # (Q, G, 4)
+        near = (
+            (bx[..., 0] <= ox + rmax)
+            & (bx[..., 1] >= ox - rmax)
+            & (bx[..., 2] <= oy + rmax)
+            & (bx[..., 3] >= oy - rmax)
+        )
+        if owner is not None:  # a sensor does not see its own body
+            near = near & (owner[None] != obj[:, None])
+        qi, gi = torch.nonzero(near, as_tuple=True)
+        block = max(1, self.chunk_elements // K)
+        for p0 in range(0, qi.shape[0], block):
+            q, gseg = qi[p0 : p0 + block], gi[p0 : p0 + block]
+            w = bi[q]
+            t = _ray_segments(
+                Og[q][:, None],
+                D[q],
+                seg_a[w, gseg][:, None],
+                seg_b[w, gseg][:, None],
+                rmax,
+            )
+            self._fold(best, q, t, K)
+
+    def _cast_circles(self, bi, Og, D, best, K, rmax, obj):
+        M, dev = self.M, self.device
+        cen_s = self.cir_center[bi]  # (Q, C, 2)
+        rad = self.cir_radius
+        dx = Og[:, None, 0] - cen_s[..., 0]
+        dy = Og[:, None, 1] - cen_s[..., 1]
+        near = (dx * dx + dy * dy <= (rmax + rad[None]) ** 2) & self.cir_visible[None]
+        near = near & (self.cir_obj[None] != obj[:, None])  # not the sensor's own body
+        qi, ci = torch.nonzero(near, as_tuple=True)
+        if qi.shape[0] == 0:
+            return
+        nb = torch.tensor(_NEIGHBOURS, device=dev)[None]
+        block = max(1, self.chunk_elements // K)
+        for p0 in range(0, qi.shape[0], block):
+            q, c = qi[p0 : p0 + block], ci[p0 : p0 + block]
+            w = bi[q]
+            Op, Dp, cen, r = Og[q], D[q], self.cir_center[w, c], rad[c]
+            oc = Op - cen
+            bq = oc[:, None, 0] * Dp[..., 0] + oc[:, None, 1] * Dp[..., 1]
+            cc = (oc[:, 0] ** 2 + oc[:, 1] ** 2 - r * r)[:, None]
+            disc = bq * bq - cc
+            sq = torch.sqrt(torch.clamp(disc, min=0.0))
+            t_in, t_out = -bq - sq, -bq + sq
+            touches = (disc >= 0) & (t_out > ORIGIN_EPS) & (t_in <= rmax)
+            pi_, ki = torch.nonzero(touches, as_tuple=True)
+            if pi_.shape[0] == 0:
+                continue
+            Ok, Dk, tin = Op[pi_], Dp[pi_, ki], t_in[pi_, ki]
+            cen_q, r_q = cen[pi_], r[pi_]
+            th_c = self.cir_theta[w[pi_], c[pi_]]
+            cth, sth = torch.cos(th_c), torch.sin(th_c)
+
+            def world(idx, r_q=r_q, cth=cth, sth=sth, cen_q=cen_q):
+                """Polygon vertices ``idx (Q, J)`` of each hit circle, world frame."""
+                lv = self.unit_verts[idx] * r_q[:, None, None]
+                return torch.stack(
+                    (
+                        lv[..., 0] * cth[:, None]
+                        - lv[..., 1] * sth[:, None]
+                        + cen_q[:, None, 0],
+                        lv[..., 0] * sth[:, None]
+                        + lv[..., 1] * cth[:, None]
+                        + cen_q[:, None, 1],
+                    ),
+                    -1,
+                )
+
+            t_q = torch.full(
+                (pi_.shape[0],), float("inf"), dtype=self.dtype, device=dev
+            )
+            inside = tin <= ORIGIN_EPS
+            outside = ~inside
+            if bool(outside.any()):
+                p = Ok[outside] + tin[outside, None] * Dk[outside]
+                phi = (
+                    torch.atan2(
+                        p[:, 1] - cen_q[outside, 1], p[:, 0] - cen_q[outside, 0]
+                    )
+                    - th_c[outside]
+                )
+                phi = torch.remainder(phi + math.pi, 2 * math.pi) - math.pi
+                j = (
+                    torch.searchsorted(self.unit_angles, phi.contiguous(), right=True)
+                    - 1
+                )
+                idx = torch.zeros((pi_.shape[0], 3), dtype=torch.long, device=dev)
+                idx[outside] = (j[:, None] + nb) % M
+                A, Bv = world(idx)[outside], world((idx + 1) % M)[outside]
+                t_q[outside] = (
+                    _ray_segments(
+                        Ok[outside][:, None], Dk[outside][:, None], A, Bv, rmax
+                    )
+                    .min(-1)
+                    .values
+                )
+            if bool(inside.any()):
+                allv = torch.arange(M, device=dev)[None].expand(pi_.shape[0], -1)
+                A = world(allv)[inside]
+                t_q[inside] = (
+                    _ray_segments(
+                        Ok[inside][:, None],
+                        Dk[inside][:, None],
+                        A,
+                        torch.roll(A, -1, dims=1),
+                        rmax,
+                    )
+                    .min(-1)
+                    .values
+                )
+            t = torch.full((q.shape[0], K), float("inf"), dtype=self.dtype, device=dev)
+            t[pi_, ki] = t_q
+            self._fold(best, q, t, K)
+
+    # ------------------------------------------------------------- user access
+    @property
+    def robot_state(self):
+        """``(B, n_robots, 4)`` states ``[x, y, theta, steer]`` of the robots."""
+        return self.state[:, self.robot_index]
+
+    @property
+    def lidar(self):
+        """Ranges of the LiDARs: ``(B, S, K)`` when all sensors share one configuration, else a list per
+        configuration (``sensor_groups[k]["obj"]`` gives the objects that carry them)."""
+        r = [g["ranges"] for g in self.sensor_groups]
+        return r[0] if len(r) == 1 else r
+
+    def done(self, mode: str = "all"):
+        """``(B,)``: all / any robots of the world arrived or stopped, as :meth:`irsim.env.EnvBase.done`."""
+        d = (self.stop | self.arrive)[:, self.robot_index]
+        if d.shape[1] == 0:
+            return torch.zeros(self.B, dtype=torch.bool, device=self.device)
+        return d.all(-1) if mode == "all" else d.any(-1)
+
+    @torch.no_grad()
+    def reset(self, env_index=None):
+        """Back to the transferred initial states and goals (all worlds, or the worlds ``env_index``)."""
+        e = (
+            slice(None)
+            if env_index is None
+            else torch.as_tensor(env_index, device=self.device)
+        )
+        self.state[e] = self._state0[e]
+        self.goals[e] = self._goals0[e]
+        self.velocity[e] = 0
+        self.goal_index[e] = 0
+        self.stop[e] = False
+        self.arrive[e] = False
+        self.collision[e] = False
+        self._after_manual_change()
+
+    @torch.no_grad()
+    def set_state(self, obj_index, state, env_index=None, init: bool = False):
+        """Place the objects ``obj_index (n,)`` at ``state (n, d)`` / ``(E, n, d)`` in the worlds ``env_index``."""
+        o = torch.as_tensor(obj_index, device=self.device).reshape(-1)
+        e = (
+            torch.arange(self.B, device=self.device)
+            if env_index is None
+            else torch.as_tensor(env_index, device=self.device).reshape(-1)
+        )
+        s = torch.as_tensor(state, dtype=self.dtype, device=self.device)
+        s = s[None].expand(e.shape[0], -1, -1) if s.dim() == 2 else s
+        self.state[e[:, None], o[None], : s.shape[-1]] = s
+        if init:
+            self._state0[e[:, None], o[None], : s.shape[-1]] = s
+        self._after_manual_change()
+
+    @torch.no_grad()
+    def set_goal(self, obj_index, goal, env_index=None, init: bool = False):
+        """Give the objects ``obj_index (n,)`` the single goal ``goal (n, d)`` / ``(E, n, d)``."""
+        o = torch.as_tensor(obj_index, device=self.device).reshape(-1)
+        e = (
+            torch.arange(self.B, device=self.device)
+            if env_index is None
+            else torch.as_tensor(env_index, device=self.device).reshape(-1)
+        )
+        g = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
+        g = g[None].expand(e.shape[0], -1, -1) if g.dim() == 2 else g
+        self.goals[e[:, None], o[None], 0, : g.shape[-1]] = g
+        self.goal_index[e[:, None], o[None]] = 0
+        self.n_goals[o] = 1
+        if init:
+            self._goals0[e[:, None], o[None], 0, : g.shape[-1]] = g
+
+    def _after_manual_change(self):
+        """Geometry and scans follow the new states; flags change at the next step, as on the CPU."""
+        self._static_dirty = True
+        self._refresh_geometry(static=True)
+        self._sensor_step()
+
+    def sync_to(self, env, b: int = 0):
+        """Write world ``b`` into the objects of the CPU environment (states, velocities, flags, scans), e.g. to
+        render it with ``env.render()`` or to continue on the CPU."""
+        st, vel = (
+            self.state[b].double().cpu().numpy(),
+            self.velocity[b].double().cpu().numpy(),
+        )
+        for i, o in enumerate(env.objects):
+            o.set_state(st[i, : o.state_dim].reshape(-1, 1))
+            o._velocity = vel[i, : o.vel_shape[0]].reshape(-1, 1)
+            o.arrive_flag, o.collision_flag, o.stop_flag = (
+                bool(self.arrive[b, i]),
+                bool(self.collision[b, i]),
+                bool(self.stop[b, i]),
+            )
+        for g in self.sensor_groups:
+            r, v = g["ranges"][b].double().cpu().numpy(), g["valid"][b].cpu().numpy()
+            for k, i in enumerate(g["obj"].tolist()):
+                for sensor in env.objects[i].sensors:
+                    if (
+                        getattr(sensor, "sensor_type", None) == "lidar2d"
+                        and sensor.number == g["K"]
+                    ):
+                        sensor.range_data[:] = r[k]
+                        sensor.valid[:] = v[k]

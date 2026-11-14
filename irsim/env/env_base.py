@@ -878,6 +878,31 @@ class EnvBase:
         self.end(ending_time=1.0)
         raise SystemExit(0)
 
+    def to_gpu(self, num_envs: int = 1, device: str = "cuda", **kwargs: Any):
+        """
+        Copy this environment to ``num_envs`` batched worlds on a torch device.
+
+        The scenario is built once by the CPU IR-SIM (this environment); every
+        object, goal and sensor is then transferred to tensors and stepped by
+        :class:`irsim.gpu.BatchEnv`. Requires ``torch``.
+
+        Args:
+            num_envs (int): Number of worlds stepped together.
+            device (str): Torch device, e.g. ``"cuda"`` or ``"cpu"``.
+            **kwargs: Passed to :class:`irsim.gpu.BatchEnv` (``dtype``, ``seed``, ...).
+
+        Returns:
+            irsim.gpu.BatchEnv: The batched environment.
+
+        Example:
+            >>> env = irsim.make("world.yaml", display=False)
+            >>> genv = env.to_gpu(num_envs=1024, device="cuda")
+            >>> genv.step()                 # behaviours; or genv.step(actions)
+        """
+        from irsim.gpu import BatchEnv
+
+        return BatchEnv.from_env(self, num_envs=num_envs, device=device, **kwargs)
+
     def done(self, mode: str = "all") -> bool | None:
         """
         Check if the simulation should terminate based on robot completion status.
