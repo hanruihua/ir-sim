@@ -1229,3 +1229,160 @@ def test_doppler_noise_is_drawn_on_the_device(tmp_path):
     assert abs(float(error.std()) - 0.05) < 0.01
     assert abs(float(error.mean())) < 0.01
     assert not noisy["radial_velocity"][:, 0][~valid].any()
+
+
+GRID_MAP = """
+world: {height: 20, width: 20, step_time: 0.1, collision_mode: %(mode)s, obstacle_map: {name: perlin, resolution: %(reso)s, seed: %(seed)s}}
+robot:
+  - number: 6
+    distribution: {name: manual}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [[1.13, 1.27, 0.3], [2.31, 1.19, 0.2], [1.17, 2.43, 0.5], [3.19, 1.61, 1.0], [1.53, 3.37, 0.1], [2.71, 2.83, 0.7]]
+    goal: [[18, 18, 0], [17, 3, 0], [3, 17, 0], [15, 15, 0], [10, 10, 0], [12, 6, 0]]
+    vel_max: [1.5, 1.5]
+    sensors:
+      - {name: lidar2d, range_min: 0, range_max: 6, angle_range: 6.28, number: 72}
+  - kinematics: {name: omni}
+    shape: {name: rectangle, length: 0.7, width: 0.4}
+    state: [2.07, 2.11, 0.4]
+    goal: [16, 16, 0]
+    vel_max: [1.2, 1.2]
+    sensors:
+      - {name: fmcw_lidar2d, range_min: 0.1, range_max: 5, angle_range: 3.14, number: 31}
+obstacle:
+  - shape: {name: circle, radius: 0.5}
+    state: [4.03, 4.11, 0]
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.3}
+    state: [3.52, 2.37, 0]
+    goal: [9.3, 9.1, 0]
+    vel_max: [0.8, 0.8]
+    behavior: {name: dash}
+"""
+
+
+def _map_env(tmp_path, mode="stop", reso=0.2, seed=3, name="map.yaml", place_seed=1):
+    """A world with a Perlin grid map; the robots are put on free cells with some room around them."""
+    env = _make(
+        tmp_path, GRID_MAP % {"mode": mode, "reso": reso, "seed": seed}, name=name
+    )
+    grid = next(o for o in env.objects if o.shape == "map")
+    occupied = np.asarray(grid.grid_map) > 50
+    room = ~occupied
+    reach = int(np.ceil(0.6 / reso))
+    for di in range(-reach, reach + 1):
+        for dj in range(-reach, reach + 1):
+            if di * di + dj * dj <= reach * reach:
+                room &= ~np.roll(occupied, (di, dj), axis=(0, 1))
+    room[:reach], room[-reach:], room[:, :reach], room[:, -reach:] = (
+        False,
+        False,
+        False,
+        False,
+    )
+    cells = np.argwhere(room)
+    assert len(cells) > 20
+    rng = np.random.default_rng(place_seed)
+    for robot in env.robot_list:
+        c = cells[rng.integers(len(cells))]
+        robot.set_state(
+            [
+                float((c[0] + 0.37) * reso),
+                float((c[1] + 0.61) * reso),
+                float(rng.uniform(-3, 3)),
+            ]
+        )
+    return env, occupied
+
+
+def _drive_on_map(worlds, genv, reso, steps, seed=2):
+    """``worlds``: ``{world index: (CPU environment, occupied cells)}``. Random actions push the robots into the
+    walls; states, flags and the scans of the sensors that stand on a free cell are compared. Inside an
+    occupied cell the CPU's map geometry has seams between cells (boxes that do not meet to the last bit),
+    which a sensor placed there sees and the grid walk does not."""
+    first = next(iter(worlds.values()))[0]
+    robots = first.robot_list
+    rng = np.random.default_rng(seed)
+    beams = collisions = 0
+    for _ in range(steps):
+        acts = [
+            rng.uniform(o.vel_min.ravel(), o.vel_max.ravel()) * 0.5
+            + np.array([0.6] + [0.0] * (o.vel_shape[0] - 1))
+            for o in robots
+        ]
+        padded = np.zeros((len(robots), 3))
+        for k, a in enumerate(acts):
+            padded[k, : len(a)] = a
+        genv.step(padded)
+        for b, (env, occupied) in worlds.items():
+            env.step(
+                [a.reshape(-1, 1) for a in acts],
+                action_id=[o.id for o in env.robot_list],
+            )
+            objs = list(env.objects)
+            for i, o in enumerate(objs):
+                gap = np.abs(
+                    genv.state[b, i, : o.state_dim].cpu().numpy() - o.state.ravel()
+                )
+                assert gap.max() < 1e-9, o.name
+                assert bool(genv.collision[b, i]) == bool(o.collision_flag), o.name
+                assert bool(genv.stop[b, i]) == bool(o.stop_flag), o.name
+                collisions += bool(o.collision_flag)
+            for g in genv.sensor_groups:
+                for k, (i, pos) in enumerate(
+                    zip(g["obj"].tolist(), g["pos"], strict=True)
+                ):
+                    sensor = objs[i].sensors[pos]
+                    ci = int(np.floor(sensor.lidar_origin[0, 0] / reso))
+                    cj = int(np.floor(sensor.lidar_origin[1, 0] / reso))
+                    inside = 0 <= ci < occupied.shape[0] and 0 <= cj < occupied.shape[1]
+                    if inside and occupied[ci, cj]:
+                        continue
+                    assert (
+                        np.abs(
+                            g["ranges"][b, k].cpu().numpy() - sensor.range_data
+                        ).max()
+                        < 1e-7
+                    )
+                    beams += sensor.number
+                    if g["kind"] == "fmcw_lidar2d":
+                        assert (
+                            np.abs(
+                                g["radial_velocity"][b, k].cpu().numpy()
+                                - sensor.radial_velocity
+                            ).max()
+                            < 1e-9
+                        )
+    return beams, collisions
+
+
+@pytest.mark.parametrize("device", _devices())
+@pytest.mark.parametrize(("mode", "reso"), [("stop", 0.2), ("unobstructed", 0.25)])
+def test_grid_map_matches_cpu(tmp_path, device, mode, reso):
+    """World ``obstacle_map``: LiDAR against the occupancy grid and the map's collision rule, with other
+    objects in the scene and robots that run into the walls."""
+    env, occupied = _map_env(tmp_path, mode, reso)
+    genv = env.to_gpu(num_envs=2, device=device, dtype=torch.float64)
+    assert genv.map is not None
+    assert int(genv.is_map.sum()) == 1
+    beams, collisions = _drive_on_map({1: (env, occupied)}, genv, reso, 70)
+    assert beams > 20000
+    assert collisions > 100
+
+
+def test_a_different_grid_map_in_every_world(tmp_path):
+    made = [
+        _map_env(
+            tmp_path, "stop", 0.25, seed=seed, name=f"map{seed}.yaml", place_seed=seed
+        )
+        for seed in (3, 5)
+    ]
+    genv = BatchEnv.from_envs([m[0] for m in made], device="cpu", dtype=torch.float64)
+    assert not torch.equal(genv.map["grid"][0], genv.map["grid"][1])
+    beams, _ = _drive_on_map(dict(enumerate(made)), genv, 0.25, 40)
+    assert beams > 15000
+    # another grid size is another structure
+    other, _ = _map_env(tmp_path, "stop", 0.2, name="other.yaml")
+    with pytest.raises(ValueError, match="grid map"):
+        BatchEnv.from_envs([made[0][0], other], device="cpu")

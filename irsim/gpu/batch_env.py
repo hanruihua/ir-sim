@@ -51,8 +51,13 @@ its CPU environment, which computes those velocities at each step from the world
 kinematics, collisions and sensors stay on the device. That is exact and needs no port, but costs a Python pass
 per world, so it suits tens of worlds.
 
-Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact``,
-grid maps, the ``contact2d`` sensor.
+* the grid map of the world (``obstacle_map``): LiDAR rays walk the occupancy grid and stop where they cross
+  between a free and an occupied cell, which is where the CPU ray meets the map's boundary lines; collisions use
+  the CPU rule (an occupied cell centre within half a cell of the body, or the body crossing a boundary line).
+  One map per world, the same grid size in every scene; each scene may have its own grid;
+
+Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact`` and
+its ``contact2d`` sensor.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -185,6 +190,8 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
         "dash": np.zeros(n_obj, bool),
         "angle_tolerance": np.full(n_obj, 0.1),
         "circle": np.zeros(n_obj, bool),
+        "is_map": np.zeros(n_obj, bool),
+        "map": None,
         "radius": np.zeros(n_obj),
         "center": np.zeros((n_obj, 2)),
         "verts": [None] * n_obj,
@@ -310,7 +317,28 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
         s["arrive_state"][i] = o.arrive_mode == "state"
         geom = o.gf._original_geometry
         s["centroid"][i] = np.asarray(geom.centroid.coords, float)[0]
-        if o.shape == "circle":
+        if o.shape == "map":
+            # the grid map (world ``obstacle_map``): cast and tested through its occupancy grid
+            if s["map"] is not None or o.grid_map is None:
+                raise NotImplementedError(
+                    "BatchEnv: one grid map with an occupancy grid is supported"
+                )
+            if not o.static or np.abs(np.asarray(o.state, float)).max() > 0:
+                raise NotImplementedError(
+                    "BatchEnv: a grid map that moves is not supported"
+                )
+            reso = np.asarray(o.grid_reso, float).ravel()
+            offset = np.asarray(o.world_offset, float).ravel()
+            s["is_map"][i] = True
+            s["verts"][i] = np.full((2, 2), 1.0e6)  # placeholder body, never used
+            s["closed"][i] = False
+            s["map"] = {
+                "obj": i,
+                "grid": np.asarray(o.grid_map) > 50,  # obstacle_map.OCCUPANCY_THRESHOLD
+                "reso": (float(reso[0]), float(reso[-1])),
+                "offset": (float(offset[0]), float(offset[1])),
+            }
+        elif o.shape == "circle":
             c = np.asarray(geom.exterior.coords, float)[:-1]
             s["circle"][i] = True
             s["center"][i] = c.mean(axis=0)
@@ -361,7 +389,7 @@ _SAME = (
     "robot", "static", "unobstructed", "kin", "state_dim", "vel_min", "vel_max", "acce", "wheelbase",
     "acker_angular", "goal_threshold", "arrive_state", "dash", "angle_tolerance", "circle", "closed",
     "kin_noise", "alpha", "wander", "loop", "rl", "rh", "rvo", "rvo_params", "rvo_mode", "target_roles",
-    "linestring", "sfm", "sfm_params", "cpu_beh",
+    "linestring", "sfm", "sfm_params", "cpu_beh", "is_map",
 )  # fmt: skip
 
 
@@ -381,6 +409,15 @@ def _check_same_structure(specs):
         for key in _SAME:
             if not np.array_equal(np.asarray(sp[key]), np.asarray(first[key])):
                 raise ValueError(f"BatchEnv: scene {k} differs from scene 0 in '{key}'")
+        ma, mb = sp["map"], first["map"]
+        if (ma is None) != (mb is None) or (
+            ma is not None
+            and (ma["grid"].shape, ma["reso"], ma["offset"])
+            != (mb["grid"].shape, mb["reso"], mb["offset"])
+        ):
+            raise ValueError(
+                f"BatchEnv: scene {k} differs from scene 0 in the size or placing of its grid map"
+            )
         if sp["groups"] != first["groups"]:
             raise ValueError(
                 f"BatchEnv: scene {k} differs from scene 0 in its group behaviours"
@@ -465,6 +502,22 @@ def _point_in_polygon(p, V, n):
     )
     crossings = (straddle & (px < xint) & valid).sum(-1)
     return crossings % 2 == 1
+
+
+def _point_shape_distance(p, V, n, closed, a, b, ok_edge):
+    """Distance from the points ``p (K, N, 2)`` to the shapes ``V (K, m, 2)`` (``shapely.distance``): zero inside
+    a closed polygon, else the distance to its edges ``a, b (K, 1, m, 2)`` where ``ok_edge (K, 1, m)``."""
+    x = p[:, :, None]
+    ab = b - a
+    t = ((x - a) * ab).sum(-1) / (ab * ab).sum(-1).clamp(min=1e-30)
+    q = a + t.clamp(0.0, 1.0)[..., None] * ab
+    d = torch.sqrt(((x - q) ** 2).sum(-1))
+    d = torch.where(ok_edge, d, torch.full_like(d, float("inf"))).min(-1).values
+    K, N = p.shape[:2]
+    inside = _point_in_polygon(
+        p.reshape(K * N, 2), V.repeat_interleave(N, 0), n.repeat_interleave(N)
+    ).view(K, N)
+    return torch.where(inside & closed[:, None], torch.zeros_like(d), d)
 
 
 def _shapes_intersect(Va, na, ca, Vb, nb, cb):
@@ -670,6 +723,7 @@ class BatchEnv:
         self.dash, self.angle_tolerance = tb(spec["dash"]), t(spec["angle_tolerance"])
         self.robot_index = torch.nonzero(self.is_robot).flatten()
         self.moving_index = torch.nonzero(~self.static).flatten()
+        self._map_static = None  # static objects against the grid map, computed once (see _map_collisions)
         self._arange_o = torch.arange(n_obj, device=dev)
 
         # ---- per-world state (B, n_obj, ...)
@@ -688,6 +742,18 @@ class BatchEnv:
         self.unit_verts, self.unit_angles, self.M = t(uv), t(ua), len(uv)
         circle = np.asarray(spec["circle"], bool)
         self.is_circle = tb(circle)
+        # grid map: the occupancy grids of the scenes (world b uses scene b % n_scene), cells of reso at offset
+        self.is_map = tb(spec["is_map"])
+        self.scene_of_world = torch.arange(B, device=dev) % n_scene
+        self.map = None
+        if spec["map"] is not None:
+            self.map = {
+                "obj": int(spec["map"]["obj"]),
+                "grid": tb(np.stack([sp["map"]["grid"] for sp in specs])),
+                "reso": spec["map"]["reso"],
+                "offset": spec["map"]["offset"],
+                "seen": not bool(spec["unobstructed"][spec["map"]["obj"]]),
+            }
         self.cir_obj = tl(np.flatnonzero(circle))  # (C,)
         self.cir_radius = t(pw("radius")[:, circle])  # (B, C)
         self.cir_rin = self.cir_radius * rin
@@ -744,7 +810,7 @@ class BatchEnv:
         del pv
         seg_obj = self.pol_obj[self.seg_pol] if len(so) else tl([])
         self.seg_obj = seg_obj
-        vis = ~self.unobstructed
+        vis = ~self.unobstructed & ~self.is_map
         self.seg_static = (self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.seg_moving = (~self.static[seg_obj] & vis[seg_obj]) if len(so) else tb([])
         self.cir_visible = vis[self.cir_obj] if self.C else tb([])
@@ -1356,6 +1422,7 @@ class BatchEnv:
             rad[:, self.pol_obj] = self.pol_bound
         mov = self.moving_index
         if self._static_dirty:
+            self._map_static = None
             self._static_hit = self._pair_hits(
                 cen, rad, rin, torch.nonzero(self.static).flatten()
             )
@@ -1364,7 +1431,124 @@ class BatchEnv:
         if mov.numel():
             hit |= self._pair_hits(cen, rad, rin, mov)
         hit = hit | hit.transpose(1, 2)
-        return (hit & ~self.unobstructed[None, None, :]).any(-1)
+        partner = (
+            ~self.unobstructed & ~self.is_map
+        )  # the map is tested through its grid, below
+        col = (hit & partner[None, None, :]).any(-1) & ~self.is_map[None]
+        if self.map is not None and self.map["seen"]:
+            col = col | self._map_collisions()
+        return col
+
+    def _map_collisions(self):
+        """``(B, n_obj)``: the object collides with the grid map (``ObstacleMap.is_collision``), and the map's own
+        flag (an object that takes part in collisions crosses its boundary lines)."""
+        if self._map_static is None:
+            self._map_static = self._map_hits(
+                torch.nonzero(self.static & ~self.is_map).flatten()
+            )
+        out = torch.zeros(self.B, self.n_obj, dtype=torch.bool, device=self.device)
+        on_lines = torch.zeros_like(out)
+        for subjects, (hit, lines) in (
+            (torch.nonzero(self.static & ~self.is_map).flatten(), self._map_static),
+            (self.moving_index, self._map_hits(self.moving_index)),
+        ):
+            if subjects.numel():
+                out[:, subjects] = hit
+                on_lines[:, subjects] = lines
+        out[:, self.map["obj"]] = (on_lines & ~self.unobstructed[None]).any(-1)
+        return out
+
+    def _map_hits(self, subjects):
+        """For the objects ``subjects (S,)`` in every world -> ``(hit (B, S), on_lines (B, S))``.
+
+        ``hit`` is ``ObstacleMap.is_collision``: an occupied cell among those the bounding box covers has its
+        centre within half a cell of the body (``grid_collision_geometry``), or the body crosses a boundary
+        line of the occupied region. ``on_lines`` is the second part alone, with a line lying inside the body
+        counted (``shapely.intersects`` of the body with the map's lines)."""
+        m = self.map
+        B, S, dev, dtype = self.B, subjects.shape[0], self.device, self.dtype
+        if S == 0:
+            empty = torch.zeros(B, 0, dtype=torch.bool, device=dev)
+            return empty, empty
+        grid = m["grid"]
+        H, W = grid.shape[1:]
+        (rx, ry), (ox, oy) = m["reso"], m["offset"]
+        bi = torch.arange(B, device=dev).repeat_interleave(S)
+        obj = subjects.repeat(B)
+        P = bi.shape[0]
+        hit = torch.zeros(P, dtype=torch.bool, device=dev)
+        lines = torch.zeros(P, dtype=torch.bool, device=dev)
+        V, n, closed = self._shape_vertices(bi, obj)
+        mm = V.shape[1]
+        k = torch.arange(mm, device=dev)[None]
+        real = k < n[:, None]
+        inf = torch.full((), float("inf"), dtype=dtype, device=dev)
+        lo = torch.where(real[..., None], V, inf).min(1).values
+        hi = torch.where(real[..., None], V, -inf).max(1).values
+        # cells the bounding box covers, as grid_collision_geometry indexes them (int() truncates towards zero)
+        i0 = torch.clamp(torch.trunc((lo[:, 0] - ox) / rx), min=0).long()
+        i1 = torch.clamp(torch.trunc((hi[:, 0] - ox) / rx), max=H - 1).long()
+        j0 = torch.clamp(torch.trunc((lo[:, 1] - oy) / ry), min=0).long()
+        j1 = torch.clamp(torch.trunc((hi[:, 1] - oy) / ry), max=W - 1).long()
+        w = int(torch.clamp(torch.maximum(i1 - i0, j1 - j0).max() + 1, min=1))
+        scene = self.scene_of_world[bi]
+
+        def occupied(sc, i, j):
+            inside = (i >= 0) & (i < H) & (j >= 0) & (j < W)
+            return inside & grid[sc, i.clamp(0, H - 1), j.clamp(0, W - 1)]
+
+        nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
+        edge = k < (n - (~closed).long())[:, None]
+        radius = max(rx, ry) * 0.5  # COLLISION_RADIUS_FACTOR
+        d = torch.arange(w, device=dev)
+        e = torch.arange(
+            -1, w + 1, device=dev
+        )  # one more cell around for the boundary lines
+        block = max(1, self.chunk_elements // ((w + 2) * (w + 2) * 2 * mm * 4))
+        for p0 in range(0, P, block):
+            sl = slice(p0, p0 + block)
+            Vp, np_, cp, sc = V[sl], n[sl], closed[sl], scene[sl]
+            A, Bn, ok_edge = Vp[:, None], nxt[sl][:, None], edge[sl][:, None]
+            # (a) centres of the occupied cells
+            ci = (i0[sl, None] + d[None])[:, :, None].expand(-1, w, w)
+            cj = (j0[sl, None] + d[None])[:, None, :].expand(-1, w, w)
+            inside = (ci <= i1[sl, None, None]) & (cj <= j1[sl, None, None])
+            occ = (occupied(sc[:, None, None], ci, cj) & inside).flatten(1)
+            pts = torch.stack(
+                (ox + (ci.to(dtype) + 0.5) * rx, oy + (cj.to(dtype) + 0.5) * ry), -1
+            ).flatten(1, 2)
+            near = _point_shape_distance(pts, Vp, np_, cp, A, Bn, ok_edge) <= radius
+            hit[sl] = (occ & near).any(-1)
+            # (b) boundary lines: the right and the upper side of every cell where the occupancy changes
+            ei = (i0[sl, None] + e[None])[:, :, None].expand(-1, w + 2, w + 2)
+            ej = (j0[sl, None] + e[None])[:, None, :].expand(-1, w + 2, w + 2)
+            here = occupied(sc[:, None, None], ei, ej)
+            x0, x1 = ox + ei.to(dtype) * rx, ox + (ei.to(dtype) + 1) * rx
+            y0, y1 = oy + ej.to(dtype) * ry, oy + (ej.to(dtype) + 1) * ry
+            starts = torch.cat(
+                (
+                    torch.stack((x1, y0), -1).flatten(1, 2),
+                    torch.stack((x0, y1), -1).flatten(1, 2),
+                ),
+                1,
+            )
+            ends = torch.stack((x1, y1), -1).flatten(1, 2).repeat(1, 2, 1)
+            is_line = torch.cat(
+                (
+                    (here != occupied(sc[:, None, None], ei + 1, ej)).flatten(1),
+                    (here != occupied(sc[:, None, None], ei, ej + 1)).flatten(1),
+                ),
+                1,
+            )
+            touch = _segments_touch(A, Bn, starts[:, :, None], ends[:, :, None])
+            crossed = ((touch & ok_edge).any(-1) & is_line).any(-1)
+            within = (
+                is_line
+                & (_point_shape_distance(starts, Vp, np_, cp, A, Bn, ok_edge) <= 0)
+            ).any(-1)
+            hit[sl] |= crossed
+            lines[sl] = crossed | within
+        return hit.view(B, S), lines.view(B, S)
 
     def _pair_hits(self, cen, rad, rin, subjects):
         """``hit (B, n_obj, n_obj)`` restricted to the rows ``subjects``: exact ``intersects`` of the subject with every
@@ -1487,6 +1671,8 @@ class BatchEnv:
                 )
         if self.C and bool(self.cir_visible.any()):
             self._cast_circles(bi, Og, D, best, K, rmax, obj, hit_obj)
+        if self.map is not None and self.map["seen"]:
+            self._cast_map(bi, Og, D, best, K, rmax, hit_obj)
         hit = torch.isfinite(best).view(shape)
         ranges = torch.where(
             hit,
@@ -1526,6 +1712,62 @@ class BatchEnv:
                     valid, radial, torch.zeros_like(radial)
                 )
         return torch.clamp(ranges, min=g["range_min"], max=rmax), valid, extra
+
+    def _cast_map(self, bi, Og, D, best, K, rmax, hit_obj=None):
+        """Rays against the grid map: every ray walks the occupancy grid cell by cell and returns where it crosses
+        from a free cell into an occupied one or back, which is where the CPU's ray meets the boundary lines of
+        the occupied region (``PointsGeometry``); cells outside the grid are free."""
+        m = self.map
+        grid = m["grid"]
+        H, W = grid.shape[1:]
+        (rx, ry), (ox, oy) = m["reso"], m["offset"]
+        Q, dtype = bi.shape[0], self.dtype
+        scene = self.scene_of_world[bi][:, None].expand(Q, K).reshape(-1)
+        o = Og[:, None, :].expand(Q, K, 2).reshape(-1, 2)
+        d = D.reshape(-1, 2)
+        ix = torch.floor((o[:, 0] - ox) / rx).long()
+        iy = torch.floor((o[:, 1] - oy) / ry).long()
+        zero = torch.zeros_like(ix)
+        sx = torch.where(d[:, 0] >= 0, zero + 1, zero - 1)
+        sy = torch.where(d[:, 1] >= 0, zero + 1, zero - 1)
+        bx, by = ix + (sx > 0).long(), iy + (sy > 0).long()  # the grid lines ahead
+        inf = torch.full_like(o[:, 0], float("inf"))
+
+        def occupied(i, j):
+            inside = (i >= 0) & (i < H) & (j >= 0) & (j < W)
+            return inside & grid[scene, i.clamp(0, H - 1), j.clamp(0, W - 1)]
+
+        cur = occupied(ix, iy)
+        t_hit = inf.clone()
+        active = torch.ones_like(cur)
+        for _ in range(int(math.ceil(rmax / rx) + math.ceil(rmax / ry)) + 4):
+            tx = torch.where(
+                d[:, 0] != 0, (bx.to(dtype) * rx + ox - o[:, 0]) / d[:, 0], inf
+            )
+            ty = torch.where(
+                d[:, 1] != 0, (by.to(dtype) * ry + oy - o[:, 1]) / d[:, 1], inf
+            )
+            along_x = tx <= ty
+            t = torch.where(along_x, tx, ty)
+            ix, bx = (
+                ix + torch.where(along_x, sx, zero),
+                bx + torch.where(along_x, sx, zero),
+            )
+            iy, by = (
+                iy + torch.where(along_x, zero, sy),
+                by + torch.where(along_x, zero, sy),
+            )
+            new = occupied(ix, iy)
+            crossed = active & (new != cur) & (t <= rmax)
+            t_hit = torch.where(crossed, t, t_hit)
+            active = active & ~crossed & (t <= rmax)
+            cur = new
+            if not bool(active.any()):
+                break
+        closer = t_hit < best
+        best[closer] = t_hit[closer]
+        if hit_obj is not None:
+            hit_obj[closer] = m["obj"]
 
     def _fold(self, best, qi, t, K, hit_obj=None, owner=None):
         idx = (qi * K)[:, None] + torch.arange(K, device=self.device)[None]
