@@ -33,8 +33,9 @@ cast has four stages:
 
 A scan that rounding could decide is *ambiguous*: a beam grazing a circle or
 running along a segment, a hit at a segment end, the range limit or the sensor
-origin, or two targets at the same distance. The batch hands out no ambiguous
-scan, so those sensors cast alone, as do sensors with angular noise or a
+origin, or, when a sensor reports hit velocities, two targets at the same
+distance (a tie never changes a range, only which target is hit). The batch
+hands out no ambiguous scan, so those sensors cast alone, as do sensors with angular noise or a
 requested pose different from the cached pose. Scans are reused until the
 environment rebuilds its geometry tree, which it does in every step. A sensor
 stepped after an object was moved by hand (``EnvParam.geometry_changed``)
@@ -373,18 +374,19 @@ class RayCast2DBatch:
     def _cast(self, objects, rays: Rays, track: bool) -> Hits:
         """The nearest hit of every beam in the scene of ``objects``.
 
-        ``track``: some sensor reports hit velocities, so the NumPy kernels
-        keep ``Hits.target`` and recast scans with tied targets (the compiled
-        kernel always does).
+        ``track``: some sensor reports hit velocities, so scans with tied
+        targets are recast (which of two equally near targets is hit decides
+        the velocity, never the range). The NumPy kernels keep ``Hits.target``
+        only then; the compiled kernel always fills it.
         """
         segments, circles = self._scene(objects)
         hits = Hits.none(*rays.direction.shape[:2])
-        if not self._cast_compiled(rays, segments, circles, hits):
+        if not self._cast_compiled(rays, segments, circles, hits, track):
             _cast_segments(rays, segments, hits, track)
             _cast_circles(rays, circles, hits, track)
         return hits
 
-    def _cast_compiled(self, rays, segments, circles, hits) -> bool:
+    def _cast_compiled(self, rays, segments, circles, hits, track: bool) -> bool:
         """Cast with the numba kernel, if there is one. A kernel that fails (a
         numba install that cannot compile it) is dropped with a warning.
         ``False`` leaves the cast to the NumPy kernels."""
@@ -397,6 +399,7 @@ class RayCast2DBatch:
                 *circles.kernel_arrays(),
                 ORIGIN_EPS,
                 ROUND_OFF,
+                track,
                 *hits,
             )
         except Exception as error:
@@ -939,7 +942,7 @@ if NUMBA_AVAILABLE:
         seg_start, seg_end, seg_box, seg_owner,
         circle_xy, circle_theta, circle_center, circle_radius, circle_owner,
         circle_vertices, circle_angles, circle_edge_start, circle_edge_end,
-        eps, round_off,
+        eps, round_off, track,
         distance, target, ambiguous,
     ):  # fmt: skip
         """Nearest hit of every beam of every sensor.
@@ -964,6 +967,8 @@ if NUMBA_AVAILABLE:
                 the ends of edge k (by angle), in the ring's direction.
             eps: Origin epsilon of the per-sensor scan.
             round_off: Relative tolerance that marks scans ambiguous.
+            track: Whether two targets at the same distance make a scan
+                ambiguous (some sensor reports hit velocities).
             distance, target: ``(S, N)`` outputs, preset to ``inf`` / ``-1``.
             ambiguous: ``(S,)`` output, preset to ``False``.
         """
@@ -973,13 +978,13 @@ if NUMBA_AVAILABLE:
             _jit_cast_segments(
                 s, ox, oy, r, own, direction,
                 seg_start, seg_end, seg_box, seg_owner,
-                eps, round_off, distance, target, ambiguous,
+                eps, round_off, track, distance, target, ambiguous,
             )  # fmt: skip
             _jit_cast_circles(
                 s, ox, oy, r, own, direction,
                 circle_xy, circle_theta, circle_center, circle_radius, circle_owner,
                 circle_vertices, circle_angles, circle_edge_start, circle_edge_end,
-                eps, round_off, distance, target, ambiguous,
+                eps, round_off, track, distance, target, ambiguous,
             )  # fmt: skip
 
     # ---------------------------------------------------------- segments
@@ -987,7 +992,7 @@ if NUMBA_AVAILABLE:
     def _jit_cast_segments(
         s, ox, oy, r, own, direction,
         seg_start, seg_end, seg_box, seg_owner,
-        eps, round_off, distance, target, ambiguous,
+        eps, round_off, track, distance, target, ambiguous,
     ):  # fmt: skip
         """Cast every beam of sensor ``s`` at the segments within its range."""
         for j in range(seg_start.shape[0]):
@@ -1004,7 +1009,9 @@ if NUMBA_AVAILABLE:
                     ox, oy, direction[s, n, 0], direction[s, n, 1],
                     ax, ay, bx, by, eps, r, round_off,
                 )  # fmt: skip
-                closer, unsure = _jit_compare(t, unsure, distance[s, n], r, round_off)
+                closer, unsure = _jit_compare(
+                    t, unsure, distance[s, n], r, round_off, track
+                )
                 ambiguous[s] = ambiguous[s] or unsure
                 if closer:
                     distance[s, n] = t
@@ -1042,10 +1049,17 @@ if NUMBA_AVAILABLE:
         return math.inf, unsure
 
     @_jit_inlined
-    def _jit_compare(t, unsure, nearest, max_r, round_off):
+    def _jit_compare(t, unsure, nearest, max_r, round_off, track):
         """Whether a hit at ``t`` is closer than ``nearest`` so far, and whether
-        the scan becomes ambiguous (an unsure hit, or a tie with ``nearest``)."""
-        tied = math.isfinite(t) and abs(t - nearest) <= round_off * max(1.0, max_r)
+        the scan becomes ambiguous: an unsure hit, or, with ``track``, a tie with
+        ``nearest``. A tie leaves the range as it is and only decides which
+        target is hit, so it matters when hit velocities are reported, as in
+        :func:`_keep_nearest`."""
+        tied = (
+            track
+            and math.isfinite(t)
+            and abs(t - nearest) <= round_off * max(1.0, max_r)
+        )
         return t < nearest, unsure or tied
 
     # ----------------------------------------------------------- circles
@@ -1054,7 +1068,7 @@ if NUMBA_AVAILABLE:
         s, ox, oy, r, own, direction,
         circle_xy, circle_theta, circle_center, circle_radius, circle_owner,
         circle_vertices, circle_angles, circle_edge_start, circle_edge_end,
-        eps, round_off, distance, target, ambiguous,
+        eps, round_off, track, distance, target, ambiguous,
     ):  # fmt: skip
         """Cast every beam of sensor ``s`` at the circle bodies within its range:
         first at the circle, then at the polygon edges around the entry point."""
@@ -1083,7 +1097,7 @@ if NUMBA_AVAILABLE:
                     s, n, c, ox, oy, dx, dy, r, cx, cy, t_in,
                     circle_theta, circle_vertices, circle_angles,
                     circle_edge_start, circle_edge_end, circle_owner,
-                    eps, round_off, distance, target, ambiguous,
+                    eps, round_off, track, distance, target, ambiguous,
                 )  # fmt: skip
 
     @_jit_inlined
@@ -1117,7 +1131,7 @@ if NUMBA_AVAILABLE:
         s, n, c, ox, oy, dx, dy, r, cx, cy, t_in,
         circle_theta, circle_vertices, circle_angles,
         circle_edge_start, circle_edge_end, circle_owner,
-        eps, round_off, distance, target, ambiguous,
+        eps, round_off, track, distance, target, ambiguous,
     ):  # fmt: skip
         """Cast beam ``n`` of sensor ``s`` at the polygon of circle ``c``: the
         three edges around the entry point, or all edges from inside, each with
@@ -1140,7 +1154,9 @@ if NUMBA_AVAILABLE:
                 circle_vertices[c, b, 0], circle_vertices[c, b, 1],
                 eps, r, round_off,
             )  # fmt: skip
-            closer, unsure = _jit_compare(t, unsure, distance[s, n], r, round_off)
+            closer, unsure = _jit_compare(
+                t, unsure, distance[s, n], r, round_off, track
+            )
             ambiguous[s] = ambiguous[s] or unsure
             if closer:
                 distance[s, n] = t

@@ -941,6 +941,58 @@ def test_an_object_moved_after_the_cast_is_seen_at_its_new_place(
         env.end(0)
 
 
+@pytest.mark.parametrize("has_velocity", [False, True])
+def test_tied_targets_are_recast_only_for_hit_velocities(
+    backend, has_velocity, tmp_path, monkeypatch
+):
+    """Two targets at the same distance leave the range as it is and only decide
+    which target is hit. Either kernel hands such a scan out, unless the sensor
+    reports hit velocities: then it casts alone."""
+    cfg = _accuracy_scene(
+        sensors=[
+            {
+                "type": "lidar2d",
+                "number": 1,
+                "range_max": 10,
+                "has_velocity": has_velocity,
+            }
+        ],
+        obstacles=[
+            {
+                "kinematics": {"name": "omni"},
+                "shape": {"name": "linestring", "vertices": [[3, -2], [3, 2]]},
+                "state": [0, 0, 0],
+            }
+            for _ in range(2)
+        ],
+    )
+    env = _make(cfg, tmp_path, "ties")
+    try:
+        for obj, velocity in zip(
+            env.obstacle_list, [[0.3, 0.2], [-0.4, 0.1]], strict=True
+        ):
+            obj.set_velocity(velocity)
+        caster = ray_cast2d_batch._caster
+        handed_out = []
+        scan_group = caster._scan_group
+
+        def counted(group, objects):
+            scans = scan_group(group, objects)
+            handed_out.append(len(scans))
+            return scans
+
+        monkeypatch.setattr(caster, "_scan_group", counted)
+        sensor = env.robot.lidar
+        sensor._cast_alone(env.robot.state[:3])
+        ranges, velocity = sensor.range_data.copy(), sensor.velocity.copy()
+        _batch_step(env)
+        assert handed_out == [0 if has_velocity else 1]
+        np.testing.assert_array_equal(sensor.range_data, ranges)
+        np.testing.assert_array_equal(sensor.velocity, velocity)
+    finally:
+        env.end(0)
+
+
 def _count_casts(monkeypatch):
     """Record every cast of all lidars made by the process caster."""
     caster = ray_cast2d_batch._caster
