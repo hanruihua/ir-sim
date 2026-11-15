@@ -635,6 +635,7 @@ class BatchEnv:
             tb(spec["unobstructed"]),
         )
         self.kin, self.state_dim = tl(spec["kin"]), tl(spec["state_dim"])
+        self._any_pushed = bool((self.kin == PASSIVE).any())
         self.vel_min, self.vel_max, self.acce = (
             t(spec["vel_min"]),
             t(spec["vel_max"]),
@@ -1405,16 +1406,13 @@ class BatchEnv:
             v = torch.where(self.kin_noise[None, :, None], v + eps * std, v)
         v0, v1, v2 = v.unbind(-1)
         body = (kin == 2) | (kin == 3)
-        pushed = (
-            kin == PASSIVE
-        )  # world-frame velocity and yaw rate (``PassiveKinematics``)
-        dx = torch.where(pushed, v0, torch.where(body, v0 * c - v1 * s, v0 * c))
-        dy = torch.where(pushed, v1, torch.where(body, v0 * s + v1 * c, v0 * s))
+        dx = torch.where(body, v0 * c - v1 * s, v0 * c)
+        dy = torch.where(body, v0 * s + v1 * c, v0 * s)
         dth = torch.where(
             kin == 1,
             v1,
             torch.where(
-                (kin == 3) | pushed,
+                kin == 3,
                 v2,
                 torch.where(
                     kin == 4,
@@ -1423,9 +1421,12 @@ class BatchEnv:
                 ),
             ),
         )
-        nth = torch.where(
-            kin == 2, th, torch.where(pushed, th + dth * dt, _wrap(th + dth * dt))
-        )
+        nth = torch.where(kin == 2, th, _wrap(th + dth * dt))
+        if self._any_pushed:
+            # a body without a drive moves with its world-frame velocity and yaw rate (``PassiveKinematics``)
+            pushed = kin == PASSIVE
+            dx, dy = torch.where(pushed, v0, dx), torch.where(pushed, v1, dy)
+            nth = torch.where(pushed, th + v2 * dt, nth)
         npsi = torch.where(
             kin == 4, torch.where(self.acker_angular[None], psi + v1 * dt, v1), psi
         )
