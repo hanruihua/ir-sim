@@ -41,8 +41,10 @@ def velocity_xy(env):
     body = (kin == 2) | (kin == 3)
     vx = torch.where(body, v[..., 0] * c - v[..., 1] * s, v[..., 0] * c)
     vy = torch.where(body, v[..., 0] * s + v[..., 1] * c, v[..., 0] * s)
-    moving = (kin > 0)[..., None]
-    return torch.where(moving, torch.stack((vx, vy), -1), v[..., :2])
+    wheel = ((kin > 0) & (kin != 5))[
+        ..., None
+    ]  # 5: a pushed body, whose velocity is in the world frame
+    return torch.where(wheel, torch.stack((vx, vy), -1), v[..., :2])
 
 
 def _axis(cur, acce, vmax, n_max):

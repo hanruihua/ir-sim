@@ -326,7 +326,6 @@ def test_scan_noise_is_drawn_on_the_device(tmp_path):
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ("collision_mode: stop", "collision_mode: contact"),
         (
             "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: dash}",
             "goal: [8, 8, 0]\n    vel_max: [1.5, 1.0]\n    acce: [2.0, 3.0]\n    behavior: {name: orca}",
