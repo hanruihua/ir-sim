@@ -31,6 +31,7 @@ from irsim.env.env_config import EnvConfig
 from irsim.gui.mouse_control import MouseControl
 from irsim.lib import random_generate_polygon
 from irsim.lib.algorithm.contact import CONTACT_SLOP, Contact, contact_step
+from irsim.lib.handler.geometry_handler import GeometryBatch
 from irsim.msg import ObjectState, Odometry, WorldState
 from irsim.util import (
     bind_env,
@@ -230,6 +231,8 @@ class EnvBase:
         # Wire env reference to all objects for param access
         self._wire_env_to_objects()
 
+        # places the geometries of the objects a step moved (see _objects_step)
+        self._geometry_batch = GeometryBatch()
         self._env_param.objects = self._objects
         self.build_tree()
         # Sensors read the scene through env_param; take the first scan now so
@@ -447,6 +450,11 @@ class EnvBase:
             for obj, action in zip(self.objects, action, strict=True)
         ]
 
+        # The objects that moved left their geometry to follow: place them all
+        # with one call before the scene is read.
+        self._geometry_batch.place(
+            [obj for obj in self.objects if obj._geometry_pending]
+        )
         self.build_tree()
 
     def _objects_refresh(self, record_trajectory: bool = False) -> None:

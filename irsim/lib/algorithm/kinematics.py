@@ -73,6 +73,28 @@ def differential_kinematics(
     real_velocity = _apply_velocity_noise(velocity, noise, alpha)
 
     phi = state[2, 0]
+    if (
+        real_velocity.shape == (2, 1)
+        and state.shape[1:] == (1,)
+        and state.dtype == np.float64
+        and real_velocity.dtype == np.float64
+    ):
+        # The matrix product below written out for one column vector: the same
+        # sums in the same order, without building the two small arrays (this
+        # runs once per robot per step).
+        linear, angular = real_velocity[0, 0], real_velocity[1, 0]
+        next_state = np.empty((3, 1))
+        next_state[0, 0] = (
+            state[0, 0] + (0.0 + cos(phi) * linear + 0.0 * angular) * step_time
+        )
+        next_state[1, 0] = (
+            state[1, 0] + (0.0 + sin(phi) * linear + 0.0 * angular) * step_time
+        )
+        next_state[2, 0] = WrapToPi(
+            state[2, 0] + (0.0 + 0.0 * linear + 1.0 * angular) * step_time
+        )
+        return next_state
+
     co_matrix = np.array([[cos(phi), 0], [sin(phi), 0], [0, 1]])
     next_state = state[0:3] + co_matrix @ real_velocity * step_time
     next_state[2, 0] = WrapToPi(next_state[2, 0])

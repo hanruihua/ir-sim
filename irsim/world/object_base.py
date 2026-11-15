@@ -709,7 +709,15 @@ class ObjectBase:
 
         self._state = next_state
         self._velocity = drive_vel
-        self._geometry = self.gf.step(self.state)
+        if getattr(self.gf, "places_in_batch", False):
+            # The geometry follows the state when it is next read. An
+            # environment places the geometries of all the objects it stepped
+            # with one call (GeometryBatch), which is much cheaper than one
+            # Shapely round trip per object.
+            self._geometry_pending = True
+            self._env_param.geometry_changed = True
+        else:
+            self._geometry = self.gf.step(self.state)
         self._geometry_valid = self._shape_valid and bool(np.isfinite(next_state).all())
         self._invalidate_reactive_cache()
 
@@ -946,14 +954,19 @@ class ObjectBase:
             behavior_vel = velocity
 
         # clip the behavior_vel by maximum and minimum limits; clipping is routine
-        # under a finite ``acce``, so it is reported once per object, not per step
-        if ((behavior_vel < min_vel - 0.01) | (behavior_vel > max_vel + 0.01)).any():
+        # under a finite ``acce``, so it is reported once per object, not per step.
+        # A velocity the clip left as it was lies within the limits: only a
+        # clipped one is compared with them for the report.
+        clipped = np.clip(behavior_vel, min_vel, max_vel)
+        if (clipped != behavior_vel).any() and (
+            (behavior_vel < min_vel - 0.01) | (behavior_vel > max_vel + 0.01)
+        ).any():
             self.logger.warning_once(
                 f"{self.name}: input velocity {np.round(behavior_vel.flatten(), 2)} clipped to min {np.round(min_vel.flatten(), 2)} / max {np.round(max_vel.flatten(), 2)} by the velocity/acceleration limits.",
                 key=f"{self.name}:velocity_clip",
             )
 
-        return np.clip(behavior_vel, min_vel, max_vel)
+        return clipped
 
     def pre_process(self):
         """
@@ -1912,9 +1925,14 @@ class ObjectBase:
 
         return self._geometry
 
+    # ``step`` moved the state and the geometry has yet to follow (see ``step``).
+    _geometry_pending = False
+
     @property
     def _geometry(self) -> BaseGeometry | None:
         """World geometry of the object, placed from its state."""
+        if self._geometry_pending:
+            self._place_geometry()
         return self._world_geometry
 
     @_geometry.setter
@@ -1923,7 +1941,12 @@ class ObjectBase:
         # and moves by hand alike: the env's geometry tree is then rebuilt at
         # its next query (EnvParam.geometry_tree).
         self._world_geometry = geometry
+        self._geometry_pending = False
         self._env_param.geometry_changed = True
+
+    def _place_geometry(self) -> None:
+        """Move the geometry to the current state."""
+        self._geometry = self.gf.step(self._state)
 
     @property
     def centroid(self) -> np.ndarray:
@@ -2215,7 +2238,8 @@ class ObjectBase:
             np.ndarray | None: The single-boundary vertices, or ``None`` for
             compound geometry.
         """
-
+        if self._geometry_pending:
+            self._place_geometry()
         return self.gf.vertices
 
     @property

@@ -51,6 +51,10 @@ class geometry_handler(ABC):
         """
         pass
 
+    # Whether :class:`GeometryBatch` may place this geometry: ``step`` is the
+    # plain rigid transform of ``_original_geometry`` below.
+    places_in_batch = True
+
     def step(self, state):
         """
         Transform geometry to the new state.
@@ -483,6 +487,8 @@ class CompoundGeometry(geometry_handler):
 
         return validated
 
+    places_in_batch = False  # the parts move with the compound
+
     def step(self, state):
         """Transform the compound and its individual parts to ``state``."""
         self.geometry = geometry_transform(self._original_geometry, state)
@@ -589,6 +595,73 @@ class PointsGeometry(geometry_handler):
 
 
 ########################################3D Geometry Handler #############################################################
+
+
+class GeometryBatch:
+    """Place the geometries of many objects at their states with one call.
+
+    :meth:`geometry_handler.step` moves one body: it reads the body-frame
+    coordinates of its geometry, rotates and translates them and builds the
+    world geometry, one Shapely round trip per body per step. Here the
+    body-frame coordinates of all bodies are kept in one array, as a rigid-body
+    engine keeps each shape in its body frame; a step rotates and translates
+    them with one array expression and builds every world geometry with one
+    :func:`shapely.set_coordinates` call.
+
+    The arithmetic is that of :func:`~irsim.util.util.geometry_transform`,
+    element for element, so the coordinates are the same bit for bit.
+    """
+
+    def __init__(self) -> None:
+        self._originals: tuple = ()  # the body-frame geometries of the cached arrays
+
+    def place(self, objects: list) -> None:
+        """Place the geometry of every object of ``objects`` at its state.
+
+        Args:
+            objects: Objects whose handler ``places_in_batch``.
+        """
+        if len(objects) < 3:  # not worth the array bookkeeping
+            for obj in objects:
+                obj._place_geometry()
+            return
+
+        originals = tuple(obj.gf._original_geometry for obj in objects)
+        if len(originals) != len(self._originals) or any(
+            a is not b for a, b in zip(originals, self._originals, strict=True)
+        ):
+            self._cache(originals)
+
+        states = [obj._state for obj in objects]
+        x = np.array([state[0, 0] for state in states], dtype=float)
+        y = np.array([state[1, 0] for state in states], dtype=float)
+        theta = np.array(
+            [state[2, 0] if state.shape[0] >= 3 else 0.0 for state in states],
+            dtype=float,
+        )
+        cos_t, sin_t = np.cos(theta), np.sin(theta)
+        body_x, body_y, body, world = self._x, self._y, self._body, self._world
+        with np.errstate(all="ignore"):  # inf/nan states mark an invalid geometry
+            world[:, 0] = body_x * cos_t[body] - body_y * sin_t[body] + x[body]
+            world[:, 1] = body_x * sin_t[body] + body_y * cos_t[body] + y[body]
+            placed = shp.set_coordinates(self._templates.copy(), world)
+
+        for obj, geometry in zip(objects, placed, strict=True):
+            obj.gf.geometry = geometry
+            obj._geometry = geometry
+
+    def _cache(self, originals: tuple) -> None:
+        """Keep the body-frame coordinates of ``originals`` in one array."""
+        coordinates = [shp.get_coordinates(geometry) for geometry in originals]
+        counts = [len(c) for c in coordinates]
+        stacked = np.concatenate(coordinates) if coordinates else np.empty((0, 2))
+        self._templates = np.empty(len(originals), dtype=object)
+        self._templates[:] = originals
+        self._x = np.ascontiguousarray(stacked[:, 0])
+        self._y = np.ascontiguousarray(stacked[:, 1])
+        self._body = np.repeat(np.arange(len(originals)), counts)  # body of each row
+        self._world = np.empty_like(stacked)
+        self._originals = originals
 
 
 class geometry_handler3d(ABC):
