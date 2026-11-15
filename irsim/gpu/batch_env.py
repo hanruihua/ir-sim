@@ -56,8 +56,17 @@ per world, so it suits tens of worlds.
   the CPU rule (an occupied cell centre within half a cell of the body, or the body crossing a boundary line).
   One map per world, the same grid size in every scene; each scene may have its own grid;
 
-Not covered yet (``NotImplementedError`` at transfer, never a silent difference): ``collision_mode: contact`` and
-its ``contact2d`` sensor.
+* ``collision_mode: contact`` (:mod:`irsim.gpu.contact`): bodies that overlap after the kinematic step are pushed
+  apart as rigid bodies by the CPU rules - mass, inertia, traction against ground friction, friction cones at
+  immovable bodies, drive lag, restitution - for circles, convex and non-convex polygons and line strings;
+  pushable bodies without kinematics coast under ground friction. The readings of the ``contact2d`` sensor
+  are kept for every object in :attr:`BatchEnv.contact` (``in_contact``, ``force``, ``contact_time``,
+  ``air_time``, ``started``, ``ended``, and the contact pairs of the last step). The pairs of one step are
+  resolved in the CPU order except among pairs at the same distance from the immovable bodies, where the CPU
+  follows its spatial index (see :mod:`irsim.gpu.contact`).
+
+Not covered yet (``NotImplementedError`` at transfer, never a silent difference): a grid map together with
+``collision_mode: contact``.
 
 ``dtype=torch.float64`` reproduces the CPU states and scans to about 1e-12; ``torch.float32`` to about 1e-5
 (rare hit/miss flips of grazing beams and of contacts closer than that).
@@ -71,6 +80,7 @@ from collections import deque
 import numpy as np
 import torch
 
+from irsim.gpu.contact import PASSIVE, BatchContact, contact_spec
 from irsim.gpu.rvo import rvo_velocity, velocity_xy
 from irsim.gpu.sfm import PARAMS as SFM_PARAMS
 from irsim.gpu.sfm import read_params as read_sfm_params
@@ -79,10 +89,10 @@ from irsim.gpu.sfm import sfm_group_velocity, sfm_velocity
 ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
 _NEIGHBOURS = (-1, 0, 1)
 KINEMATICS = {"diff": 1, "omni": 2, "omni_angular": 3, "acker": 4}
-_VEL_DIM = {0: 0, 1: 2, 2: 2, 3: 3, 4: 2}
+_VEL_DIM = {0: 0, 1: 2, 2: 2, 3: 3, 4: 2, PASSIVE: 3}
 RVO_MODES = {"rvo": 0, "hrvo": 1, "vo": 2}
 RVO_ROLES = {"all": 0, "robot": 1, "obstacle": 2}
-_MODES = ("stop", "unobstructed", "unobstructed_obstacles", "reactive")
+_MODES = ("stop", "unobstructed", "unobstructed_obstacles", "reactive", "contact")
 
 
 # ------------------------------------------------------------------ transfer
@@ -223,19 +233,24 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
         "collision": np.array([bool(o.collision_flag) for o in objs]),
         "stop": np.array([bool(o.stop_flag) for o in objs]),
     }
+    contact = mode == "contact"
+    if contact:
+        s["contact"] = contact_spec(env, objs)
     for i, o in enumerate(objs):
         kname = getattr(o.kf, "name", None)
-        s["static"][i] = bool(o.static) or kname is None
+        # a body without a drive moves only in contact mode, where a finite mass lets contacts push it
+        pushed = contact and bool(o.kf.passive) and not o.static
+        s["static"][i] = bool(o.static) or (kname is None and not pushed)
         if not s["static"][i]:
-            if kname not in KINEMATICS:
+            if kname not in KINEMATICS and not pushed:
                 raise NotImplementedError(
                     f"BatchEnv: kinematics '{kname}' of {o.name} is not supported"
                 )
-            if getattr(o.kf, "noise", False):
+            if getattr(o.kf, "noise", False) and not pushed:
                 alpha = [float(x) for x in o.kf.alpha][:4]
                 s["kin_noise"][i] = True
                 s["alpha"][i, : len(alpha)] = alpha
-            s["kin"][i] = KINEMATICS[kname]
+            s["kin"][i] = PASSIVE if pushed else KINEMATICS[kname]
             nv = _VEL_DIM[s["kin"][i]]
             s["velocity"][i, :nv] = np.asarray(o._velocity, float).ravel()[:nv]
             s["vel_min"][i, :nv] = np.asarray(o.vel_min, float).ravel()[:nv]
@@ -271,6 +286,10 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
             # a group behaviour hands every member its velocity, so the member's own behaviour is not run
             cfg = {} if i in grouped else dict(o.obj_behavior.behavior_dict or {})
             beh = cfg.get("name")
+            if pushed and beh is not None:
+                raise NotImplementedError(
+                    f"BatchEnv: behaviour '{beh}' on {o.name}, a body without kinematics, is not supported"
+                )
             if beh == "dash":
                 s["dash"][i] = True
                 s["angle_tolerance"][i] = float(cfg.get("angle_tolerance", 0.1))
@@ -358,6 +377,8 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
             )
         for pos, sensor in enumerate(o.sensors):
             kind = getattr(sensor, "sensor_type", None)
+            if kind == "contact2d" and contact:
+                continue  # read for every object from BatchEnv.contact
             if kind not in ("lidar2d", "fmcw_lidar2d"):
                 raise NotImplementedError(
                     f"BatchEnv: sensor '{kind or type(sensor).__name__}' is not supported"
@@ -417,6 +438,12 @@ def _check_same_structure(specs):
         ):
             raise ValueError(
                 f"BatchEnv: scene {k} differs from scene 0 in the size or placing of its grid map"
+            )
+        if "contact" in first and not np.array_equal(
+            sp["contact"]["passive"], first["contact"]["passive"]
+        ):
+            raise ValueError(
+                f"BatchEnv: scene {k} differs from scene 0 in the bodies that have no kinematics"
             )
         if sp["groups"] != first["groups"]:
             raise ValueError(
@@ -882,6 +909,12 @@ class BatchEnv:
                     ),
                 }
             )
+        #: contact solver and contact readings (``collision_mode: contact``), else ``None``
+        self.contact = BatchContact(self, specs) if self.mode == "contact" else None
+        #: velocity each drive is at (contact mode); it differs from ``velocity`` while a contact holds a body back
+        self.drive_velocity = (
+            self.contact.drive_velocity0() if self.contact is not None else None
+        )
         self._refresh_geometry(static=True)
         self._sensor_step()
 
@@ -1069,8 +1102,19 @@ class BatchEnv:
         def limit(c, obj=slice(None)):
             return torch.minimum(torch.maximum(c, lo[:, obj]), hi[:, obj])
 
+        def drive(c, given, on, obj=slice(None)):
+            """Contact mode: the velocity the drive reaches (lag, traction) or a pushed body coasts with."""
+            if self.contact is None:
+                return c
+            c = self.contact.drive_response(c, given, obj)
+            self.drive_velocity[:, obj] = torch.where(
+                on[..., None], c, self.drive_velocity[:, obj]
+            )
+            return c
+
         if not reactive.numel():
             cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+            cmd = drive(cmd, commanded, active)
             v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
             self._integrate(v, active)
             self.velocity = v
@@ -1079,11 +1123,14 @@ class BatchEnv:
             cmd[:, reactive] = self._reactive_velocity(reactive)
             commanded[:, reactive] = True
             cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+            cmd = drive(cmd, commanded, active)
             v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
             self._integrate(v, active)
             self.velocity = v
         else:
-            self._step_sequential(cmd, commanded, reactive, active, limit)
+            self._step_sequential(cmd, commanded, reactive, active, limit, drive)
+        if self.contact is not None:
+            self.contact.step()  # overlapping bodies are pushed apart before the sensors look
         self._refresh_geometry()
         self._sensor_step()
         if self.status:
@@ -1156,7 +1203,7 @@ class BatchEnv:
                     cmd[b, i, : len(v)] = torch.as_tensor(v, dtype=self.dtype)
                     commanded[b, i] = True
 
-    def _step_sequential(self, cmd, commanded, reactive, active, limit):
+    def _step_sequential(self, cmd, commanded, reactive, active, limit, drive):
         """Move the objects one after another, as ``EnvBase._objects_step`` does: a reactive object sees the
         objects before it in the list where this step has put them (with their new velocity) and the objects
         after it where they were. Objects that do not read the others are moved together."""
@@ -1164,6 +1211,7 @@ class BatchEnv:
         is_reactive[reactive] = True
         others = active & ~is_reactive[None]
         cmd = torch.where(commanded[..., None], limit(cmd), cmd)
+        cmd = drive(cmd, commanded, others)
         new_vel = torch.where(others[..., None], cmd, torch.zeros_like(cmd))
         state, vel = self.state, self.velocity
         self._integrate(new_vel, others)
@@ -1175,6 +1223,7 @@ class BatchEnv:
             self.state, self.velocity = state, vel
             c = limit(self._reactive_velocity(reactive[k : k + 1]), slice(i, i + 1))
             on = active[:, i : i + 1]
+            c = drive(c, torch.ones_like(on), on, slice(i, i + 1))
             c = torch.where(on[..., None], c, torch.zeros_like(c))
             one = torch.zeros_like(cmd)
             one[:, i : i + 1] = c
@@ -1356,13 +1405,16 @@ class BatchEnv:
             v = torch.where(self.kin_noise[None, :, None], v + eps * std, v)
         v0, v1, v2 = v.unbind(-1)
         body = (kin == 2) | (kin == 3)
-        dx = torch.where(body, v0 * c - v1 * s, v0 * c)
-        dy = torch.where(body, v0 * s + v1 * c, v0 * s)
+        pushed = (
+            kin == PASSIVE
+        )  # world-frame velocity and yaw rate (``PassiveKinematics``)
+        dx = torch.where(pushed, v0, torch.where(body, v0 * c - v1 * s, v0 * c))
+        dy = torch.where(pushed, v1, torch.where(body, v0 * s + v1 * c, v0 * s))
         dth = torch.where(
             kin == 1,
             v1,
             torch.where(
-                kin == 3,
+                (kin == 3) | pushed,
                 v2,
                 torch.where(
                     kin == 4,
@@ -1371,7 +1423,9 @@ class BatchEnv:
                 ),
             ),
         )
-        nth = torch.where(kin == 2, th, _wrap(th + dth * dt))
+        nth = torch.where(
+            kin == 2, th, torch.where(pushed, th + dth * dt, _wrap(th + dth * dt))
+        )
         npsi = torch.where(
             kin == 4, torch.where(self.acker_angular[None], psi + v1 * dt, v1), psi
         )
@@ -1970,6 +2024,9 @@ class BatchEnv:
         self.stop[e] = False
         self.arrive[e] = False
         self.collision[e] = False
+        if self.contact is not None:
+            self.drive_velocity[e] = 0
+            self.contact.reset(e if env_index is not None else None)
         self._after_manual_change()
 
     @torch.no_grad()
@@ -2024,6 +2081,11 @@ class BatchEnv:
         self.velocity = torch.where(
             mask[..., None], torch.zeros_like(self.velocity), self.velocity
         )
+        if self.contact is not None:
+            self.drive_velocity = torch.where(
+                mask[..., None], torch.zeros_like(self.velocity), self.drive_velocity
+            )
+            self.contact.reset(mask=mask)
         self.stop, self.arrive, self.collision = (
             self.stop & ~mask,
             self.arrive & ~mask,
@@ -2080,6 +2142,11 @@ class BatchEnv:
                 bool(self.collision[b, i]),
                 bool(self.stop[b, i]),
             )
+        if self.contact is not None:
+            drive = self.drive_velocity[b].double().cpu().numpy()
+            for i, o in enumerate(env.objects):
+                o._drive_velocity = drive[i, : o.vel_shape[0]].reshape(-1, 1)
+            self.contact.sync_to(env, b)
         for g in self.sensor_groups:
             r, v = g["ranges"][b].double().cpu().numpy(), g["valid"][b].cpu().numpy()
             for k, (i, pos) in enumerate(zip(g["obj"].tolist(), g["pos"], strict=True)):
