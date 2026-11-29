@@ -44,16 +44,17 @@ html[data-fontsize="large"]  { font-size: 112.5%; }    /* 18px */
 .irsim-fontsize__btns button.is-active {
     background: var(--site-accent);
     border-color: var(--site-accent);
-    color: #fff;
+    color: var(--pst-color-primary-text);
 }
 
 /* ============================================================
    IR-SIM field notebook identity
 
    A cool neutral canvas keeps long technical pages comfortable,
-   while a single teal signal colour evokes sensing and navigation.
-   Orange remains reserved for status and warnings.  The palette is
-   intentionally quiet so code, figures, and YAML schemas stay primary.
+   while a single warm orange signal colour is taken from the IR-SIM
+   logo (a deeper shade in light mode so text on it stays readable).
+   The palette is intentionally quiet so code, figures, and YAML
+   schemas stay primary.
    ============================================================ */
 :root {
     --pst-font-family-base: "IBM Plex Sans", "Avenir Next", "Segoe UI",
@@ -61,17 +62,17 @@ html[data-fontsize="large"]  { font-size: 112.5%; }    /* 18px */
     --pst-font-family-heading: var(--pst-font-family-base);
 }
 html[data-theme="light"] {
-    --pst-color-primary: #0f766e;
-    --pst-color-primary-bg: #d8f0ec;
+    --pst-color-primary: #c2410c;
+    --pst-color-primary-bg: #fde8d7;
     --pst-color-primary-text: #ffffff;
-    --pst-color-primary-highlight: #115e59;
-    --pst-color-secondary: #0f766e;
-    --pst-color-secondary-bg: #d8f0ec;
-    --pst-color-link: #0b635e;
-    --pst-color-link-hover: #0f766e;
-    --pst-color-link-higher-contrast: #07534f;
-    --bs-link-color-rgb: 11, 99, 94;
-    --bs-link-hover-color-rgb: 15, 118, 110;
+    --pst-color-primary-highlight: #9a3412;
+    --pst-color-secondary: #c2410c;
+    --pst-color-secondary-bg: #fde8d7;
+    --pst-color-link: #b23a0a;
+    --pst-color-link-hover: #c2410c;
+    --pst-color-link-higher-contrast: #8a2c08;
+    --bs-link-color-rgb: 178, 58, 10;
+    --bs-link-hover-color-rgb: 194, 65, 12;
     --pst-color-background: #f7fafb;
     --pst-color-on-background: #f7fafb;
     --pst-color-surface: #ffffff;
@@ -82,21 +83,21 @@ html[data-theme="light"] {
     --pst-color-border: #dbe4e8;
     --pst-color-border-muted: #e8eef0;
     --pst-color-inline-code: #14212b;
-    --pst-color-target: #d8f0ec;
-    --site-accent: #0f766e;
+    --pst-color-target: #fde8d7;
+    --site-accent: #c2410c;
 }
 html[data-theme="dark"] {
-    --pst-color-primary: #5eead4;
-    --pst-color-primary-bg: #173c3a;
-    --pst-color-primary-text: #10201f;
-    --pst-color-primary-highlight: #99f6e4;
-    --pst-color-secondary: #5eead4;
-    --pst-color-secondary-bg: #173c3a;
-    --pst-color-link: #7dece0;
-    --pst-color-link-hover: #b5f5ec;
-    --pst-color-link-higher-contrast: #b5f5ec;
-    --bs-link-color-rgb: 125, 236, 224;
-    --bs-link-hover-color-rgb: 181, 245, 236;
+    --pst-color-primary: #fb923c;
+    --pst-color-primary-bg: #40240f;
+    --pst-color-primary-text: #24130a;
+    --pst-color-primary-highlight: #fdba74;
+    --pst-color-secondary: #fb923c;
+    --pst-color-secondary-bg: #40240f;
+    --pst-color-link: #fdab63;
+    --pst-color-link-hover: #fed0a3;
+    --pst-color-link-higher-contrast: #fed0a3;
+    --bs-link-color-rgb: 253, 171, 99;
+    --bs-link-hover-color-rgb: 254, 208, 163;
     --pst-color-background: #101b24;
     --pst-color-on-background: #101b24;
     --pst-color-surface: #182832;
@@ -107,8 +108,8 @@ html[data-theme="dark"] {
     --pst-color-border: #2b3e49;
     --pst-color-border-muted: #20323c;
     --pst-color-inline-code: #f2fbfc;
-    --pst-color-target: #173c3a;
-    --site-accent: #5eead4;
+    --pst-color-target: #40240f;
+    --site-accent: #fb923c;
 }
 
 /* ---- Wider content: slim the right "On this page" TOC and
@@ -233,7 +234,7 @@ html[data-theme="dark"] {
     border-color: var(--site-accent);
 }
 .bd-article .hero-cta .sd-card.hero-cta-primary .sd-card-title {
-    color: #fff;
+    color: var(--pst-color-primary-text);
 }
 /* Align the brand title's left edge with the left sidebar's
    content column: page-width inset (3rem) + sidebar pad (1rem)
@@ -359,7 +360,7 @@ html[data-theme="dark"] {
     --yt-rule: color-mix(in srgb, var(--yt-dim) 22%, transparent);
     --yt-paper: var(--pst-color-background, #fff);
     --yt-hover: color-mix(in srgb, var(--yt-dim) 8%, transparent);
-    --yt-accent: var(--pst-color-primary, #0f766e);   /* shared site accent */
+    --yt-accent: var(--pst-color-primary, #c2410c);   /* shared site accent */
     --yt-str: #b45309;
     --yt-num: #0e7490;
     --yt-bool: #7c3aed;
@@ -865,7 +866,7 @@ html[data-theme="dark"] .yaml-tree {
     --site-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo,
         Consolas, "DejaVu Sans Mono", monospace;
     --pst-font-family-monospace: var(--site-mono);
-    --site-accent: var(--pst-color-primary, #0a7d91);
+    --site-accent: var(--pst-color-primary, #c2410c);
 }
 
 /* ---- heading rhythm & hierarchy ----
@@ -1116,7 +1117,7 @@ html[data-theme="dark"] .yaml-tree {
     color: var(--site-accent);
 }
 
-/* Keyboard focus uses the same teal signal, but stays distinct from hover. */
+/* Keyboard focus uses the same orange signal, but stays distinct from hover. */
 .bd-article a:focus-visible,
 .bd-sidebar-primary a:focus-visible,
 .bd-header a:focus-visible {
