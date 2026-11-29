@@ -98,6 +98,7 @@ robot:
 | `l`      | Reload the Environment          |
 | `F5`     | Debug the Environment (fn+f5 for mac)          |
 | `v`      | Save the current figure             |
+| `y`      | Toggle display render window        |
 
 ### Environment Status Control
 

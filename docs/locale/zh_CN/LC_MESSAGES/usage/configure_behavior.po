@@ -850,16 +850,8 @@ msgstr ""
 "`custom_behavior_methods.py`）中定义行为，如下所示："
 
 #: ../../source/usage/configure_behavior.md:733
-msgid ""
-"The `ego_object` is the object that you want to control, and the `objects` "
-"is the list of all objects in the simulation. The custom behavior function "
-"should return the velocity of the object. You can obtain the state, goal, "
-"and other properties from the objects. `DiffDash2` is the custom behavior "
-"function that calculates the dash velocity of the object."
-msgstr ""
-"`ego_object` 表示需要控制的对象，`objects` 是仿真中的对象列表。自定义行为函数"
-"需返回对象的速度，并可从对象中获取状态、目标等属性。`DiffDash2` 就是一个计算"
-"冲刺速度的自定义行为函数。"
+msgid "The `ego_object` is the object that you want to control, and `external_objects` is the list of the other objects in the simulation that `target_roles` selects. The custom behavior function should return the velocity of the object. You can obtain the state, goal, and other properties from the objects. `DiffDash2` is the custom behavior function that calculates the dash velocity of the object."
+msgstr "`ego_object` 表示需要控制的对象，`external_objects` 是仿真中由 `target_roles` 选出的其他对象的列表。自定义行为函数需返回对象的速度，并可从对象中获取状态、目标等属性。`DiffDash2` 就是一个计算冲刺速度的自定义行为函数。"
 
 #: ../../source/usage/configure_behavior.md:736
 msgid ""

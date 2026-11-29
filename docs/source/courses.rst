@@ -1,3 +1,5 @@
+:orphan:
+
 Courses Using IR-SIM
 ====================
 

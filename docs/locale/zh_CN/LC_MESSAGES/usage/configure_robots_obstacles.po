@@ -410,13 +410,8 @@ msgstr ""
 "`__init__` 中，并用 `@register_kinematics` 注册："
 
 #: ../../source/usage/configure_robots_obstacles.md
-msgid ""
-"Any key under `kinematics` other than `name`, `noise`, and `alpha` is passed "
-"to the handler's `__init__`, so the model's parameters are set directly in "
-"YAML:"
-msgstr ""
-"`kinematics` 下除 `name`、`noise`、`alpha` 之外的任何键都会传给处理器的 `__init__`，"
-"因此模型参数可以直接在 YAML 中设置："
+msgid "Any key under `kinematics` other than `name`, `noise`, `alpha`, and the built-in drive lag `tau` is passed to the handler's `__init__`, so the model's parameters are set directly in YAML:"
+msgstr "`kinematics` 下除 `name`、`noise`、`alpha` 以及内置的驱动滞后 `tau` 之外的任何键都会传给处理器的 `__init__`，因此模型参数可以直接在 YAML 中设置："
 
 #: ../../source/usage/configure_robots_obstacles.md
 msgid ""
