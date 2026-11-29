@@ -758,6 +758,45 @@ class TestObjectPlot:
         np.testing.assert_allclose(obj.object_patch.get_facecolor(), to_rgba("teal"))
         plt.close(fig)
 
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            {"name": "circle", "radius": 0.3},
+            {
+                "name": "compound",
+                "parts": [
+                    {"name": "rectangle", "length": 0.6, "width": 0.6},
+                    {
+                        "name": "rectangle",
+                        "length": 0.24,
+                        "width": 0.07,
+                        "pose": [0.0, 0.335, 0.0],
+                    },
+                ],
+            },
+        ],
+        ids=["circle", "compound"],
+    )
+    def test_arrow_starts_at_object_position(self, shape):
+        obj = ObjectBase(
+            shape=shape,
+            kinematics={"name": "diff"},
+            state=[2.0, 4.0, 0.0],
+        )
+
+        fig, ax = plt.subplots()
+        obj._init_plot(ax, show_arrow=True)
+        obj._state = np.array([[4.8], [3.2], [-0.3]])
+        obj._step_plot()
+
+        display = obj.arrow_patch.get_transform().transform(
+            obj.arrow_patch.get_path().vertices
+        )
+        vertices = ax.transData.inverted().transform(display)
+        tail = vertices[np.argmin(vertices @ [np.cos(-0.3), np.sin(-0.3)])]
+        assert np.linalg.norm(tail - [4.8, 3.2]) < 0.1
+        plt.close(fig)
+
     def test_compound_goal_and_trail_use_original_geometry(self):
         obj = ObjectBase(
             shape={

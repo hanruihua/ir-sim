@@ -418,9 +418,14 @@ class ObjectPlot:
         if visibility.arrow:
             current_velocity = owner.velocity_xy if np.any(state) else np.zeros((2, 1))
             arrow_theta = 0.0 if initial else owner.heading
+            # The step transform places the arrow, so it is built at the
+            # origin even when a compound body is drawn at its world pose.
+            arrow_state = (
+                np.zeros((3, 1)) if initial and owner.shape == "compound" else state
+            )
             self.plot_arrow(
                 ax,
-                state,
+                arrow_state,
                 current_velocity,
                 arrow_theta,
                 _options=options,
