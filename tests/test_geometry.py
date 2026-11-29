@@ -445,6 +445,31 @@ class TestGeometryHandlerCoverage:
         )
         assert linestring.geometry is not None
 
+    def test_linestring_random_without_vertices(self):
+        """A random linestring needs no vertices; a fixed one does."""
+        from irsim.lib.handler.geometry_handler import LinestringGeometry
+
+        linestring = LinestringGeometry(
+            name="linestring",
+            random_shape=True,
+            num_vertices_range=[3, 4],
+            center_range=[0, 0, 1, 1],
+        )
+        assert linestring.geometry is not None
+
+        # an explicit spikeyness_range is accepted, as it is for polygons
+        spiky = LinestringGeometry(
+            name="linestring",
+            random_shape=True,
+            spikeyness_range=[0, 1],
+            num_vertices_range=[4, 5],
+            center_range=[0, 0, 1, 1],
+        )
+        assert spiky.geometry is not None
+
+        with pytest.raises(ValueError, match="vertices"):
+            LinestringGeometry(name="linestring")
+
     def test_linestring_vertices_property(self):
         """Test linestring vertices property (lines 173-176)."""
         from irsim.lib.handler.geometry_handler import LinestringGeometry
