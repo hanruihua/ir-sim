@@ -419,7 +419,9 @@ class ObjectPlot:
             current_velocity = owner.velocity_xy if np.any(state) else np.zeros((2, 1))
             arrow_theta = 0.0 if initial else owner.heading
             arrow_state = (
-                np.zeros((3, 1)) if initial and owner.shape == "compound" else state
+                np.zeros((3, 1))
+                if initial and owner.shape == "compound" and not isinstance(ax, Axes3D)
+                else state
             )
             self.plot_arrow(
                 ax,

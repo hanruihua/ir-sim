@@ -797,6 +797,28 @@ class TestObjectPlot:
         assert np.linalg.norm(tail - [4.8, 3.2]) < 0.1
         plt.close(fig)
 
+    @pytest.mark.parametrize("static", [False, True], ids=["dynamic", "static"])
+    def test_compound_arrow_starts_at_object_position_3d(self, static):
+        obj = ObjectBase(
+            shape={
+                "name": "compound",
+                "parts": [{"name": "rectangle", "length": 0.6, "width": 0.6}],
+            },
+            kinematics={"name": "diff"},
+            state=[2.0, 4.0, 0.0],
+            static=static,
+        )
+
+        fig = plt.figure()
+        ax = fig.add_subplot(projection="3d")
+        obj._init_plot(ax, show_arrow=True)
+        obj._step_plot()
+
+        vertices = np.asarray(obj.arrow_patch._segment3d)[:, :2]
+        tail = vertices[np.argmin(vertices[:, 0])]
+        assert np.linalg.norm(tail - [2.0, 4.0]) < 0.1
+        plt.close(fig)
+
     def test_compound_goal_and_trail_use_original_geometry(self):
         obj = ObjectBase(
             shape={
