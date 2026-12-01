@@ -112,6 +112,9 @@ cd docs && make html
 - `keyboard_control.py`: Keyboard-based robot control (requires `pynput`)
 - `mouse_control.py`: Mouse-based interaction
 
+**Messages** (`irsim/msg/`):
+- `messages.py`: dependency-free, ROS-shaped snapshot types (`WorldState`, `ObjectState`, `Odometry`, `LaserScan`, `ContactState`, ...) returned by `env.get_msg()` and applied by `env.receive_msg()`
+
 ### Key Patterns
 
 - **YAML Configuration**: All scenarios defined in human-readable YAML files
@@ -139,6 +142,7 @@ irsim/                  # Main package
 │   ├── path_planners/  # Path planning (A*, RRT, RRT*, Informed RRT*, JPS, PRM)
 │   └── handler/        # Geometry and kinematics handlers
 ├── gui/                # Keyboard/mouse controls
+├── msg/                # Message types of env.get_msg() / env.receive_msg()
 ├── util/               # Utility functions
 └── config/             # Configuration parameters
 

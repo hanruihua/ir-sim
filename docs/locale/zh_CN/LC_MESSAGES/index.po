@@ -189,8 +189,8 @@ msgid "**Geometries**"
 msgstr "**几何形状**"
 
 #: ../../source/index.rst:180
-msgid "Circle · Rectangle · Polygon · LineString · Binary grid map"
-msgstr "圆形 · 矩形 · 多边形 · 折线 · 二值栅格地图"
+msgid "Circle · Rectangle · Polygon · Compound · LineString · Binary grid map"
+msgstr "圆形 · 矩形 · 多边形 · 组合形状 · 折线 · 二值栅格地图"
 
 #: ../../source/index.rst:181
 msgid "**Behaviors**"

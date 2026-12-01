@@ -526,26 +526,36 @@ class LinestringGeometry(geometry_handler):
         super().__init__(name, **kwargs)
 
     def construct_original_geometry(
-        self, vertices, random_shape: bool = False, is_convex: bool = True, **kwargs
+        self,
+        vertices=None,
+        random_shape: bool = False,
+        is_convex: bool = True,
+        **kwargs,
     ):
         """
         Construct a LineString object.
 
         Args:
-            vertices: [[x1, y1], [x2, y2]..]
+            vertices: [[x1, y1], [x2, y2]..]; not needed when random_shape is True
             random_shape: whether to generate random shape, default is False
-            is_convex: whether to generate convex shape, default is False
+            is_convex: whether to generate convex shape, default is True
             **kwargs: see random_generate_polygon()
 
         Returns:
             LineString object
+
+        Raises:
+            ValueError: If ``vertices`` is missing and ``random_shape`` is False.
         """
 
         if random_shape:
             if is_convex:
-                vertices = random_generate_polygon(spikeyness_range=[0, 0], **kwargs)
-            else:
-                vertices = random_generate_polygon(**kwargs)
+                kwargs.setdefault("spikeyness_range", [0, 0])
+            vertices = random_generate_polygon(**kwargs)
+        elif vertices is None:
+            raise ValueError(
+                "A linestring shape needs 'vertices' unless 'random_shape' is true."
+            )
 
         return LineString(vertices)
 

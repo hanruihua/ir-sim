@@ -5,6 +5,13 @@
 
 :html_theme.sidebar_secondary.remove: true
 
+.. raw:: html
+
+   <p class="landing-logo">
+     <img class="only-light" src="_static/branding/ir-sim-logo-light.svg" alt="IR-SIM logo">
+     <img class="only-dark" src="_static/branding/ir-sim-logo-dark.svg" alt="IR-SIM logo">
+   </p>
+
 .. rst-class:: landing-hero
 
 ==================================
@@ -177,7 +184,7 @@ Capabilities
    * - **Sensors**
      - 2D LiDAR · 2D FMCW LiDAR · Contact sensor · FOV detector
    * - **Geometries**
-     - Circle · Rectangle · Polygon · LineString · Binary grid map
+     - Circle · Rectangle · Polygon · Compound · LineString · Binary grid map
    * - **Behaviors**
      - dash · RVO · ORCA · SFM (Social Force Model)
 
@@ -290,7 +297,6 @@ If you find IR-SIM useful, please consider starring ⭐ the project on GitHub an
    User Guide <usage/index>
    Configuration <yaml_config/index>
    API Reference <api/index>
-   courses
 
 .. toctree::
    :maxdepth: 2

@@ -70,8 +70,8 @@ msgid "**ORCA groups avoid walls, grid maps and moving obstacles.** Static objec
 msgstr "**ORCA 群组可避让墙体、栅格地图和移动障碍物。** 群组周围的静态物体（包括栅格地图中被占用的单元）作为障碍物、移动物体作为智能体加入 ORCA，成员不再穿过它们。详见 [`usage/19orca_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/19orca_world)。([#390](https://github.com/hanruihua/ir-sim/pull/390))"
 
 #: ../../changelog.md:6
-msgid "Features and Performance"
-msgstr "新功能与性能"
+msgid "**Features and Performance**"
+msgstr "**新功能与性能**"
 
 #: ../../changelog.md:8
 msgid "**Batched 2D lidar is up to 26.7× faster.** All `lidar2d` sensors are cast together in one pass per step, and each scan matches a single sensor's scan bit for bit. `pip install ir-sim[fast]` installs numba, which compiles the lidar cast for extra speed. See [`usage/27thousand__robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand__robot_world) for details. ([#392](https://github.com/hanruihua/ir-sim/pull/392))"
@@ -118,8 +118,8 @@ msgid "50.1 ms"
 msgstr "50.1 ms"
 
 #: ../../changelog.md:15
-msgid "Fix"
-msgstr "修复"
+msgid "**Fix**"
+msgstr "**修复**"
 
 #: ../../changelog.md:17
 msgid "**Lidar and collision checks immediately see objects moved between environment steps.** Before, objects moved with `set_state()` or `robot.step()` were still searched at their old places until the next `env.step()`; now the geometry tree is rebuilt at the next query. ([#393](https://github.com/hanruihua/ir-sim/pull/393))"
@@ -134,8 +134,8 @@ msgid "**Smaller fixes.** Missing GUI toolkits produce an installation hint, and
 msgstr "**其他修复。** 缺少 GUI 工具包时会给出安装提示，激光雷达距离计算不再受 BLAS 随矩阵大小变化的舍入方式影响。([#388](https://github.com/hanruihua/ir-sim/pull/388), [#392](https://github.com/hanruihua/ir-sim/pull/392))"
 
 #: ../../changelog.md:21
-msgid "Refactor"
-msgstr "重构"
+msgid "**Refactor**"
+msgstr "**重构**"
 
 #: ../../changelog.md:23
 msgid "**Group behaviors share `target_roles` filtering.** ORCA and SFM groups now default to `'obstacle'`; set `target_roles: all` to include robots outside the group. ([#390](https://github.com/hanruihua/ir-sim/pull/390))"

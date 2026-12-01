@@ -223,6 +223,12 @@ msgstr "`v`"
 msgid "Save the current figure"
 msgstr "保存当前图像"
 
+msgid "`y`"
+msgstr "`y`"
+
+msgid "Toggle display render window"
+msgstr "切换显示渲染窗口"
+
 #: ../../source/usage/configure_keyboard_Mouse_control.md:103
 msgid "Environment Status Control"
 msgstr "环境状态控制"

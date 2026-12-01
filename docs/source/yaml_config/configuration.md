@@ -21,7 +21,6 @@ In a combined configuration for multiple simulators, these keys may be nested un
 <details open>
 <summary><a class="yt-key" href="#world-configuration">world</a><span class="yt-type yt-t-dict">dict</span><span class="yt-note">simulation environment</span><a class="yt-link" href="#world-configuration">full docs ›</a></summary>
 <div class="yt-body">
-  <div class="yt-leaf"><a class="yt-key" href="#p-w-name">name</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"world"</span><span class="yt-desc">world name</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-w-height">height</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">10</span><span class="yt-desc">world height (m, y-axis)</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-w-width">width</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">10</span><span class="yt-desc">world width (m, x-axis)</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-w-step-time">step_time</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.1</span><span class="yt-desc">simulation step (s)</span></div>
@@ -118,6 +117,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
       <input class="yt-utab-radio" type="radio" name="yt-v-kinematics" id="yt-v-kin-acker">
       <div class="yt-leaf yt-uvar-row"><a class="yt-key" href="#p-o-kinematics">name</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-uvar-tabbar"><label for="yt-v-kin-diff">diff</label><label for="yt-v-kin-omni">omni</label><label for="yt-v-kin-omniang">omni_angular</label><label for="yt-v-kin-acker">acker</label></span></div>
       <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">noise</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span><span class="yt-desc">add velocity noise (all variants)</span></div>
+      <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">tau</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">world drive_tau</span><span class="yt-desc">drive lag (s), contact mode (all variants)</span></div>
       <div class="yt-utabpanels">
         <div class="yt-utabpanel">
           <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">alpha</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">[0.03, 0, 0, 0.03]</span><span class="yt-desc">noise params [α₁ … α₄]</span></div>
@@ -131,7 +131,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
         <div class="yt-utabpanel">
           <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">alpha</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">[0.03, 0, 0, 0.03]</span><span class="yt-desc">noise params</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">mode</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"steer"</span><span class="yt-desc">steer | angular</span></div>
-          <div class="yt-leaf yt-uvar-note"><span class="yt-desc">wheelbase comes from <code>shape.wheelbase</code>.</span></div>
+          <div class="yt-leaf"><a class="yt-key" href="#p-o-kinematics">wheelbase</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">shape.wheelbase</span><span class="yt-desc">overrides the shape's; 1.0 if neither is set</span></div>
         </div>
       </div>
     </div>
@@ -153,12 +153,12 @@ In a combined configuration for multiple simulators, these keys may be nested un
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">center</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">[0, 0]</span><span class="yt-desc">body-frame center</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">random_shape</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span><span class="yt-desc">randomize radius</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">radius_range</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">[0.1, 1.0]</span><span class="yt-desc">when random_shape</span></div>
-          <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">wheelbase</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">null</span><span class="yt-desc">required for acker</span></div>
+          <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">wheelbase</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">null</span><span class="yt-desc">set for acker (steering falls back to 1.0)</span></div>
         </div>
         <div class="yt-utabpanel">
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">length</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span><span class="yt-desc">x-axis length</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">width</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span><span class="yt-desc">y-axis width</span></div>
-          <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">wheelbase</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">null</span><span class="yt-desc">required for acker</span></div>
+          <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">wheelbase</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">null</span><span class="yt-desc">set for acker (steering falls back to 1.0)</span></div>
         </div>
         <div class="yt-utabpanel">
           <div class="yt-leaf"><a class="yt-key" href="#p-o-shape">vertices</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">unset</span><span class="yt-desc">[[x, y], …] body frame</span></div>
@@ -588,7 +588,6 @@ This section outlines the configuration parameters available for the `world` sec
 
 | **Parameter**    | **Type**          | **Default** | **Description**                                                                                            |
 | ---------------- | ----------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `name`           | `str`             | `"world"`   | Name of the world                                                                                          |
 | `height`         | `float`           | `10`        | Height of the world (meter)                                                                                |
 | `width`          | `float`           | `10`        | Width of the world (meter)                                                                                 |
 | `step_time`      | `float`           | `0.1`       | Time interval between simulation steps (in seconds)                                                        |
@@ -612,10 +611,6 @@ This section outlines the configuration parameters available for the `world` sec
 
 (world-properties)=
 ::::{dropdown} **world properties**
-
-(p-w-name)=
-**`name`** (`str`, default: `"world"`)
-: Defines the name of the world used in the simulation. This can be useful for identifying different simulation environments.
 
 (p-w-height)=
 **`height`** (`float`, default: `10`)
@@ -769,7 +764,6 @@ This section outlines the configuration parameters available for the `world` sec
 
 ```yaml
 world:
-  name: "world"                       # Name of the world
   height: 10                          # Height of the world
   width: 10                           # Width of the world
   step_time: 0.1                      # Time interval between steps (10 Hz)
@@ -870,7 +864,7 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
   ```
 
 (p-o-distribution)=
-**`distribution`** (`dict`, default: `{name: manual}`) ([source](https://ir-sim.readthedocs.io/en/dev/irsim.world.html#irsim.world.object_factory.ObjectFactory.generate_state_list))
+**`distribution`** (`dict`, default: `{name: manual}`) (see {py:meth}`~irsim.world.object_factory.ObjectFactory.generate_state_list`)
 : Defines how multiple objects are spatially distributed when `number` is greater than `1`. 
 
   **Options:**
@@ -1026,7 +1020,7 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
 (object-kinematics)=
 ::::{dropdown} **object kinematics**
 
-```{card} Kinematics Models
+````{card} Kinematics Models
 :class-card: sd-bg-light sd-rounded-3
 - **`diff`**: Differential drive, controlled by linear speed and angular velocity (`[v, omega]`)
 - **`omni`**: Omnidirectional, controlled by body-frame forward and lateral speed (`[forward, lateral]`)
@@ -1040,7 +1034,7 @@ env.step(env.robot.vel_world2body(world_vel))
 ```
 
 `omni` rotates `[vx, vy]` into `[forward, lateral]`, and `diff` maps it to `[linear, angular]` using the robot's angular limit and the world step time. `acker` and `omni_angular` are commanded directly, and a world-frame translation does not determine their command, so the conversion raises for them.
-```
+````
 
 (p-o-kinematics)=
 **`kinematics`** (`dict`, default: `None`)
@@ -1106,7 +1100,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-angle-range)=
 **`angle_range`** (`list` of `float`, default: `[-pi, pi]`)
-: Specifies the allowed range of orientation angles `[min, max]` in radians. The object's orientation angle `theta` is wrapped within this range to maintain consistency.
+: Specifies the allowed range of orientation angles `[min, max]` in radians. The object's orientation angle `theta` is wrapped within this range to maintain consistency. The range must span exactly `2*pi`, and YAML has no `pi` constant, so write the numbers out, e.g. `[0, 6.283185307179586]` for `[0, 2*pi]`.
 
 (p-o-goal-threshold)=
 **`goal_threshold`** (`float`, default: `0.1`)
@@ -1117,12 +1111,12 @@ env.step(env.robot.vel_world2body(world_vel))
   vel_min: [-1, -1]
   vel_max: [1, 1]
   acce: [0.5, 0.1]
-  angle_range: [-pi, pi]
+  angle_range: [-3.141592653589793, 3.141592653589793]   # [-pi, pi]
   goal_threshold: 0.1
   ```
 
   ````{warning}
-    When using the `acker` kinematics model, ensure that the `wheelbase` parameter is set in the `shape` configuration; a `wheelbase` under `kinematics` overrides it.
+    When using the `acker` kinematics model, ensure that the `wheelbase` parameter is set in the `shape` configuration; a `wheelbase` under `kinematics` overrides it, and the steering model falls back to `1.0` when neither is set.
   ````
 ::::
 
@@ -1149,7 +1143,7 @@ env.step(env.robot.vel_world2body(world_vel))
     - **`center`** (`list`): Body-frame `[x, y]` offset of the circle center. It rotates with the object's heading. Default is `[0, 0]`. For an Ackermann circle, the effective center is additionally shifted forward by `wheelbase / 2`.
     - **`random_shape`** (`bool`): Whether to generate a random radius. Default is `False`.
     - **`radius_range`** (`list`): Range `[min_radius, max_radius]` for random radius generation if `random_shape` is `True`. Default is `[0.1, 1.0]`.
-    - **`wheelbase`** (`float`): Wheelbase of the Ackermann steering vehicle. Required when using `'acker'` kinematics. Default is `None`.
+    - **`wheelbase`** (`float`): Wheelbase of the Ackermann steering vehicle. Set it when using `'acker'` kinematics; if it is left out, the steering model falls back to `1.0` and the shape stays centered on the object. Default is `None`.
 
     ```yaml
     # Example usage
@@ -1159,7 +1153,7 @@ env.step(env.robot.vel_world2body(world_vel))
   - **`'rectangle'`**: Represents a rectangular shape.
     - **`length`** (`float`): Length of the rectangle along the x-axis. Default is `1.0`.
     - **`width`** (`float`): Width of the rectangle along the y-axis. Default is `1.0`.
-    - **`wheelbase`** (`float`): Wheelbase of the Ackermann steering vehicle. Required when using `'acker'` kinematics. Default is `None`.
+    - **`wheelbase`** (`float`): Wheelbase of the Ackermann steering vehicle. Set it when using `'acker'` kinematics; if it is left out, the steering model falls back to `1.0` and the shape stays centered on the object. Default is `None`.
 
     ```yaml
     # Example usage

@@ -463,7 +463,7 @@ world:
 robot:
   - kinematics: {name: 'diff'}  # omni, diff, acker
     shape: {name: 'circle', radius: 0.4}
-    state: [10, 10, 0, 0]
+    state: [10, 10, 0]
     goal: [45, 45, 0]
     goal_threshold: 0.4
     vel_max: [3, 1]

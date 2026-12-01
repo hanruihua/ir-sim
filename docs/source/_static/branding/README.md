@@ -10,6 +10,8 @@ documentation.
 - `ir-sim-mark.png`: square symbol for avatars, favicons, and compact layouts.
 - `ir-sim-favicon.png`: browser favicon derived from the square mark.
 - `ir-sim-social-card.png`: 1280 x 640 image for repository and link previews.
+- `ir-sim-logo-light.svg`, `ir-sim-logo-dark.svg`, `ir-sim-mark.svg`: vector sources of the
+  horizontal logos and the symbol; the PNG files above are rendered from them.
 
 Keep the logo proportions unchanged and leave clear space around the mark. Use
 the light or dark logo according to the surrounding background; use the social

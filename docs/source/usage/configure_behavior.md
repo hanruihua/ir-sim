@@ -831,7 +831,7 @@ import numpy as np
 
 
 @register_behavior("diff", "dash_custom")
-def beh_diff_dash(ego_object, objects, **kwargs):
+def beh_diff_dash(ego_object, external_objects, **kwargs):
 
     state = ego_object.state
     goal = ego_object.goal
@@ -862,7 +862,7 @@ def DiffDash2(state, goal, max_vel, goal_threshold=0.1, angle_tolerance=0.2):
     return np.array([[linear], [angular]])
 ```
 
-The `ego_object` is the object that you want to control, and the `objects` is the list of all objects in the simulation. The custom behavior function should return the velocity of the object. You can obtain the state, goal, and other properties from the objects. `DiffDash2` is the custom behavior function that calculates the dash velocity of the object. 
+The `ego_object` is the object that you want to control, and `external_objects` is the list of the other objects in the simulation that `target_roles` selects. The custom behavior function should return the velocity of the object. You can obtain the state, goal, and other properties from the objects. `DiffDash2` is the custom behavior function that calculates the dash velocity of the object. 
 
 :::{important}
 You must use the `@register_behavior` decorator to register the custom behavior. The first argument of the decorator is the name of the kinematics (`diff`, `acker`, `omni`, `omni_angular`), and the second argument is the name of the behavior used in YAML file.

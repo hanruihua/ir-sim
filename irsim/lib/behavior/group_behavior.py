@@ -126,7 +126,7 @@ class GroupBehavior:
                 if wp.control_mode == "auto":
                     log_warning_once(
                         f"Group behavior not defined for the group of {self.members[0].name}. "
-                        "Auto control will be static. Available behaviors: orca"
+                        "Auto control will be static. Available behaviors: orca, sfm"
                     )
             return self._no_actions()
 
