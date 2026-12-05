@@ -365,7 +365,9 @@ class ObjectPlot:
         if self.owner.shape == "compound":
             return self.draw(
                 ax,
-                self.owner.state,
+                self.owner.state
+                if isinstance(ax, Axes3D)
+                else self.owner.original_state,
                 None,
                 initial=True,
                 **kwargs,
