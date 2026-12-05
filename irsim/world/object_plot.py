@@ -365,7 +365,9 @@ class ObjectPlot:
         if self.owner.shape == "compound":
             return self.draw(
                 ax,
-                self.owner.state,
+                self.owner.state
+                if isinstance(ax, Axes3D)
+                else self.owner.original_state,
                 None,
                 initial=True,
                 **kwargs,
@@ -418,14 +420,9 @@ class ObjectPlot:
         if visibility.arrow:
             current_velocity = owner.velocity_xy if np.any(state) else np.zeros((2, 1))
             arrow_theta = 0.0 if initial else owner.heading
-            arrow_state = (
-                np.zeros((3, 1))
-                if initial and owner.shape == "compound" and not isinstance(ax, Axes3D)
-                else state
-            )
             self.plot_arrow(
                 ax,
-                arrow_state,
+                state,
                 current_velocity,
                 arrow_theta,
                 _options=options,

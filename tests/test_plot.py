@@ -742,6 +742,7 @@ class TestObjectPlot:
 
         fig, ax = plt.subplots()
         obj._init_plot(ax)
+        obj._step_plot()
 
         display_vertices = obj.object_patch.get_transform().transform(
             obj.object_patch.get_path().vertices
@@ -774,10 +775,22 @@ class TestObjectPlot:
                     },
                 ],
             },
+            {
+                "name": "compound",
+                "parts": [
+                    {
+                        "name": "rectangle",
+                        "length": 1.2,
+                        "width": 0.6,
+                        "pose": [1.5, 0.0, 0.0],
+                    },
+                    {"name": "circle", "radius": 0.2, "pose": [2.3, 0.0, 0.0]},
+                ],
+            },
         ],
-        ids=["circle", "compound"],
+        ids=["circle", "compound", "compound_offset_parts"],
     )
-    def test_arrow_starts_at_object_position(self, shape):
+    def test_arrow_starts_at_body_centroid(self, shape):
         obj = ObjectBase(
             shape=shape,
             kinematics={"name": "diff"},
@@ -794,7 +807,11 @@ class TestObjectPlot:
         )
         vertices = ax.transData.inverted().transform(display)
         tail = vertices[np.argmin(vertices @ [np.cos(-0.3), np.sin(-0.3)])]
-        assert np.linalg.norm(tail - [4.8, 3.2]) < 0.1
+        rotation = np.array(
+            [[np.cos(-0.3), -np.sin(-0.3)], [np.sin(-0.3), np.cos(-0.3)]]
+        )
+        centroid = [4.8, 3.2] + rotation @ obj.original_centroid.ravel()
+        assert np.linalg.norm(tail - centroid) < 0.1
         plt.close(fig)
 
     @pytest.mark.parametrize("static", [False, True], ids=["dynamic", "static"])
