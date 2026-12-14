@@ -1,3 +1,4 @@
+from functools import cache
 from math import cos, pi, sin
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,6 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from shapely import MultiLineString
 
 from irsim.config import palette_param
-from irsim.lib.algorithm import ray_cast2d_batch
 from irsim.lib.algorithm.ray_casting_2d import cast_rays
 from irsim.util.random import rng
 from irsim.util.util import (
@@ -22,6 +22,14 @@ from irsim.util.util import (
 
 if TYPE_CHECKING:
     from irsim.world.object_base import ObjectBase
+
+
+@cache
+def _batch_caster():
+    """Load the batch caster and its optional Numba dependency on the first scan."""
+    from irsim.lib.algorithm import ray_cast2d_batch
+
+    return ray_cast2d_batch
 
 
 class Lidar2D:
@@ -202,7 +210,7 @@ class Lidar2D:
         Args:
             state (np.ndarray): New state of the sensor.
         """
-        scan = ray_cast2d_batch.scan(self, state)
+        scan = _batch_caster().scan(self, state)
         if scan is None:
             self._cast_alone(state)
         else:
