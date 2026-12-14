@@ -1,5 +1,7 @@
 """The batched lidar caster reproduces the per-sensor scan on whole scenes."""
 
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +17,30 @@ TESTS = Path(__file__).resolve().parent
 USAGE = TESTS.parent / "usage"
 
 BACKENDS = ["numpy"] + (["numba"] if ray_cast2d_batch.NUMBA_AVAILABLE else [])
+
+
+def test_batch_caster_loads_on_first_lidar_scan():
+    """Use a fresh interpreter because this file imports the caster at collection."""
+    script = """
+import sys
+import irsim
+from irsim.world.sensors.lidar2d import _batch_caster
+
+env = irsim.make("usage/01empty_world/empty_world.yaml", headless=True)
+env.step()
+env.end(0)
+assert "irsim.lib.algorithm.ray_cast2d_batch" not in sys.modules
+assert "numba" not in sys.modules
+
+env = irsim.make("usage/05lidar_world/lidar_world.yaml", headless=True)
+env.step()
+assert "irsim.lib.algorithm.ray_cast2d_batch" in sys.modules
+env.step()
+env.end(0)
+assert _batch_caster.cache_info().misses == 1
+assert _batch_caster.cache_info().hits >= 1
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=TESTS.parent, check=True)
 
 
 @pytest.fixture(params=BACKENDS)
