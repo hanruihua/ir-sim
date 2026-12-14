@@ -1,12 +1,8 @@
 # Configure robots and obstacles
 
-To effectively simulate robots within your environment, you need to define and configure various robot parameters.
-
 ## Robot Configuration Parameters
 
-Each robot in the simulation is defined by a set of parameters in a YAML configuration file. Below is a simple example of a robot configuration:
-
-The python script and YAML configuration file:
+Save the YAML as `robot_world.yaml` and run the Python script beside it. Reuse the script for the obstacle and multi-robot examples by replacing the YAML.
 
 ::::{tab-set}
 
@@ -58,75 +54,35 @@ robot:
 
 ### Important Parameters Explained
 
-- **`kinematics`:** Defines the movement model of the robot. Name options include `'omni'`, `'omni_angular'`, `'diff'`, and `'acker'`. 
-  - `'omni'`: Omnidirectional wheels allowing movement in all directions (no orientation control).
-  - `'omni_angular'`: Omnidirectional with yaw rate control (can translate and rotate independently).
-  - `'diff'`: Differential drive allowing movement forward/backward and rotation.
-  - `'acker'`: Ackermann steering, typical for car-like robots.
-
-**Kinematics Comparison:**
+Choose a motion model for `kinematics`. The second component of an Ackermann command depends on its `mode`.
 
 | Kinematics | Control Input | Typical Use | Can Rotate in Place? |
 |------------|---------------|-------------|----------------------|
 | `omni`     | `[forward, lateral]` - body-frame velocity | Holonomic robots, drones | ✗ No |
 | `omni_angular` | `[forward, lateral, yaw_rate]` - body-frame velocity + yaw | Holonomic robots with rotation | ✓ Yes |
 | `diff`     | `[v, ω]` - linear & angular velocity | Two-wheeled robots | ✓ Yes |
-| `acker`    | `[v, φ]` - linear velocity & steering angle | Cars, car-like robots | ✗ No |
-- **`shape`:** Specifies the physical shape and size of the robot. Name options include `'circle'`, `'rectangle'`, `'polygon'`, `'compound'`, and `linestring`.
-    - `circle`: A circular robot with a specified radius.
-    - `rectangle`: A rectangular robot with specified length and width.
-    - `polygon`: A polygonal robot.
-    - `compound`: A rigid combination of circle, rectangle, or polygon parts.
-    - `linestring`: list of lines.
- 
-- **`state`:** Defines the initial position and orientation of the robot in the environment.
-- **`goal`:** Specifies the target position and orientation for the robot.
-- **`behavior`:** Specifies how the robot generates velocity in `env.step()` when no external command is provided. If omitted, the robot remains static unless a velocity command is passed to `env.step(velocity)`.
-- **`plot`** (optional): Specifies the visualization settings for the robot. See {py:meth}`~irsim.world.object_base.ObjectBase.plot` for more details.
+| `acker` | Linear speed and steering angle (`steer`) or steering rate (`angular`) | Cars | ✗ No |
 
-For a `compound` shape, the object's `state` moves the complete body. Each part's optional `pose: [x, y, theta]` is fixed relative to the object frame and defaults to `[0, 0, 0]`. All parts use the owning object's color. `show_trajectory` uses the same path-line renderer as other shapes. By default, its width is the compound's local-y extent and the line follows the midpoint of that extent, keeping the trajectory and body widths aligned. The line does not reproduce concave or disjoint footprint gaps; use `show_trail` for exact historical shape snapshots.
+| Parameter | How to use it |
+| --- | --- |
+| `shape` | Specify a `circle` with `radius`, a `rectangle` with `length` and `width`, or a `polygon` or `linestring` with `vertices`. Use `compound` for multiple parts. |
+| `state`, `goal` | Set the starting and target poses as `[x, y, theta]`. Ackermann states also include the steering angle. |
+| `goal_threshold` | A robot arrives when its distance to the goal falls below this value (default 0.1 m). |
+| `arrive_mode` | `position` checks distance only. `state` includes the wrapped heading error when the goal specifies an angle. |
+| `behavior` | `dash` drives towards the goal. Without a behavior, supply a command via `env.step(velocity)`, as in [RDA-planner](https://github.com/hanruihua/RDA-planner). |
+| `plot` | Set `show_goal` or `show_trajectory` to display the target or path. See {py:meth}`~irsim.world.object_base.ObjectBase.plot`. |
+| `color` | Override the default for the object's role and kinematics. |
+| `name` | Give the object a unique name to address it in `env.step()`. |
 
+A `compound` shape moves as one body. Each circle, rectangle or polygon part shares the object's color and has a local `pose: [x, y, theta]`, defaulting to `[0, 0, 0]`. By default, `show_trajectory` draws a line centered on the local y extent with the same width. Use `show_trail` to preserve gaps and concave outlines.
 
-The example above explicitly sets `behavior: {name: 'dash'}` so the robot moves from its initial state toward its goal when `env.step()` is called without an input velocity.
-
-### Explanation
-
-- **`env.step()`:** Advances the simulation by one time step. You can input your control commands here by `env.step(velocity)` to run your own control algorithm. `velocity` is associated with the `kinematics` of the robot. See {py:meth}`~irsim.env.env_base.EnvBase.step` for more details. 
-- **`env.render(0.05)`:** Renders the current state of the environment with a 0.05-second delay between frames. See {py:meth}`~irsim.env.env_base.EnvBase.render` for more details.
-- **`env.done()`:** Checks whether the simulation conditions to terminate have been met. Such as reaching the goal or a collision. See {py:meth}`~irsim.env.env_base.EnvBase.done` for more details.
-- **`env.end()`:** Ensures that the simulation is terminated gracefully, releasing any resources or handles. Provides a clean exit. See {py:meth}`~irsim.env.env_base.EnvBase.end` for more details.
-
-:::{note}
-The [rda_planner](https://github.com/hanruihua/RDA-planner) is a case of using the `env.step(velocity)` to run your own control algorithm.
-:::
-
-:::{note}
-You can add Gaussian noise on the kinematics of the robot and obstacle by setting the `noise` to be True in parameter in the `kinematics` dictionary. See the {doc}`YAML configuration <../yaml_config/configuration>` for more details.
-:::
+Set `noise: true` under `kinematics` to add Gaussian motion noise. See the [YAML reference](../yaml_config/configuration.md) for noise settings and [Make Environment](make_environment.md) for the simulation loop and stopping conditions.
 
 ## Obstacle Configuration Parameters
 
-The parameters of obstacles in the simulation are similar to those of robots. Below is an example of adding various obstacles to the yaml configuration file, and run the same python script as above.
+Obstacles use the same motion and shape parameters as robots. Here, the robot runs into the circle at `(5, 5)`. With the default `stop` mode, `env.done()` becomes true even though `env.robot.arrive` is false.
 
 ::::{tab-set}
-
-:::{tab-item} Python Script
-
-```python
-import irsim
-
-env = irsim.make("robot_world.yaml")
-
-for i in range(1000):
-    env.step()
-    env.render(0.05)
-
-    if env.done():
-        break
-
-env.end()
-```
-:::
 
 :::{tab-item} YAML Configuration
 
@@ -180,48 +136,54 @@ obstacle:
 
 ### Important Parameters Explained
 
-- **unobstructed**: If `True`, there is no collision detection with the object. 
-- **mass**: Mass in kilograms. Only used by `collision_mode: 'contact'`, where a finite mass makes the obstacle a pushable body and no mass leaves it immovable. Pushable obstacles without kinematics are drawn in orange (`#E69F00`) by default. See [Physical properties and contact mode](#physical-properties-and-contact-mode).
-- **friction**: Coulomb friction coefficient with the ground, `0.5` by default. Only used by `collision_mode: 'contact'`, where it slows a released body to a stop and, with `mass`, decides whether a robot can push it. See [Physical properties and contact mode](#physical-properties-and-contact-mode).
-- **inertia**: Moment of inertia in kg·m², computed from the shape and mass unless set. Only used by `collision_mode: 'contact'`, where a push that misses a pushable obstacle's center turns it. See [Physical properties and contact mode](#physical-properties-and-contact-mode).
-- **restitution**: Bounciness of the material from `0` (default, no bounce) to `1`. Only used by `collision_mode: 'contact'`. See [Physical properties and contact mode](#physical-properties-and-contact-mode).
+Set `unobstructed: true` to make other objects ignore this obstacle in collision checks and LiDAR scans. The obstacle can still detect collisions itself. It takes no part in contact resolution.
 
-:::{note}
-**Robot vs Obstacle - Key Differences:**
+In [contact mode](#physical-properties-and-contact-mode), give a passive obstacle a finite `mass` (kg) to make it pushable. Its default color changes from black to orange (`#E69F00`). `friction` controls sliding resistance, `inertia` controls how easily it turns and `restitution` controls bounce.
 
-| Parameter | Robot Default | Obstacle Default |
-|-----------|---------------|------------------|
-| `role` | `"robot"` | `"obstacle"` |
-| `color` | green `#009E73` (`#117733` for `acker`) | `"k"` (black) |
-| `kinematics` | User-defined | `None` (static) |
-| `behavior` | `None` (static unless configured or externally controlled) | `None` (static unless configured or externally controlled) |
-
-**Configuration Tips:**
-- Objects without `kinematics` are static, unless they are given a finite `mass` for the `contact` collision mode
-- Add `kinematics` + `behavior` to create moving robots or obstacles
-- Pass a velocity to `env.step(velocity)` when using your own controller instead of a configured behavior
-- Use `-` to define each new robot/obstacle in the list
-:::
+A robot counts towards `env.done()`. An obstacle can use the same kinematics and behaviors without affecting the completion check. By default, robots are green (`#009E73`, or `#117733` for `acker`) and static obstacles are black.
 
 :::{warning}
-Please make sure that the obstacles are not placed in the initial position of the robot. Otherwise, the robot will collide with the obstacles at the beginning of the simulation.
+Keep the robot's starting footprint clear of obstacles to avoid an immediate collision.
 :::
 
 ## Physical Properties and Contact Mode
 
-By default (`collision_mode: 'stop'`) objects halt when they touch. Setting `collision_mode: 'contact'` in the `world` section turns collisions into contacts: after every step, overlapping objects are pushed apart along their contact normal, following the rules a physics engine such as PhysX (Isaac Sim, CARLA) applies to rigid bodies, reduced to `mass`, `friction`, `inertia` and `restitution`. A robot pushes a box at its own speed as long as its traction beats the box's ground friction, a box too heavy for it stalls it, its wheels' grip also bounds how fast it can launch or stop, a box hit off-center turns, a released box slides to a stop, a wall stops whatever presses on it, and the robot's drive can be given the lag of a real base.
+Set `world.collision_mode` to `contact` to let robots push objects. IR-SIM separates overlapping bodies after each internal step. External steps skip contact resolution. Use a small enough `step_time` that a robot cannot cross a thin wall in one step.
 
-- **`mass`** (`float`, kg): Objects with kinematics default to `1.0`. Objects without kinematics have no mass (`inf`) and never move; give one a finite `mass` and it becomes a pushable body that does not move on its own. A list under `number` sets one mass per object. Such a body is drawn in orange (`#E69F00`) unless you set `color`, so you can tell at a glance what moves only when pushed, while obstacles with kinematics keep their usual color; the shade is the colour-blind-safe Okabe-Ito orange and stays distinct from black when printed in grayscale. With `friction` the mass gives an object's ground friction force, `friction * mass * g`: a robot pushes a body while its own value is at least that of the body plus everything the body pushes ahead of it, so with equal materials it pushes up to its own mass in boxes, in one or in a row, and stalls against more. Static objects and the grid map are immovable regardless.
-- **`friction`** (`float`, default: the world's `friction`, `0.5`): Coulomb friction coefficient with the ground, the default material value of PhysX. A released body decelerates by `friction * gravity`, 9.81 m/s² by default, until it stops, so from 1 m/s it slides about 5 cm, and `friction: 0` lets it slide forever. A body pressed against a wall slides along it only when the push leaves the friction cone of the two surfaces (their mean coefficient; at 0.5, pushes more than 27° from the wall normal slide), while a robot always slides, since its wheels can drive along the wall. A list under `number` sets one coefficient per object.
-- **`inertia`** (`float`, kg·m²): moment of inertia about the object's center of mass (its centroid), computed from its shape and mass unless set: `m r² / 2` for a disc, `m (l² + w²) / 12` for a rectangle, the exact polar moment for a polygon. A box is turned by any off-center push; a robot keeps its heading while it pushes, but stopped by a wall or a load it cannot move, an off-center contact deflects it as slipping wheels would. A spinning body slows under friction like a sliding one.
-- **`restitution`** (`float`, default: the world's `restitution`, `0`): bounciness of the material, `0` for a perfectly inelastic contact as in Isaac Lab's default material, `1` for an elastic one. Two bodies that collide separate at the mean of their values times their approach speed: a frictionless disc with `restitution: 1` pushed at 1 m/s by a robot of the same material leaves it at 2 m/s and comes back off a wall of that material at the speed it arrived, while the default `0` on the robot or the wall halves the bounce. Only passive bodies bounce, and only off a contact that could move them: a box a robot cannot push is not hammered forward by repeated kicks. A robot's drive re-asserts its velocity.
-- **Traction limit**: in contact mode a robot's wheels can only change its speed by `friction * gravity` per second, since that is all the grip they have on the floor. With the default `0.5` a launch or a stop from 1 m/s takes three 0.1 s steps and about 5 cm, so a controller cannot stop or reverse a robot within a step, and a robot with `friction: 0` cannot move at all, as in a physics engine. Set `friction: 1.0` on a robot for rubber wheels that both push and accelerate harder.
-- **Drive lag** (`kinematics: {name: 'diff', tau: 0.2}`): in contact mode a robot's actual velocity can follow its command as a first-order response with time constant `tau`, as a base with a soft velocity loop does, so it cannot stop or reverse within a step. The default is `0`, instant tracking, which matches Isaac's stiff default drives at this step size and which the other collision modes always use. A stalled robot keeps pushing at its full command while its body velocity reads zero, like slipping wheels.
-- **World defaults**: `gravity` (`9.81`), `friction` (`0.5`), `restitution` (`0`) and `drive_tau` (`0`) under the `world` section are the physics every object starts from; a per-object `friction` or `restitution`, or a `tau` under its `kinematics`, overrides them. Lower the world `friction` for a slippery floor, or set `drive_tau: 0.2` to give every robot the drive lag of a small base.
-- **What the contact does**: a pushed body moves with its pusher, so a 1 kg robot commanding 1 m/s pushes a 0.25 kg or a 1 kg box at 1 m/s, while a 4 kg box stalls it, since the robot's traction `0.5 * 1 kg * g` is below the box's ground friction `0.5 * 4 kg * g`; a box against a wall stops the robot. Between two passive bodies, or two robots, the overlap is split in inverse proportion to `mass`, which is a perfectly inelastic collision: a 1 kg box sliding at 1 m/s into a resting 3 kg box leaves both at 0.25 m/s. A push that misses a body's center also turns it: the contact point and normal give a torque that the body's moment of inertia resists, so a box hit near a corner spins as it is pushed and a box pressed into a wall by one corner pivots around it, while a push through the center only slides it. The pushed displacement and rotation are folded into each object's velocity, so lidar, RVO and SFM neighbors, and `env.get_msg()` see the box moving.
-- **What it does not do**: a robot that pushes successfully is never turned, since its drive holds its heading, and nothing bounces unless a `restitution` is set. Objects are never stopped by contacts, so `collision` stays `False` and `env.done()` only reports arrival; the readings of the object's contact sensor, `obj.contact`, are available instead: `obj.contact.in_contact`, `obj.contact.partners` and `obj.contact.force` (newtons, world frame, estimated from the constraint impulse as XPBD does) tell which objects touched in the last step and how hard, a box pushed steadily reporting the ground friction it overcomes and a stalled robot its traction, the most its slipping wheels can push with; `obj.contact.reports` gives each contact from the object's own side, `other`, `point`, `normal` toward the object, `depth` and `force`, printable as a sentence, and `env.contacts` the raw pair records; `obj.contact.contact_time` and `obj.contact.air_time` say for how long the object has been touching something or free, and `obj.contact.started` and `obj.contact.ended` flag the step that changed which; and `env.get_msg()` carries all of it as `contact_force`, `contacts`, `contact_time` and `air_time` on every object state. Add `sensors: [{type: 'contact2d'}]` to an object to draw its contact points and force lines, see [Configure Sensors](configure_sensor.md). Contacts are skipped in `step_mode: 'external'`, and keep `speed * step_time` below an object's radius so it cannot tunnel through a thin `linestring` wall in one step.
+### What determines whether a robot can push a box?
 
-The example below (`usage/26push_box_world/`) has three identical robots push boxes of 0.25, 2 and 1 kg toward a wall:
+A robot can push a box when its traction covers the ground friction of the box and any boxes ahead of it. Both traction and ground friction equal `friction * mass * gravity`. With equal friction, a 1 kg robot can push a combined load of up to 1 kg. A heavier load or a wall can stall the robot.
+
+- `mass` defaults to 1 kg for driven objects and infinity for passive ones. Set a finite mass to make a passive body pushable. Static objects and grid maps stay fixed.
+- `friction` defaults to 0.5. A released box slows by `friction * gravity`, or 4.905 m/s² at the default gravity of 9.81 m/s². The same limit applies to a robot's acceleration and braking.
+- `inertia` determines how much an off-center push turns a body. IR-SIM computes it from shape and mass unless you specify a value in kg·m².
+- `restitution` controls how much passive bodies bounce. The solver averages the two coefficients, from 0 (no bounce) to 1 (elastic).
+- `drive_tau` sets the drive response time in seconds. Zero disables lag. Override it per robot with `kinematics: {name: diff, tau: 0.2}`. The traction limit still applies.
+
+:::{dropdown} Contact examples and per-object settings
+Set `gravity`, `friction`, `restitution` and `drive_tau` under `world`. Objects can override `friction`, `restitution` and `kinematics.tau`. In a group, supply `mass`, `friction`, `inertia` or `restitution` as a list in object order.
+
+- **Braking** — At the default friction and gravity, speed changes by at most 0.4905 m/s per 0.1 s step. A robot travelling at 1 m/s takes three steps to stop with zero drive lag. With `friction: 0` a passive body coasts and a robot has no traction.
+- **Sliding** — A passive box pressed against a wall slides when the push falls outside the friction cone. Its half-angle is the arctangent of the mean friction coefficient (about 27° for 0.5). A driven robot can move along the wall.
+- **Turning** — A robot holds its heading while pushing. If blocked, an off-center contact can turn it. Ground friction slows a spinning passive body.
+- **Impact** — For a centered collision between two passive bodies or two driven bodies, the lighter body moves farther during separation. With zero restitution, a 1 kg box travelling at 1 m/s into a stationary 3 kg box gives both a speed of 0.25 m/s along the impact direction, ignoring ground friction.
+- **Bounce** — A movable passive body rebounds at the mean restitution times the approach speed relative to its partner. A blocked box stays put. A stalled drive can still exert force at zero speed.
+:::
+
+### Read contact data
+
+Resolved contacts leave `robot.collision` false. A stalled robot can remain in contact without reaching its goal, so keep a step limit in the loop.
+
+- `obj.contact.in_contact`, `obj.contact.partners` and `obj.contact.force` report whether the object is touching anything, which objects it touches and the total force in newtons in the world frame.
+- `obj.contact.reports` lists `other`, `point`, `normal` (towards this object), `depth` and `force` for each contact. `env.contacts` holds the raw pairs.
+- `obj.contact.started` and `obj.contact.ended` mark transitions. `obj.contact.contact_time` and `obj.contact.air_time` measure how long the current state has lasted.
+- Add `sensors: [{type: contact2d}]` to draw contact points and force lines. See [Configure Sensors](configure_sensor.md).
+
+The solver estimates force from the contact impulse. A steady push reports the load's ground friction, and a stalled robot reports its traction limit. The resulting velocities feed LiDAR, RVO, SFM and [message snapshots](make_environment.md#exchange-simulation-messages).
+
+### Compare three loads
+
+Save the scene as `push_box_world.yaml`. Each robot has a mass of 1 kg. The script prints how far each box moves.
 
 ::::{tab-set}
 
@@ -278,37 +240,17 @@ obstacle:
 
 ::::
 
-The 0.25 kg and the 1 kg box travel at the robot's speed, while the 2 kg box is too heavy for a 1 kg robot to push and stalls it; once a box reaches the wall the whole chain stops although the robots keep asking for full speed. The script labels each box with the force it feels and prints the robots' contact reports, partner, point, normal and force, as contacts start and end. `push_box_keyboard.yaml` in the same folder lets you shove boxes around with the keyboard.
+The robots push the 0.25 kg and 1 kg boxes to the wall. The 2 kg box stalls its robot. The full example in `usage/26push_box_world/` also displays forces and prints contact reports. Run `push_box_keyboard.py` there with `push_box_keyboard.yaml` for keyboard control.
 
-:::{note}
-Contacts are resolved by the separating axis theorem between convex pieces of the two shapes (circles, convex polygons, and line segments; non-convex polygons are triangulated), so every shape takes part: `compound` bodies, `linestring` walls, and grid maps. See {py:mod}`irsim.lib.algorithm.contact`.
-:::
+The contact solver in {py:mod}`irsim.lib.algorithm.contact` checks convex pieces of each shape, including compound parts, line segments and grid-map boundaries. It triangulates non-convex polygons.
 
 ## Advanced Configurations for Multiple Robots and Obstacles
 
-To simulate multiple robots and obstacles within the same environment, simply add the `number` and `distribution` of robots and obstacles to the configuration file. Below is an example of a configuration file with multiple robots and obstacles: 
+Start each group with a YAML list item (`-`) and set `number` to the group size. Use `distribution: {name: manual}` to supply individual poses or `distribution: {name: random}` to sample them. See the [YAML reference](../yaml_config/configuration.md) for distribution options.
 
-Robots in a group share the default robot color. Set `color: 'cycle'` on the group to give each robot the next color of the palette cycle instead, which helps telling them apart in a crowd; a list of colors still assigns them one by one. The defaults themselves are parameters of {py:mod}`irsim.config.palette_param` and can be changed before `irsim.make()`.
+Set `color: cycle` to assign successive palette colors, or provide a list of colors. To change the defaults, edit {py:mod}`irsim.config.palette_param` before calling `irsim.make()`.
 
 ::::{tab-set}
-
-:::{tab-item} Python Script
-
-```python
-import irsim
-
-env = irsim.make("robot_world.yaml")
-
-for i in range(1000):
-    env.step()
-    env.render(0.05)
-
-    if env.done():
-        break
-
-env.end()
-```
-:::
 
 :::{tab-item} YAML Configuration
 
@@ -351,8 +293,6 @@ obstacle:
       - {name: 'circle', radius: 0.1}  # radius
 ```
 
-:::{note}
-- The `distribution` parameter specifies how the robots and obstacles are distributed within the environment. Options include `'manual'` and `'random'`. Details are provided in the {doc}`YAML Configuration <../yaml_config/configuration>`.
 :::
 
 :::{tab-item} Demonstration

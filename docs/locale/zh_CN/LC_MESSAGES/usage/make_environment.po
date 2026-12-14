@@ -23,111 +23,20 @@ msgid "Make Environment"
 msgstr "创建环境"
 
 #: ../../source/usage/make_environment.md:3
-msgid ""
-"An IR-SIM simulation is created from a YAML scenario file with "
-"`irsim.make()` and driven by a short Python loop (`env.step()` → "
-"`env.render()` → `env.done()`). This page covers building the environment, "
-"the core loop, status control, and dynamic object management. For running "
-"several scenarios at once, see [Multiple environments]"
-"(multiple_environments.md)."
-msgstr ""
-"IR-SIM 仿真由 YAML 场景文件通过 `irsim.make()` 创建，并由一段简短的 Python 循"
-"环（`env.step()` → `env.render()` → `env.done()`）驱动。本页介绍如何构建环"
-"境、核心循环、状态控制以及动态对象管理。若需同时运行多个场景，请参阅[多环境]"
-"(multiple_environments.md)。"
+msgid "Basic simulation loop"
+msgstr "基本仿真循环"
 
 #: ../../source/usage/make_environment.md:5
-msgid "Python script and YAML configuration file"
-msgstr "Python 脚本与 YAML 配置文件"
-
-#: ../../source/usage/make_environment.md:7
-msgid ""
-"To start the simulation, you need to create an environment. The environment "
-"is a container for all the objects in the simulation. It is also responsible "
-"for updating the state of the simulation at each time step."
-msgstr ""
-"要开始仿真，需要先创建一个环境。环境是仿真中所有对象的容器，并负责在每个时间"
-"步更新仿真状态。"
+msgid "Save the YAML as `basic_world.yaml` beside your Python script. The robot uses `dash` to drive towards its goal. The loop ends when the robot arrives, stops or reaches the 300-step limit."
+msgstr "将 YAML 保存为 `basic_world.yaml`，与 Python 脚本放在同一目录。机器人使用 `dash` 驶向目标。机器人到达目标、停止或循环达到 300 步时，仿真结束。"
 
 #: ../../source/usage/make_environment.md:0
 msgid "Python Script"
 msgstr "Python 脚本"
 
-#: ../../source/usage/make_environment.md:13
-msgid "Create your environment with a simple Python script:"
-msgstr "可以使用简单的 Python 脚本创建环境："
-
-#: ../../source/usage/make_environment.md:20
-msgid ""
-"The `make` function creates an environment from a configuration file. "
-"Supported parameters include:"
-msgstr "`make` 函数会根据配置文件创建环境，支持的参数包括："
-
-#: ../../source/usage/make_environment.md:22
-msgid ""
-"**`world_name`** (str, optional): Path to the world YAML configuration file"
-msgstr "**`world_name`**（str，可选）：世界 YAML 配置文件路径"
-
-#: ../../source/usage/make_environment.md:23
-msgid ""
-"**`projection`** (str, optional): Projection type (\"3d\" for 3D "
-"environment, None for 2D)"
-msgstr ""
-"**`projection`**（str，可选）：投影类型（“3d” 表示 3D 环境，None 表示 2D）"
-
-#: ../../source/usage/make_environment.md:24
-msgid ""
-"**`display`** (bool): Whether to display the environment visualization "
-"(default: True)"
-msgstr "**`display`**（bool）：是否显示环境可视化（默认 True）"
-
-#: ../../source/usage/make_environment.md:25
-msgid ""
-"**`save_ani`** (bool): Whether to save the simulation as an animation "
-"(default: False)"
-msgstr "**`save_ani`**（bool）：是否将仿真保存为动图（默认 False）"
-
-#: ../../source/usage/make_environment.md:26
-msgid ""
-"**`log_level`** (str): Logging level for the environment (default: \"INFO\")"
-msgstr "**`log_level`**（str）：环境日志级别（默认 \"INFO\"）"
-
-#: ../../source/usage/make_environment.md:28
-msgid "**`log_file`** (str, optional): Path of this environment's log file (default: `None`, so file logging is disabled). Every environment owns its own console and optional file sinks, so creating a second environment does not change the first one's logging."
-msgstr "**`log_file`**（str，可选）：该环境日志文件的路径（默认 `None`，即不写入日志文件）。每个环境拥有自己的控制台与可选文件日志接收器，因此创建第二个环境不会改变第一个环境的日志。"
-
-#: ../../source/usage/make_environment.md:27
-msgid ""
-"**`seed`** (int, optional): Seed for IR-SIM's project RNG. If provided, "
-"random elements produced by IR-SIM become reproducible. If omitted/``None``, "
-"a new unseeded generator is used (non-reproducible). Custom extensions using "
-"``np.random`` or Python ``random`` should either switch to IR-SIM's RNG or "
-"be seeded separately."
-msgstr ""
-"**`seed`**（int，可选）：IR-SIM 随机数引擎的种子。提供后，IR-SIM 生成的随机内"
-"容即可复现；若省略或为 ``None``，则使用未设种子的生成器（不可复现）。若自定义"
-"扩展仍使用 ``np.random`` 或 Python ``random``，需改用 IR-SIM RNG 或另行设定种"
-"子。"
-
-#: ../../source/usage/make_environment.md:33
-msgid ""
-"For more details, see the {py:class}`~irsim.env.env_base.EnvBase` class "
-"documentation."
-msgstr "更多信息见 {py:class}`~irsim.env.env_base.EnvBase` 类文档。"
-
 #: ../../source/usage/make_environment.md:0
 msgid "YAML Configuration"
 msgstr "YAML 配置"
-
-#: ../../source/usage/make_environment.md:38
-msgid "Define a minimal running world in a YAML file (`basic_world.yaml`):"
-msgstr "在 YAML 文件（`basic_world.yaml`）中定义一个最小可运行世界："
-
-#: ../../source/usage/make_environment.md:63
-msgid ""
-"The configuration file defines the world and the robot that the main loop "
-"advances from its start to its goal."
-msgstr "配置文件定义世界和机器人，主循环将机器人从起点推进到目标。"
 
 #: ../../source/usage/make_environment.md:0
 msgid "Demonstration"
@@ -137,634 +46,458 @@ msgstr "演示"
 msgid "A single robot running the IR-SIM step, render, and done loop"
 msgstr "单个机器人运行 IR-SIM 的 step、render 和 done 循环"
 
-#: ../../source/usage/make_environment.md:75
-msgid "Important Parameters Explanation"
-msgstr "重要参数说明"
+#: ../../source/usage/make_environment.md:57
+msgid "Each `env.step()` advances the clock by `step_time` seconds. Call `env.render()` every step. With the settings above, it draws a frame every five steps (0.5 simulated seconds). By default, `sample_time` equals `step_time`. Choose a whole multiple of `step_time` for predictable frame spacing."
+msgstr "每次调用 `env.step()` 推进 `step_time` 秒。每步都调用 `env.render()`。按照上面的设置，每五步（仿真时间 0.5 秒）绘制一帧。`sample_time` 默认等于 `step_time`。建议设为 `step_time` 的整数倍，方便控制帧间隔。"
 
-#: ../../source/usage/make_environment.md:77
-msgid "World Configuration"
-msgstr "世界配置"
+#: ../../source/usage/make_environment.md:59
+msgid "`env.render(interval=0.05)` pauses the GUI for 0.05 seconds per displayed frame. The simulation clock still advances by `step_time`. Call `env.end()` or its alias `env.close()` to finish recording and release resources."
+msgstr "`env.render(interval=0.05)` 让图形界面每显示一帧暂停 0.05 秒。仿真时钟每步仍推进 `step_time` 秒。调用 `env.end()` 或其别名 `env.close()` 完成录制并释放资源。"
 
-#: ../../source/usage/make_environment.md:79
-msgid ""
-"**`world`**: Main section that defines the simulation environment properties"
-msgstr "**`world`**：定义仿真环境属性的主段"
+#: ../../source/usage/make_environment.md:61
+msgid "Environment options"
+msgstr "环境选项"
+
+#: ../../source/usage/make_environment.md:63
+msgid "Use `irsim.make(\"basic_world.yaml\")` for an interactive window, `headless=True` for batch runs, or `display=False, save_ani=True` for [offscreen recording](save_animation.md). Keep calling `env.render()` when recording."
+msgstr "使用 `irsim.make(\"basic_world.yaml\")` 打开交互窗口。批量运行时设置 `headless=True`，需要[离屏录制](save_animation.md)时设置 `display=False, save_ani=True`。录制期间仍需调用 `env.render()`。"
+
+#: ../../source/usage/make_environment.md:65
+msgid "Python options for `irsim.make()`"
+msgstr "`irsim.make()` 的 Python 参数"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Argument"
+msgstr "参数"
+
+#: ../../source/usage/make_environment.md:50 ../../source/usage/make_environment.md:79
+msgid "Default"
+msgstr "默认值"
+
+#: ../../source/usage/make_environment.md:50 ../../source/usage/make_environment.md:79
+msgid "Effect"
+msgstr "作用"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`world_name`"
+msgstr "`world_name`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`None`"
+msgstr "`None`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "YAML path. When omitted, `demo.py` looks for `demo.yaml`."
+msgstr "YAML 路径。省略时，`demo.py` 会查找 `demo.yaml`。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`projection`"
+msgstr "`projection`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Start in 2D or pass `\"3d\"` for a 3D view."
+msgstr "默认使用二维视图，传入 `\"3d\"` 开启三维视图。"
+
+#: ../../source/usage/make_environment.md:50 ../../source/usage/make_environment.md:79
+msgid "`step_mode`"
+msgstr "`step_mode`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Use the YAML setting or override it with `\"internal\"` or `\"external\"`."
+msgstr "默认使用 YAML 设置，可通过 `\"internal\"` 或 `\"external\"` 覆盖。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`display`"
+msgstr "`display`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`True`"
+msgstr "`True`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Set to `False` to hide the window while keeping the figure."
+msgstr "设为 `False` 可隐藏窗口并保留图形。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`headless`"
+msgstr "`headless`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`False`"
+msgstr "`False`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Skip the figure and input controls. Rendering, drawing and saving have no effect. `disable_all_plot` is an alias."
+msgstr "跳过图形创建和输入控制。渲染、绘图和保存均无效果。`disable_all_plot` 是其别名。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`save_ani`"
+msgstr "`save_ani`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Capture frames on `env.render()` and save the animation on `env.end()`."
+msgstr "调用 `env.render()` 时捕获帧，调用 `env.end()` 时保存动画。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`seed`"
+msgstr "`seed`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Pass an integer to give this environment its own random generator. Unseeded environments share one."
+msgstr "传入整数，为当前环境创建独立的随机数生成器。未设置种子的环境共用默认生成器。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`log_level`"
+msgstr "`log_level`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`\"INFO\"`"
+msgstr "`\"INFO\"`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Set the minimum log level, for example `\"WARNING\"`."
+msgstr "设置最低日志级别，例如 `\"WARNING\"`。"
+
+#: ../../source/usage/make_environment.md:50
+msgid "`log_file`"
+msgstr "`log_file`"
+
+#: ../../source/usage/make_environment.md:50
+msgid "Log to the console only by default. Give each environment its own file path to separate logs."
+msgstr "默认只输出到控制台。可为每个环境指定不同的文件路径，分别保存日志。"
+
+#: ../../source/usage/make_environment.md:0
+msgid "Display backends and output folders"
+msgstr "显示后端和输出目录"
 
 #: ../../source/usage/make_environment.md:80
-msgid ""
-"**`height`** and **`width`**: Specify the size of the simulation world in "
-"meters"
-msgstr "**`height`** 与 **`width`**：以米为单位指定世界尺寸"
-
-#: ../../source/usage/make_environment.md:81
-msgid ""
-"**`step_time`**: Controls simulation accuracy and speed (smaller = more "
-"accurate, slower)"
-msgstr "**`step_time`**：控制仿真精度与速度（越小越精确但更慢）"
+msgid "Offscreen rendering selects Matplotlib's Agg backend when no figure is open. An existing GUI window keeps its backend. For interactive use, IR-SIM looks for a GUI backend if PyCharm or Jupyter supplies a static one. If none loads, check the startup warning for the missing package."
+msgstr "离屏渲染在没有打开图形时选择 Matplotlib 的 Agg 后端。已打开的图形窗口保留原后端。交互模式下，若 PyCharm 或 Jupyter 提供的是静态后端，IR-SIM 会查找图形界面后端。若均无法加载，可查看启动警告中提示的缺失软件包。"
 
 #: ../../source/usage/make_environment.md:82
-msgid ""
-"**`sample_time`**: Controls rendering frequency (larger = faster simulation, "
-"less smooth visualization)"
-msgstr "**`sample_time`**：控制渲染频率（越大仿真越快，可视化越不平滑）"
-
-#: ../../source/usage/make_environment.md:83
-msgid ""
-"**`offset`**: Shifts the world coordinate system origin [x, y] in meters"
-msgstr "**`offset`**：以米为单位偏移世界坐标系原点 [x, y]"
-
-#: ../../source/usage/make_environment.md:84
-msgid "**`control_mode`**: Determines how the simulation is controlled"
-msgstr "**`control_mode`**：决定仿真控制方式"
+msgid "Figures and animations go into `figure/` and `animation/` beside the script, or under the working directory in a notebook or interactive session."
+msgstr "图片和动画分别保存到脚本旁的 `figure/` 和 `animation/` 目录。使用笔记本或交互终端时，目录位于当前工作目录下。"
 
 #: ../../source/usage/make_environment.md:85
-msgid "`'auto'`: Automatic simulation execution"
-msgstr "`'auto'`：自动执行仿真"
+msgid "YAML settings under `world`"
+msgstr "`world` 下的 YAML 设置"
 
-#: ../../source/usage/make_environment.md:86
-msgid "`'keyboard'`: Manual keyboard control"
-msgstr "`'keyboard'`：手动键盘控制"
+#: ../../source/usage/make_environment.md:79
+msgid "Setting"
+msgstr "设置项"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`width`, `height`"
+msgstr "`width`、`height`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`10` each"
+msgstr "均为 `10`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "World dimensions in metres."
+msgstr "世界尺寸，单位为米。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`offset`"
+msgstr "`offset`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`[0, 0]`"
+msgstr "`[0, 0]`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Coordinates of the lower-left corner in metres."
+msgstr "左下角坐标，单位为米。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`step_time`"
+msgstr "`step_time`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`0.1`"
+msgstr "`0.1`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Simulated seconds per step. Smaller values give finer motion updates and require more steps."
+msgstr "每步推进的仿真秒数。值越小，运动更新越精细，相同仿真时间需要的步数越多。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`sample_time`"
+msgstr "`sample_time`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Simulated seconds between frames. Increase it to draw fewer frames while sensors still update every step."
+msgstr "两帧之间的仿真秒数。增大此值可减少绘图次数，传感器仍每步更新。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`internal`"
+msgstr "`internal`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Integrate commands or use `external` to supply states."
+msgstr "根据指令计算运动，或用 `external` 从外部提供状态。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`control_mode`"
+msgstr "`control_mode`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`auto`"
+msgstr "`auto`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Use behaviors or commands, or select `keyboard` for [manual control](configure_keyboard_Mouse_control.md)."
+msgstr "使用行为或指令控制，也可选择 `keyboard` 进行[手动控制](configure_keyboard_Mouse_control.md)。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`collision_mode`"
+msgstr "`collision_mode`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`stop`"
+msgstr "`stop`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Choose [how objects respond to collisions](#check-why-the-run-ended)."
+msgstr "选择[对象的碰撞响应方式](#check-why-the-run-ended)。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`obstacle_map`"
+msgstr "`obstacle_map`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`null`"
+msgstr "`null`"
+
+#: ../../source/usage/make_environment.md:79
+msgid "Load a [grid map](configure_grid_map.md) from an image or generator such as `perlin`."
+msgstr "从图片或 `perlin` 等生成器加载[栅格地图](configure_grid_map.md)。"
+
+#: ../../source/usage/make_environment.md:98
+msgid "In `contact` mode, `gravity` (9.81 m/s²), `friction` (0.5), `restitution` (0) and `drive_tau` (0 s) set the [physics defaults](configure_robots_obstacles.md#physical-properties-and-contact-mode)."
+msgstr "在 `contact` 模式下，`gravity`（9.81 m/s²）、`friction`（0.5）、`restitution`（0）和 `drive_tau`（0 秒）设置[默认物理参数](configure_robots_obstacles.md#physical-properties-and-contact-mode)。"
+
+#: ../../source/usage/make_environment.md:71
+msgid "See {py:class}`~irsim.env.env_base.EnvBase` for all options and [Multiple environments](multiple_environments.md) for running several scenes together."
+msgstr "完整选项见 {py:class}`~irsim.env.env_base.EnvBase`。同时运行多个场景的方法见[多环境](multiple_environments.md)。"
+
+#: ../../source/usage/make_environment.md:73
+msgid "Internal and external step modes"
+msgstr "内部与外部步进模式"
+
+#: ../../source/usage/make_environment.md:75
+msgid "Drive robots with commands"
+msgstr "通过指令控制机器人"
+
+#: ../../source/usage/make_environment.md:77
+msgid "In the default `internal` mode, `env.step()` uses configured behaviors. Pass an action to control a robot yourself. The [kinematics model](configure_robots_obstacles.md) determines the command format."
+msgstr "在默认的 `internal` 模式下，`env.step()` 使用已配置的行为。也可直接传入动作控制机器人。[运动学模型](configure_robots_obstacles.md)决定指令格式。"
+
+#: ../../source/usage/make_environment.md:79
+msgid "`env.step([1.0, 0.5])` commands the first robot."
+msgstr "`env.step([1.0, 0.5])` 控制第一个机器人。"
+
+#: ../../source/usage/make_environment.md:80
+msgid "`env.step(action, action_id=2)` targets object ID `2`. You can also pass a name."
+msgstr "`env.step(action, action_id=2)` 控制 ID 为 `2` 的对象。也可以传入名称。"
+
+#: ../../source/usage/make_environment.md:81
+msgid "`env.step([a0, a1])` assigns actions in robot order."
+msgstr "`env.step([a0, a1])` 按机器人顺序分配动作。"
+
+#: ../../source/usage/make_environment.md:82
+msgid "`env.step([a0, a3], action_id=[0, 3])` pairs actions with IDs."
+msgstr "`env.step([a0, a3], action_id=[0, 3])` 将动作与 ID 逐一对应。"
+
+#: ../../source/usage/make_environment.md:83
+msgid "`env.step({\"robot_0\": a0, \"robot_3\": a3})` selects robots by name."
+msgstr "`env.step({\"robot_0\": a0, \"robot_3\": a3})` 按名称选择机器人。"
+
+#: ../../source/usage/make_environment.md:85
+msgid "Extra actions produce a warning. Unknown IDs or names raise `ValueError`. IR-SIM moves all objects before updating sensors, so each sensor sees the same scene."
+msgstr "动作过多时会发出警告。未知的 ID 或名称会引发 `ValueError`。IR-SIM 先移动所有对象，再更新传感器，确保各传感器观测到同一场景。"
+
+#: ../../source/usage/make_environment.md:0
+msgid "Action formats and manual sensor updates"
+msgstr "动作格式与手动更新传感器"
+
+#: ../../source/usage/make_environment.md:117
+msgid "A single `action` can be a list, tuple or NumPy array. Use `obj.id` for `action_id`. Robots normally receive the first IDs. With several actions and one starting ID, assignment continues in object order."
+msgstr "单个 `action` 可以是列表、元组或 NumPy 数组。使用 `obj.id` 指定 `action_id`。机器人通常最先分配 ID。传入多个动作和一个起始 ID 时，从该对象开始按顺序分配动作。"
+
+#: ../../source/usage/make_environment.md:119
+msgid "When moving several objects manually, call `obj.step(action, sensor_step=False)` for each one, then `obj.sensor_step()` for each sensor owner. For a single object, `sensor_step=True` is the default. A geometry query after a move rebuilds the spatial index on demand."
+msgstr "手动移动多个对象时，先为每个对象调用 `obj.step(action, sensor_step=False)`，再为带传感器的各对象调用 `obj.sensor_step()`。单独步进时默认为 `sensor_step=True`。移动后的几何查询会按需重建空间索引。"
 
 #: ../../source/usage/make_environment.md:87
-msgid "**`collision_mode`**: Defines collision detection behavior"
-msgstr "**`collision_mode`**：定义碰撞检测行为"
-
-#: ../../source/usage/make_environment.md:88
-msgid "`'stop'`: Stop simulation when collision occurs (default)"
-msgstr "`'stop'`：发生碰撞时停止仿真（默认）"
+msgid "Supply states from another system"
+msgstr "从外部系统提供状态"
 
 #: ../../source/usage/make_environment.md:89
-msgid "`'unobstructed'`: Ignore all collisions"
-msgstr "`'unobstructed'`：忽略所有碰撞"
+msgid "Set `world.step_mode` in YAML or override it with `irsim.make(..., step_mode=\"external\")`. For each update, supply the state and velocity before calling `env.step()`."
+msgstr "在 YAML 中设置 `world.step_mode`，或用 `irsim.make(..., step_mode=\"external\")` 覆盖该配置。每次更新时先设置状态和速度，再调用 `env.step()`。"
 
-#: ../../source/usage/make_environment.md:90
-msgid "`'unobstructed_obstacles'`: Ignore only obstacle collisions"
-msgstr "`'unobstructed_obstacles'`：仅忽略障碍物碰撞"
-
-#: ../../source/usage/make_environment.md:91
-msgid ""
-"**`obstacle_map`**: Optional. Path to an obstacle map image, or a generator "
-"spec (e.g. `{ name: perlin, ... }`). See [Configure grid map]"
-"(configure_grid_map)."
-msgstr ""
-"**`obstacle_map`**：可选。障碍物地图图像的路径，或生成器配置（例如 `{ name: "
-"perlin, ... }`）。参见 [配置栅格地图](configure_grid_map)。"
-
-#: ../../source/usage/make_environment.md:93
-msgid "Performance Considerations"
-msgstr "性能考量"
-
-#: ../../source/usage/make_environment.md:95
-msgid "**Smaller `step_time`**: More accurate physics but slower simulation"
-msgstr "**更小的 `step_time`**：物理更精确但仿真更慢"
-
-#: ../../source/usage/make_environment.md:96
-msgid ""
-"**Larger `sample_time`**: Faster simulation but less smooth visualization"
-msgstr "**更大的 `sample_time`**：仿真更快但可视化不够流畅"
-
-#: ../../source/usage/make_environment.md:97
-msgid "**World size**: Larger worlds require more computational resources"
-msgstr "**世界尺寸**：更大的世界需要更多算力"
-
-#: ../../source/usage/make_environment.md:100
-msgid ""
-"You can use `sample_time` to control the rendering frequency and accelerate "
-"the simulation speed. The default value of `sample_time` is the same as "
-"`step_time`."
-msgstr ""
-"可以通过 `sample_time` 控制渲染频率、提升仿真速度。默认情况下 `sample_time` "
-"与 `step_time` 相同。"
+#: ../../source/usage/make_environment.md:101
+msgid "An external step updates geometry, sensors, trajectories, status and the clock. It skips behaviors and kinematics. Passing an action raises `ValueError`. To refresh sensors and status after manual edits without advancing time, call `env.refresh()`."
+msgstr "外部步进会更新几何形状、传感器、轨迹、运行状态和时钟，跳过行为和运动学计算。传入动作会引发 `ValueError`。手动修改对象后，可调用 `env.refresh()` 刷新传感器和运行状态，仿真时间保持不变。"
 
 #: ../../source/usage/make_environment.md:103
-msgid ""
-"For more detailed parameter information, see the [YAML Configuration](../"
-"yaml_config/configuration.md) reference."
-msgstr "更详细的参数说明参见 [YAML 配置](../yaml_config/configuration.md)。"
+msgid "Environment control and status"
+msgstr "环境控制与状态"
 
-#: ../../source/usage/make_environment.md:106
-msgid ""
-"**Automatic Configuration Detection**: The default YAML configuration file "
-"has the same name as your Python script. For example, if you create a script "
-"named `test.py`, IR-SIM automatically looks for `test.yaml` in the same "
-"directory."
-msgstr ""
-"**自动配置检测**：默认 YAML 配置文件与 Python 脚本同名。例如脚本为 "
-"`test.py`，IR-SIM 会在同目录自动寻找 `test.yaml`。"
+#: ../../source/usage/make_environment.md:105
+msgid "Check why the run ended"
+msgstr "判断仿真结束的原因"
 
-#: ../../source/usage/make_environment.md:115
-msgid ""
-"This feature simplifies development by eliminating the need to specify "
-"configuration files explicitly."
-msgstr "该特性避免手动指定配置文件，简化了开发流程。"
+#: ../../source/usage/make_environment.md:107
+msgid "`env.done()` returns `True` when **every robot** has either arrived or set its stop flag. Use `env.done(mode=\"any\")` to finish as soon as one robot meets either condition. Both return `False` in scenes without robots, so keep a step limit."
+msgstr "当**每个机器人**都已到达目标或触发停止标志时，`env.done()` 返回 `True`。如果希望任一机器人满足条件时就结束，使用 `env.done(mode=\"any\")`。没有机器人时，两者都返回 `False`，因此应保留步数上限。"
+
+#: ../../source/usage/make_environment.md:109
+msgid "Check `robot.arrive` for success and `robot.collision` for a collision. The world's `collision_mode` determines what happens when objects meet."
+msgstr "用 `robot.arrive` 判断是否到达目标，用 `robot.collision` 判断是否发生碰撞。世界的 `collision_mode` 决定碰撞后的处理方式。"
+
+#: ../../source/usage/make_environment.md:111
+msgid "`stop` (default) stops objects that hit a blocking object. Other robots can continue."
+msgstr "`stop`（默认）让撞上阻挡物的对象停止，其他机器人仍可继续移动。"
+
+#: ../../source/usage/make_environment.md:112
+msgid "`unobstructed` reports collisions and lets objects keep moving."
+msgstr "`unobstructed` 记录碰撞并允许对象继续移动。"
+
+#: ../../source/usage/make_environment.md:113
+msgid "`unobstructed_obstacles` lets obstacles keep moving while robots can stop."
+msgstr "`unobstructed_obstacles` 允许障碍物继续移动，机器人仍可能因碰撞停止。"
+
+#: ../../source/usage/make_environment.md:114
+msgid "`contact` resolves overlaps and reports forces through `obj.contact`. See [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode)."
+msgstr "`contact` 消除重叠，并通过 `obj.contact` 报告接触力。详见[物理属性与接触模式](configure_robots_obstacles.md#physical-properties-and-contact-mode)。"
+
+#: ../../source/usage/make_environment.md:116
+msgid "Pause and customize the display"
+msgstr "暂停与自定义显示"
 
 #: ../../source/usage/make_environment.md:118
-msgid "Basic Simulation Loop"
-msgstr "基础仿真循环"
+msgid "Use `env.pause()` and `env.resume()` to control execution. Read `env.time` for simulated seconds and `env.status` for the current display label. Setting `world.status` only changes the initial label."
+msgstr "通过 `env.pause()` 和 `env.resume()` 暂停和恢复仿真。`env.time` 表示仿真时间（秒），`env.status` 是当前显示的状态。设置 `world.status` 只会更改初始显示文字。"
 
 #: ../../source/usage/make_environment.md:120
-msgid "After creating an environment, you'll typically run a simulation loop:"
-msgstr "创建环境后，通常会运行如下仿真循环："
+msgid "The title shows time and status by default. Call `env.set_title(\"Navigation\")` to replace it, or set `world.plot.show_title` to `false` to hide it."
+msgstr "标题默认显示时间和状态。调用 `env.set_title(\"Navigation\")` 可替换标题，将 `world.plot.show_title` 设为 `false` 可隐藏标题。"
 
-#: ../../source/usage/make_environment.md:138
-msgid "Core Methods Explained"
-msgstr "核心方法说明"
+#: ../../source/usage/make_environment.md:0
+msgid "Runtime status labels and title settings"
+msgstr "运行状态与标题设置"
 
-#: ../../source/usage/make_environment.md:140
-msgid "**`env.step()`**: Advances the simulation by one time step"
-msgstr "**`env.step()`**：让仿真前进一步"
+#: ../../source/usage/make_environment.md:158
+msgid "`Running` and `Running (keyboard)` indicate automatic and keyboard control."
+msgstr "`Running` 和 `Running (keyboard)` 分别表示自动控制和键盘控制。"
 
-#: ../../source/usage/make_environment.md:141
-msgid ""
-"**`env.render(interval)`**: Updates the visualization with specified time "
-"interval between frames"
-msgstr "**`env.render(interval)`**：按设定的帧间隔刷新可视化"
+#: ../../source/usage/make_environment.md:159
+msgid "`Pause` suspends stepping. `Pause (Debugging)` indicates single-step debugging with F5."
+msgstr "`Pause` 表示暂停步进。`Pause (Debugging)` 表示使用 F5 进行单步调试。"
 
-#: ../../source/usage/make_environment.md:142
-msgid ""
-"**`env.done()`**: Returns `True` if simulation completion conditions are met"
-msgstr "**`env.done()`**：当满足结束条件时返回 `True`"
+#: ../../source/usage/make_environment.md:160
+msgid "`Arrived` means all robots reached their goals. `Collision` indicates a robot collision."
+msgstr "`Arrived` 表示所有机器人均已到达目标。`Collision` 表示机器人发生碰撞。"
 
-#: ../../source/usage/make_environment.md:143
-msgid ""
-"**`env.reset(random=False)`**: Restores objects to their initial states. "
-"With `random=True`, rebuilds the world from the cached YAML parse so any "
-"randomized elements (e.g. `distribution: random`, random shape generators) "
-"are re-sampled from the current RNG state. Use it together with "
-"`irsim.util.random.set_seed(seed)` for reproducible fresh scenes. The YAML "
-"file on disk is **not** re-read; to pick up on-disk edits, use "
-"`env.reload()` instead."
-msgstr ""
-"**`env.reset(random=False)`**：将对象恢复为初始状态。传入 `random=True` 时，"
-"会基于缓存的 YAML 解析结果重建世界，从而让随机元素（如 `distribution: "
-"random`、随机形状生成器）按当前 RNG 状态重新采样 —— 可配合 "
-"`irsim.util.random.set_seed(seed)` 获得可复现的全新场景。此操作**不会**重新读"
-"取磁盘上的 YAML 文件；如需加载磁盘上的修改，请改用 `env.reload()`。"
+#: ../../source/usage/make_environment.md:161
+msgid "`Reset`, `Reload`, `Save Figure` and `Quit` indicate the corresponding operations."
+msgstr "`Reset`、`Reload`、`Save Figure` 和 `Quit` 分别表示重置、重新加载、保存图片和退出。"
 
-#: ../../source/usage/make_environment.md:144
-msgid ""
-"**`env.refresh()`**: Refreshes state-derived attributes (geometry, sensor "
-"readings, collision tree, and status) without advancing the simulation. "
-"Useful after mutating object states directly (e.g. `robot.set_state(...)`) "
-"when you need sensor readings and collision flags brought up to date before "
-"the next `env.step()`. Lidar scans and collision checks you run yourself "
-"already see the moved objects: the collision tree is rebuilt at its next "
-"query after any object moves."
-msgstr ""
-"**`env.refresh()`**：在不推进仿真的前提下，刷新由状态派生的属性（几何、传感器"
-"读数、碰撞树以及状态）。当你直接修改对象状态（例如 `robot.set_state(...)`）"
-"后，若希望在下一次 `env.step()` 之前更新传感器读数和碰撞标记，使用此方法。你"
-"自行调用的激光雷达扫描和碰撞检测已能看到移动后的对象：任何对象移动后，碰撞树会"
-"在下一次查询时重建。"
+#: ../../source/usage/make_environment.md:163
+msgid "Under `world.plot`, `show_title` controls the title and `no_axis: true` hides the axes. To update the title during a run, call `env.set_title(f\"Time {env.time:.1f} s\")` before rendering."
+msgstr "在 `world.plot` 下，`show_title` 控制标题显示，`no_axis: true` 可隐藏坐标轴。运行时可在渲染前调用 `env.set_title(f\"Time {env.time:.1f} s\")` 更新标题。"
 
-#: ../../source/usage/make_environment.md:145
-msgid ""
-"**`env.reload(world_name=None)`**: Re-parses the YAML file (optionally a "
-"different one) and rebuilds world/objects."
-msgstr ""
-"**`env.reload(world_name=None)`**：重新解析 YAML 文件（可选指定其他文件）并重"
-"建世界/对象。"
+#: ../../source/usage/make_environment.md:122
+msgid "Reset or reload a scene"
+msgstr "重置或重新加载场景"
 
-#: ../../source/usage/make_environment.md:146
-msgid "**`env.get_msg()`**: Captures a dependency-free snapshot of the world."
-msgstr "**`env.get_msg()`**：捕获无需额外依赖的 ROS 风格世界快照。"
+#: ../../source/usage/make_environment.md:124
+msgid "`env.reset()` restores initial object states."
+msgstr "`env.reset()` 恢复对象的初始状态。"
 
-#: ../../source/usage/make_environment.md:147
-msgid "**`env.receive_msg(...)`**: Applies external odometry to IR-SIM objects and refreshes their derived state."
-msgstr "**`env.receive_msg(...)`**：将外部 ROS 风格里程计应用到 IR-SIM 对象，并刷新其派生状态。"
+#: ../../source/usage/make_environment.md:125
+msgid "`env.reset(random=True)` resamples random elements from the cached configuration. Call `env.set_random_seed(42)` before resetting to repeat a sample."
+msgstr "`env.reset(random=True)` 根据缓存的配置重新采样随机元素。要复现采样结果，可在每次重置前调用 `env.set_random_seed(42)`。"
 
-#: ../../source/usage/make_environment.md:148
-msgid "**`env.end()`**: Properly closes the environment and releases resources"
-msgstr "**`env.end()`**：正确关闭环境并释放资源"
+#: ../../source/usage/make_environment.md:126
+msgid "`env.reload()` reads edits from disk. Pass a new YAML path to switch scenes."
+msgstr "`env.reload()` 从磁盘重新读取修改后的配置。传入新的 YAML 路径即可切换场景。"
 
-#: ../../source/usage/make_environment.md:147
-msgid ""
-"**`env.close()`**: Alias for `env.end()`, provided for [Gym](https://"
-"gymnasium.farama.org/)-style API compatibility"
-msgstr ""
-"**`env.close()`**：`env.end()` 的别名，提供 [Gym](https://"
-"gymnasium.farama.org/) 风格的 API 兼容性"
-
-#: ../../source/usage/make_environment.md:150
-msgid "Update order"
-msgstr "更新顺序"
-
-#: ../../source/usage/make_environment.md:152
-msgid ""
-"The environment advances all objects first, then updates all sensors. This "
-"two-phase update ensures sensors read the latest world state consistently. "
-"If you step objects manually, either pass `sensor_step=True` to "
-"`ObjectBase.step(...)` or call `obj.sensor_step()` after updating states."
-msgstr ""
-"环境会先推进所有对象，再更新全部传感器。这种两阶段更新保证传感器读取到的都是"
-"最新世界状态。若手动推进对象，请在 `ObjectBase.step(...)` 传入 "
-"`sensor_step=True`，或在更新对象状态后调用 `obj.sensor_step()`。"
+#: ../../source/usage/make_environment.md:178
+msgid "The seed controls scene sampling, motion noise and sensor noise. `irsim.util.random.set_seed()` reseeds the active generator. Seed separate generators such as `np.random` or Python's `random` independently."
+msgstr "随机种子影响场景采样、运动噪声和传感器噪声。`irsim.util.random.set_seed()` 为当前生成器重设种子。`np.random` 或 Python 的 `random` 等独立生成器需要分别设置种子。"
 
 #: ../../source/usage/make_environment.md:157
 msgid "Exchange simulation messages"
 msgstr "交换仿真消息"
 
-#: ../../source/usage/make_environment.md:157
-msgid ""
-"Use `env.get_msg()` when a controller, logger, bridge, or learning pipeline "
-"needs one consistent snapshot of the simulator. The returned "
-"{py:class}`~irsim.msg.WorldState` groups each object's data under "
-"conventional ROS topic names: `robot.odom` is a "
-"{py:class}`~irsim.msg.Odometry` message and `robot.scan` is its primary "
-"{py:class}`~irsim.msg.LaserScan` message."
-msgstr ""
-"当控制器、日志记录器、桥接程序或学习流程需要一致的仿真器快照时，可使用 "
-"`env.get_msg()`。返回的 {py:class}`~irsim.msg.WorldState` 按照常见 ROS "
-"话题名称组织每个对象的数据：`robot.odom` 是 "
-"{py:class}`~irsim.msg.Odometry` 消息，`robot.scan` 是其主 "
-"{py:class}`~irsim.msg.LaserScan` 消息。"
+#: ../../source/usage/make_environment.md:130
+msgid "`env.get_msg()` returns a {py:class}`~irsim.msg.WorldState` snapshot. Later steps leave the copy unchanged. You can use it without ROS."
+msgstr "`env.get_msg()` 返回 {py:class}`~irsim.msg.WorldState` 快照。后续步进不会改变该副本。使用快照无需安装 ROS。"
 
-#: ../../source/usage/make_environment.md:175
-msgid ""
-"Message types expose a stable logical `ros_type` hint, for example "
-"`robot.odom.ros_type == \"nav_msgs/Odometry\"`. Its slash form is retained "
-"for compatibility and does not select ROS 1. The bridge chooses the native "
-"ROS 1 or ROS 2 class and converts IR-SIM's floating-point timestamp and "
-"sequence number to the corresponding Header layout. The `scans` list "
-"contains every LiDAR reading, and `scan` aliases its first item as the primary "
-"reading."
-msgstr ""
-"消息类型提供稳定的逻辑 `ros_type` 提示，例如 `robot.odom.ros_type == "
-"\"nav_msgs/Odometry\"`。其中的斜杠形式仅为兼容性保留，并不表示选择 ROS 1。"
-"桥接程序负责选择原生 ROS 1 或 ROS 2 消息类，并将 IR-SIM 的浮点时间戳和序号"
-"转换为相应的 Header 结构。`scans` 列表包含全部 LiDAR 读数，`scan` 是第一项"
-"主读数的别名。"
+#: ../../source/usage/make_environment.md:143
+msgid "`robot.odom` holds {py:class}`~irsim.msg.Odometry`. A ROS bridge maps `ros_type` hints to native ROS 1 or ROS 2 messages and publishes `/tf`, `/tf_static` and `/clock`."
+msgstr "`robot.odom` 保存 {py:class}`~irsim.msg.Odometry`。ROS 桥接程序根据 `ros_type` 转换为原生 ROS 1 或 ROS 2 消息，并发布 `/tf`、`/tf_static` 和 `/clock`。"
 
-#: ../../source/usage/make_environment.md:177
-msgid "{py:class}`~irsim.msg.LaserScan` contains only the shared `sensor_msgs/LaserScan` data fields; when intensity data is unavailable, `intensities` is an empty array. Its angle metadata describes the nominal beam directions; when angle noise is enabled, the actual cast directions are jittered. Because IR-SIM evaluates all beams from one geometry snapshot, `time_increment` is zero; `scan_time` is the configured interval between scans. IR-SIM-specific measurements such as Cartesian target velocity, FMCW radial velocity, and validity remain available from `sensor.get_scan()` or `env.get_lidar_scan()`. By default `ranges` are the sensor's own finite values, `range_max` for a miss, so snapshots used for learning are unchanged; `env.get_msg(use_inf=True)` maps beams without a usable return per REP 117, as Gazebo publishes them: `+inf` when nothing came back within `range_max` and `-inf` when the return was inside `range_min`."
-msgstr "{py:class}`~irsim.msg.LaserScan` 只包含共享的 `sensor_msgs/LaserScan` 数据字段；当没有强度数据时，`intensities` 为空数组。其角度元数据描述的是光束的标称方向；启用角度噪声时，实际投射方向会带有抖动。由于 IR-SIM 在同一几何快照上评估所有光束，`time_increment` 为零；`scan_time` 是配置的扫描间隔。IR-SIM 特有的测量值（如笛卡尔目标速度、FMCW 径向速度和有效性）仍可通过 `sensor.get_scan()` 或 `env.get_lidar_scan()` 获取。 默认情况下 `ranges` 是传感器自身的有限值（未命中为 `range_max`），因此用于学习的快照不受影响；`env.get_msg(use_inf=True)` 则按 REP 117（与 Gazebo 发布方式一致）映射没有可用回波的光束：在 `range_max` 内没有任何回波时为 `+inf`，回波位于 `range_min` 以内时为 `-inf`。"
+#: ../../source/usage/make_environment.md:144
+msgid "`robot.scans` holds all LiDAR readings. `robot.scan` is the first {py:class}`~irsim.msg.LaserScan`, or `None`. All beams share a timestamp (`time_increment=0`). Angles are nominal even with noise. Use `sensor.get_scan()` for extra fields such as radial velocity."
+msgstr "`robot.scans` 保存所有激光雷达读数。`robot.scan` 是第一条 {py:class}`~irsim.msg.LaserScan` 消息，没有读数时为 `None`。所有光束共享时间戳（`time_increment=0`），启用噪声后角度字段仍为标称值。可用 `sensor.get_scan()` 获取径向速度等额外字段。"
 
-msgid ""
-"Odometry and scan messages use conventional `world`, `base_link`, and sensor "
-"frame names. A ROS bridge remains responsible for publishing the "
-"corresponding `/tf`, `/tf_static`, and `/clock` messages."
-msgstr ""
-"里程计和扫描消息使用常见的 `world`、`base_link` 和传感器坐标系名称。ROS 桥接"
-"程序仍负责发布相应的 `/tf`、`/tf_static` 和 `/clock` 消息。"
+#: ../../source/usage/make_environment.md:145
+msgid "A missed beam reports `range_max` by default. With `env.get_msg(use_inf=True)`, a miss gives `+inf` and a return below `range_min` gives `-inf`."
+msgstr "未命中的光束默认返回 `range_max`。使用 `env.get_msg(use_inf=True)` 时，未命中返回 `+inf`，低于 `range_min` 的回波返回 `-inf`。"
 
-#: ../../source/usage/make_environment.md:179
-msgid ""
-"Messages are point-in-time copies: later calls to `env.step()` or object "
-"setters do not mutate a message you already captured. The message classes "
-"are dependency-free and do not require ROS; a ROS bridge can map them to "
-"native ROS messages at its boundary."
-msgstr ""
-"消息是特定时刻的副本：之后调用 `env.step()` 或对象设置方法，不会修改已经捕获"
-"的消息。这些消息类无需额外依赖，也不要求安装 ROS；ROS 桥接程序可在边界处将它"
-"们映射为原生 ROS 消息。"
+#: ../../source/usage/make_environment.md:146
+msgid "In `contact` mode, each object reports `contact_force`, `contacts`, `contact_time` and `air_time`."
+msgstr "在 `contact` 模式下，每个对象都提供 `contact_force`、`contacts`、`contact_time` 和 `air_time`。"
 
-#: ../../source/usage/make_environment.md:183
-msgid ""
-"Use `env.receive_msg(...)` to drive IR-SIM from another simulator or a ROS "
-"bridge. It accepts a complete {py:class}`~irsim.msg.WorldState`, one "
-"{py:class}`~irsim.msg.ObjectState`, or an IR-SIM or native ROS "
-"{py:class}`~irsim.msg.Odometry`. A standalone odometry message updates the "
-"primary robot by default; select another local object by its stable name or "
-"IR-SIM object ID:"
-msgstr ""
-"使用 `env.receive_msg(...)` 可由其他仿真器或 ROS 桥接程序驱动 IR-SIM。该方法"
-"接受完整的 {py:class}`~irsim.msg.WorldState`、单个 "
-"{py:class}`~irsim.msg.ObjectState`，或 IR-SIM/原生 ROS 风格的 "
-"{py:class}`~irsim.msg.Odometry`。独立的里程计消息默认更新主机器人；也可以通过"
-"稳定的对象名称或 IR-SIM 对象 ID 选择其他本地对象："
-
-#: ../../source/usage/make_environment.md:192
-msgid ""
-"For a `WorldState`, incoming objects are matched to local objects by name "
-"first and ID second. IR-SIM applies the planar pose and body-frame twist, "
-"while the receiving environment retains its own configuration, goals, "
-"scans, and simulation clock. By default, one call also refreshes geometry, "
-"locally simulated sensors, collisions, and arrival status. Pass "
-"`refresh=False` only when batching updates, then call `env.refresh()` once "
-"afterwards. All incoming updates are validated before any object is changed."
-msgstr ""
-"对于 `WorldState`，传入对象会先按名称、再按 ID 与本地对象匹配。IR-SIM 应用二维"
-"位姿和机体坐标系 twist，而接收环境保留自己的配置、目标、扫描数据和仿真时钟。"
-"默认情况下，每次调用还会刷新几何、本地仿真的传感器、碰撞和到达状态。仅在批量"
-"更新时传入 `refresh=False`，随后统一调用一次 `env.refresh()`。任何对象被修改"
-"之前，所有传入更新都会先完成验证。"
-
-#: ../../source/usage/make_environment.md:194
-msgid ""
-"A bridge can also reuse that conversion on its own: "
-"{py:meth}`~irsim.msg.Odometry.from_msg` adopts a native ROS odometry message "
-"as a validated IR-SIM one, and "
-"{py:meth}`~irsim.msg.Odometry.to_state_velocity` returns the `(state, "
-"velocity)` arrays it implies for a given object, without modifying that "
-"object. Both are the inverse of "
-"{py:meth}`~irsim.msg.Odometry.from_object`, so pose and twist survive a "
-"capture/apply round trip."
-msgstr ""
-"桥接程序也可以单独复用这一转换："
-"{py:meth}`~irsim.msg.Odometry.from_msg` 将原生 ROS 里程计消息转换为经过校验的 "
-"IR-SIM 消息，{py:meth}`~irsim.msg.Odometry.to_state_velocity` 则返回该消息对某个"
-"对象所对应的 `(state, velocity)` 数组，并且不会修改该对象。二者都是 "
-"{py:meth}`~irsim.msg.Odometry.from_object` 的逆运算，因此位姿和 twist 在"
-"“捕获—应用”的往返过程中保持一致。"
-
-#: ../../source/usage/make_environment.md:179
-msgid "The complete runnable example is available under `usage/25msg_world/`."
-msgstr "完整的可运行示例位于 `usage/25msg_world/`。"
-
-#: ../../source/usage/make_environment.md:177
-msgid "Environment Control and Status"
-msgstr "环境控制与状态"
-
-#: ../../source/usage/make_environment.md:157
-msgid "Status Management"
-msgstr "状态管理"
-
-#: ../../source/usage/make_environment.md:191
-msgid "Runtime Status Values"
-msgstr "运行时状态值"
-
-#: ../../source/usage/make_environment.md:193
-msgid ""
-"IR-SIM updates `env.status` as the simulation runs. The YAML `world.status` "
-"setting only supplies the initial display label; it does not pause, resume, "
-"or stop execution."
-msgstr ""
-"IR-SIM 会在仿真运行时更新 `env.status`。YAML 中的 `world.status` 设置仅提供初"
-"始显示标签；它不会暂停、恢复或停止执行。"
-
-#: ../../source/usage/make_environment.md:195
-msgid "**`\"Running\"`**: The environment is running in auto control mode"
-msgstr "**`\"Running\"`**：环境在自动控制模式运行"
-
-#: ../../source/usage/make_environment.md:196
-msgid ""
-"**`\"Running (keyboard)\"`**: The environment is running in keyboard control "
-"mode"
-msgstr "**`\"Running (keyboard)\"`**：环境在键盘控制模式运行"
-
-#: ../../source/usage/make_environment.md:197
-msgid "**`\"Pause\"`**: Simulation is paused"
-msgstr "**`\"Pause\"`**：仿真已暂停"
-
-#: ../../source/usage/make_environment.md:198
-msgid "**`\"Arrived\"`**: All robots have arrived at their goals"
-msgstr "**`\"Arrived\"`**：所有机器人都到达目标"
-
-#: ../../source/usage/make_environment.md:199
-msgid "**`\"Collision\"`**: A collision has occurred"
-msgstr "**`\"Collision\"`**：检测到碰撞"
-
-#: ../../source/usage/make_environment.md:200
-msgid "**`\"Pause (Debugging)\"`**: Debugging mode (when `F5` key is pressed)"
-msgstr "**`\"Pause (Debugging)\"`**：调试模式（按下 `F5` 时）"
-
-#: ../../source/usage/make_environment.md:201
-msgid "**`\"Reset\"`**: The environment is reset"
-msgstr "**`\"Reset\"`**：环境已复位"
+#: ../../source/usage/make_environment.md:0
+msgid "ROS frames, scan fields and contact records"
+msgstr "ROS 坐标系、扫描字段与接触记录"
 
 #: ../../source/usage/make_environment.md:202
-msgid "**`\"Reload\"`**: The environment is reloaded"
-msgstr "**`\"Reload\"`**：环境已重新加载"
+msgid "`robot.odom.ros_type` is `\"nav_msgs/Odometry\"`. The bridge chooses the ROS version and converts the timestamp and sequence number to its header format. Frames include `world`, `base_link` and sensor frames."
+msgstr "`robot.odom.ros_type` 为 `\"nav_msgs/Odometry\"`。桥接程序选择 ROS 版本，并将时间戳和序号转换成对应的消息头格式。坐标系包括 `world`、`base_link` 和传感器坐标系。"
 
 #: ../../source/usage/make_environment.md:203
-msgid "**`\"Save Figure\"`**: The figure is saved"
-msgstr "**`\"Save Figure\"`**：已保存图像"
+msgid "`scan_time` is the scan interval in seconds. `time_increment` is zero because all beams use one scene snapshot. `intensities` is empty when unavailable. With angular noise, the cast directions vary around the nominal angles."
+msgstr "`scan_time` 表示扫描间隔（秒）。所有光束来自同一场景快照，因此 `time_increment` 为零。缺少强度数据时，`intensities` 为空。开启角度噪声后，实际光束方向会在标称角度附近波动。"
 
 #: ../../source/usage/make_environment.md:204
-msgid "**`\"Quit\"`**: The environment is quit"
-msgstr "**`\"Quit\"`**：环境已退出"
+msgid "`ranges` uses finite sensor values by default. `use_inf=True` follows REP 117 for missing and too-close returns. Use `env.get_lidar_scan()` or `sensor.get_scan()` for target velocity, FMCW radial velocity and validity flags where supported."
+msgstr "`ranges` 默认使用有限的传感器读数。`use_inf=True` 按 REP 117 处理未命中和距离过近的回波。若传感器支持，可通过 `env.get_lidar_scan()` 或 `sensor.get_scan()` 获取目标速度、FMCW 径向速度和有效性标志。"
 
-#: ../../source/usage/make_environment.md:207
-msgid "Configure Environment Title"
-msgstr "配置环境标题"
+#: ../../source/usage/make_environment.md:205
+msgid "Each {py:class}`~irsim.msg.ContactState` records the partner, point, normal, depth and force."
+msgstr "每个 {py:class}`~irsim.msg.ContactState` 记录接触对象、接触点、法向量、深度和接触力。"
 
-#: ../../source/usage/make_environment.md:209
-msgid ""
-"By default, the simulation time and status are shown in the environment "
-"title. You can customize this behavior by setting the `show_title` and "
-"customizing the title by `env.set_title()`."
-msgstr ""
-"默认情况下，环境标题会显示仿真时间与状态。可通过设置 `show_title` 并调用 "
-"`env.set_title()` 来自定义该行为。"
+#: ../../source/usage/make_environment.md:148
+msgid "Use `env.receive_msg()` to apply planar pose and body-frame velocity from a world snapshot, an object snapshot or a single odometry message. For example, copy the first robot's odometry between two environments."
+msgstr "使用 `env.receive_msg()` 可从世界快照、对象快照或单条里程计消息更新平面位姿和机体坐标系下的速度。下面的示例在两个环境间复制第一个机器人的里程计数据。"
 
-#: ../../source/usage/make_environment.md:0
-msgid "Custom Title Configuration"
-msgstr "自定义标题配置"
+#: ../../source/usage/make_environment.md:155
+msgid "World snapshots match objects by name first, then ID. Standalone odometry targets the primary robot unless you pass `object_name` or `object_id`. IR-SIM validates all updates before applying them. Goals, sensor configuration and the clock stay local. To batch updates, pass `refresh=False` and call `env.refresh()` once at the end."
+msgstr "世界快照优先按名称匹配对象，其次按 ID 匹配。单条里程计消息默认更新主机器人，也可通过 `object_name` 或 `object_id` 指定对象。IR-SIM 先验证全部更新再应用。本地目标、传感器配置和时钟保持不变。批量更新时，传入 `refresh=False`，最后调用一次 `env.refresh()`。"
 
-#: ../../source/usage/make_environment.md:0
-msgid "Enable/Disable Title Display"
-msgstr "启用/禁用标题显示"
+#: ../../source/usage/make_environment.md:218
+msgid "`env.receive_msg()` accepts {py:class}`~irsim.msg.WorldState`, {py:class}`~irsim.msg.ObjectState` and IR-SIM or native ROS odometry. It refreshes geometry, local sensors, collisions and arrival flags by default."
+msgstr "`env.receive_msg()` 接受 {py:class}`~irsim.msg.WorldState`、{py:class}`~irsim.msg.ObjectState` 以及 IR-SIM 或原生 ROS 里程计消息。默认会刷新几何形状、本地传感器、碰撞和到达标志。"
 
-#: ../../source/usage/make_environment.md:251
-msgid "Dynamic Object Management"
-msgstr "动态对象管理"
+#: ../../source/usage/make_environment.md:220
+msgid "For a bridge, {py:meth}`~irsim.msg.Odometry.from_object` captures odometry, {py:meth}`~irsim.msg.Odometry.from_msg` converts a native message and {py:meth}`~irsim.msg.Odometry.to_state_velocity` returns `(state, velocity)` without changing the object. See the complete example in `usage/25msg_world/`."
+msgstr "桥接时，{py:meth}`~irsim.msg.Odometry.from_object` 提取里程计数据，{py:meth}`~irsim.msg.Odometry.from_msg` 转换原生消息，{py:meth}`~irsim.msg.Odometry.to_state_velocity` 返回 `(state, velocity)` 并保持对象不变。完整示例见 `usage/25msg_world/`。"
 
-#: ../../source/usage/make_environment.md:253
-msgid ""
-"In addition to defining objects in YAML configuration files, you can create "
-"and add objects programmatically at runtime. This is useful for spawning "
-"objects dynamically during simulation, such as generating random obstacles "
-"or adding robots on-the-fly."
-msgstr ""
-"除了在 YAML 配置文件中定义对象外，还可以在运行时通过代码动态创建和添加对象。"
-"这适用于在仿真过程中动态生成对象，例如随机生成障碍物或动态添加机器人。"
-
-#: ../../source/usage/make_environment.md:255
-msgid "Creating Objects Programmatically"
-msgstr "通过代码创建对象"
-
-#: ../../source/usage/make_environment.md:257
-msgid ""
-"Use `env.create_robot()` and `env.create_obstacle()` to create objects with "
-"keyword arguments:"
-msgstr ""
-"使用 `env.create_robot()` 和 `env.create_obstacle()` 通过关键字参数创建对象："
-
-#: ../../source/usage/make_environment.md:281
-msgid "Common keyword arguments include:"
-msgstr "常用关键字参数包括："
-
-#: ../../source/usage/make_environment.md:283
-msgid ""
-"**`kinematics`** (dict): Kinematics model, e.g. `{\"name\": \"diff\"}`, "
-"`{\"name\": \"omni\"}`, `{\"name\": \"acker\"}`. Omit or use `{\"name\": "
-"\"static\"}` for static objects."
-msgstr ""
-"**`kinematics`**（dict）：运动学模型，如 `{\"name\": \"diff\"}`、`{\"name\": "
-"\"omni\"}`、`{\"name\": \"acker\"}`。省略或使用 `{\"name\": \"static\"}` 表示"
-"静态对象。"
-
-#: ../../source/usage/make_environment.md:284
-msgid ""
-"**`shape`** (dict): Shape definition, e.g. `{\"name\": \"circle\", "
-"\"radius\": 0.5}` or `{\"name\": \"polygon\", \"vertices\": [[0,0],[1,0],"
-"[0,1]]}`."
-msgstr ""
-"**`shape`**（dict）：形状定义，如 `{\"name\": \"circle\", \"radius\": 0.5}` "
-"或 `{\"name\": \"polygon\", \"vertices\": [[0,0],[1,0],[0,1]]}`。"
-
-#: ../../source/usage/make_environment.md:285
-msgid "**`state`** (list): Initial state `[x, y, theta, ...]`."
-msgstr "**`state`**（list）：初始状态 `[x, y, theta, ...]`。"
-
-#: ../../source/usage/make_environment.md:286
-msgid "**`goal`** (list): Goal state `[x, y, theta, ...]`."
-msgstr "**`goal`**（list）：目标状态 `[x, y, theta, ...]`。"
-
-#: ../../source/usage/make_environment.md:287
-msgid "**`color`** (str): Object color (default varies by kinematics type)."
-msgstr "**`color`**（str）：对象颜色（默认值因运动学类型而异）。"
-
-#: ../../source/usage/make_environment.md:288
-msgid ""
-"**`name`** (str): Unique object name. Must not conflict with existing "
-"objects."
-msgstr "**`name`**（str）：唯一对象名称，不能与已有对象重名。"
-
-#: ../../source/usage/make_environment.md:289
-msgid ""
-"**`goal_threshold`** (float): Distance threshold for arrival detection "
-"(default: 0.1)."
-msgstr "**`goal_threshold`**（float）：到达检测的距离阈值（默认 0.1）。"
-
-#: ../../source/usage/make_environment.md:291
-msgid ""
-"For the full list of parameters, see the {py:class}"
-"`~irsim.world.object_base.ObjectBase` class documentation."
-msgstr ""
-"完整参数列表参见 {py:class}`~irsim.world.object_base.ObjectBase` 类文档。"
-
-#: ../../source/usage/make_environment.md:293
-msgid "Adding Objects to the Environment"
-msgstr "向环境添加对象"
-
-#: ../../source/usage/make_environment.md:295
-msgid ""
-"After creating objects, add them to the environment with `env.add_object()` "
-"or `env.add_objects()`:"
-msgstr ""
-"创建对象后，使用 `env.add_object()` 或 `env.add_objects()` 将其添加到环境中："
-
-#: ../../source/usage/make_environment.md:305
-msgid ""
-"Each object must have a unique name. Adding an object with a duplicate name "
-"raises a `ValueError`."
-msgstr "每个对象必须有唯一名称。添加重名对象会引发 `ValueError`。"
-
-#: ../../source/usage/make_environment.md:307
-msgid "See also"
-msgstr "另请参阅"
-
-#: ../../source/usage/make_environment.md:309
-msgid ""
-"[Multiple environments](multiple_environments.md): run several scenarios at "
-"once with isolated state, for comparison studies or reinforcement-learning "
-"training."
-msgstr ""
-"[多环境](multiple_environments.md) —— 以相互隔离的状态同时运行多个场景，适用"
-"于对比研究或强化学习训练。"
-
-#: ../../source/usage/make_environment.md:24
-msgid "**`step_mode`** (`\"internal\"` or `\"external\"`, optional): Overrides `world.step_mode` for this environment. If omitted, the YAML value is used."
-msgstr "**`step_mode`**（`\"internal\"` 或 `\"external\"`，可选）：覆盖当前环境的 `world.step_mode`；若省略，则使用 YAML 中的值。"
-
-#: ../../source/usage/make_environment.md:87
-msgid "**`step_mode`**: Determines who advances object states"
-msgstr "**`step_mode`**：决定由谁推进对象状态"
-
-#: ../../source/usage/make_environment.md:88
-msgid "`'internal'`: IR-SIM integrates states from actions or configured behaviors"
-msgstr "`'internal'`：IR-SIM 根据动作或已配置的行为积分更新状态"
-
-#: ../../source/usage/make_environment.md:89
-msgid "`'external'`: External code supplies states; IR-SIM synchronizes derived data"
-msgstr "`'external'`：外部代码提供状态，IR-SIM 同步派生数据"
+#: ../../source/usage/make_environment.md:159
+msgid "Dynamic object management"
+msgstr "动态管理对象"
 
 #: ../../source/usage/make_environment.md:161
-msgid "Internal and External Step Modes"
-msgstr "内部与外部步进模式"
+msgid "Create objects with the same [parameters as in YAML](../yaml_config/configuration.md). Add them with `env.add_object(obj)` or `env.add_objects(objects)` before stepping the environment. Each name must be unique."
+msgstr "使用与 [YAML 配置](../yaml_config/configuration.md)相同的参数创建对象。在推进仿真之前，调用 `env.add_object(obj)` 或 `env.add_objects(objects)` 将其加入环境。每个对象的名称必须唯一。"
 
-#: ../../source/usage/make_environment.md:163
-msgid "The default `internal` mode preserves the normal IR-SIM loop. Actions may be provided explicitly, or omitted so configured behaviors generate them:"
-msgstr "默认的 `internal` 模式保持 IR-SIM 的常规循环。可以显式提供动作，也可以省略动作，由已配置的行为生成动作："
-
-#: ../../source/usage/make_environment.md:171
-msgid "In `external` mode, another simulator or system owns the state update. Supply the new state and velocity first, then call `env.step()` without an action:"
-msgstr "在 `external` 模式下，状态由另一个仿真器或外部系统更新。请先提供新的状态和速度，再调用不带动作的 `env.step()`："
-
-#: ../../source/usage/make_environment.md:185
-msgid "The external step does not execute IR-SIM kinematics or behaviors. It refreshes all object geometries from one state snapshot, rebuilds the collision index, updates sensors and status, records trajectories, and advances the world clock. Passing `action` to `env.step()` in this mode raises `ValueError`, preventing accidental mixing of internal and external state advancement."
-msgstr "外部步进不会执行 IR-SIM 的运动学或行为逻辑。它基于同一状态快照刷新所有对象的几何信息、重建碰撞索引、更新传感器和状态、记录轨迹，并推进世界时钟。在此模式下向 `env.step()` 传入 `action` 会引发 `ValueError`，以防意外混用内部和外部状态推进方式。"
-
-#: ../../source/usage/make_environment.md:173
-msgid "Actions follow the usual single- and multi-agent conventions:"
-msgstr "动作的传入方式遵循常见的单智能体 / 多智能体惯例："
-
-#: ../../source/usage/make_environment.md:175
-msgid ""
-"`env.step([1.0, 0.5])` applies one action (a list, tuple, or ndarray) to "
-"the first robot."
-msgstr "`env.step([1.0, 0.5])`：把一个动作（列表、元组或 ndarray）施加给第一个机器人。"
-
-#: ../../source/usage/make_environment.md:176
-msgid ""
-"`env.step(action, action_id=2)` targets the object with id `2` (`obj.id`; "
-"robots are created first, so ids `0..n-1` are the robots). A name such as "
-"`\"robot_2\"` works as well."
-msgstr ""
-"`env.step(action, action_id=2)`：作用于 id 为 `2` 的对象（即 `obj.id`；机器人最先创建，"
-"因此 id `0..n-1` 就是机器人）。也可以用名字，如 `\"robot_2\"`。"
-
-#: ../../source/usage/make_environment.md:177
-msgid ""
-"`env.step([a0, a1, a2])` applies one action per robot in order, or from "
-"`action_id` onward."
-msgstr "`env.step([a0, a1, a2])`：按顺序给每个机器人一个动作，或从 `action_id` 开始依次施加。"
-
-#: ../../source/usage/make_environment.md:178
-msgid "`env.step(actions, action_id=[0, 3])` pairs each action with the given id."
-msgstr "`env.step(actions, action_id=[0, 3])`：动作与给定的 id 一一对应。"
-
-#: ../../source/usage/make_environment.md:179
-msgid ""
-"`env.step({\"robot_0\": a0, \"robot_3\": a3})` takes a dict keyed by robot "
-"name."
-msgstr "`env.step({\"robot_0\": a0, \"robot_3\": a3})`：以机器人名字为键的字典。"
-
-#: ../../source/usage/make_environment.md:181
-msgid ""
-"Surplus actions are dropped with a warning; an unknown id or name raises "
-"`ValueError`."
-msgstr "多余的动作会被丢弃并给出警告；不存在的 id 或名字会抛出 `ValueError`。"
-
-#: ../../source/usage/make_environment.md
-msgid "Headless Mode for Batch Training"
-msgstr "用于批量训练的无头模式"
-
-#: ../../source/usage/make_environment.md
-msgid ""
-"Pass `headless=True` to run without any figure, window, or keyboard/mouse "
-"control. Environment creation is several times cheaper and nothing is left "
-"behind when an environment is discarded, which matters when a training loop "
-"creates many environments; `render()`, the drawing helpers, and "
-"`save_figure()` become no-ops so the same script runs unchanged:"
-msgstr ""
-"传入 `headless=True` 即可在没有任何图形、窗口和键盘/鼠标控制的情况下运行。环境创建开销降低数倍，"
-"丢弃环境时也不会留下任何残留，这在训练循环需要创建大量环境时很重要；`render()`、各绘图辅助函数和 "
-"`save_figure()` 都会变成空操作，因此同一脚本无需修改即可运行："
-
-#: ../../source/usage/make_environment.md:177
-msgid "`disable_all_plot=True` is kept as an alias. To render offscreen while still saving animations or figures, use `display=False` instead. Offscreen rendering switches the process to the Agg backend only while no figure is open; once another environment has a window, the backend is left alone so that window keeps working. A displayed environment opens its window through the GUI backend Matplotlib finds, replacing the still-image backends of PyCharm SciView and Jupyter. When no GUI toolkit loads, as on a Linux Python without Tk, `irsim.make()` warns with the package to install. Figures and animations are saved under `figure/` and `animation/` next to the running script, or under the current working directory when there is no script, as in a REPL or notebook."
-msgstr "`disable_all_plot=True` 作为别名保留。如果需要离屏渲染并仍然保存动画或图片，请改用 `display=False`。离屏渲染只会在没有打开任何图窗时把进程切换到 Agg 后端；一旦其他环境已经有了窗口，后端就保持不变，以保证该窗口继续工作。带显示的环境会通过 Matplotlib 找到的 GUI 后端打开窗口，并替换 PyCharm SciView 和 Jupyter 的静态图片后端。若没有可加载的 GUI 工具包（例如缺少 Tk 的 Linux Python），`irsim.make()` 会给出警告并说明需要安装的软件包。图片和动画保存在运行脚本旁的 `figure/` 和 `animation/` 目录中；没有脚本时（例如在 REPL 或 notebook 中）则保存在当前工作目录下。"
-
-#: ../../source/usage/make_environment.md:97
-msgid "`'contact'`: Resolve overlaps as rigid-body contacts with `mass`, `friction`, `inertia` and `restitution` instead of stopping, so robots push boxes, stall against heavy ones and turn them (see [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode))"
-msgstr "`'contact'`：以 `mass`、`friction`、`inertia` 和 `restitution` 把重叠解算为刚体接触而不是停下，因此机器人可以推动箱子、被重箱子挡住并使箱子转动（参见[物理属性与接触模式](configure_robots_obstacles.md#physical-properties-and-contact-mode)）"
-
-#: ../../source/usage/make_environment.md:102
-msgid "**`gravity`**, **`friction`**, **`restitution`**, **`drive_tau`**: Physics of the `contact` mode, set once for the world: gravity (m/s²), and the friction, bounciness and drive lag every object starts from unless it sets its own (see [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode))"
-msgstr "**`gravity`**、**`friction`**、**`restitution`**、**`drive_tau`**：`contact` 模式的物理参数，对整个世界只设置一次：重力加速度（m/s²），以及每个对象未自行设置时采用的摩擦、弹性和驱动滞后（参见[物理属性与接触模式](configure_robots_obstacles.md#physical-properties-and-contact-mode)）"
-
-#: ../../source/usage/make_environment.md:242
-msgid "In `collision_mode: 'contact'` each object state also carries the readings of its contact sensor: `contact_force`, one {py:class}`~irsim.msg.ContactState` per contact under `contacts` (partner, point, normal, depth and force), and `contact_time` / `air_time`."
-msgstr "在 `collision_mode: 'contact'` 下，每个对象状态还携带其接触传感器的读数：`contact_force`、`contacts` 下每个接触一条 {py:class}`~irsim.msg.ContactState`（对方、接触点、法线、深度和力），以及 `contact_time` / `air_time`。"
+#: ../../source/usage/make_environment.md:243
+msgid "Both factories accept `kinematics` and `shape` dictionaries, `state` and `goal` lists, and optional `color`, `name` and `goal_threshold` values. Duplicate names raise `ValueError` when added. See [robot parameters](configure_robots_obstacles.md#important-parameters-explained) and {py:class}`~irsim.world.object_base.ObjectBase`."
+msgstr "两个创建方法都接受 `kinematics` 和 `shape` 字典、`state` 和 `goal` 列表，以及可选的 `color`、`name` 和 `goal_threshold`。添加时重名会引发 `ValueError`。详见[机器人参数](configure_robots_obstacles.md#important-parameters-explained)和 {py:class}`~irsim.world.object_base.ObjectBase`。"

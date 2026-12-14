@@ -1,28 +1,25 @@
 # Quick Start
 
-This example runs a differential-drive robot from a start pose to a goal. Before
-continuing, [install IR-SIM](install.rst) and verify that it imports successfully.
+After you [install IR-SIM](install.rst), save the following two files in the same directory.
 
-1. Create a Python file named `quick_start.py`:
+**`quick_start.py`**
 
 ```python
 import irsim
 
 env = irsim.make("robot_world.yaml")
-
-for _ in range(300):
-    env.step()
-    env.render()
-
-    if env.done():
-        break
-
-env.end()
+try:
+    for _ in range(300):
+        env.step()
+        env.render()
+        if env.done():
+            break
+    print("Goal reached:", env.robot.arrive)
+finally:
+    env.end()
 ```
 
-2. In the same directory, create `robot_world.yaml`:
-
-The YAML file describes the world and robot. Change these values later to customize the scene.
+**`robot_world.yaml`**
 
 ```yaml
 world:
@@ -43,13 +40,13 @@ robot:
     show_goal: true
 ```
 
-3. Run the Python file from that directory:
+Run the script from that directory.
 
 ```bash
 python quick_start.py
 ```
 
-Run the script and a window opens showing the differential-drive robot navigating from its start to the goal:
+The window shows a differential-drive robot moving from `(1, 1)` towards `(9, 9)`. The `dash` behavior steers directly towards the goal without avoiding obstacles.
 
 ```{image} https://raw.githubusercontent.com/IR-SIM/ir-sim-gifs/main/get_started/quick_start.gif
 :alt: Quick-start simulation: a differential-drive robot navigating to its goal
@@ -57,10 +54,7 @@ Run the script and a window opens showing the differential-drive robot navigatin
 :align: center
 ```
 
-The loop advances the simulation by `0.1` seconds per step, renders the latest
-state, and stops early when the environment reports that it is done. For a
-server or batch job, create the environment with `display=False` and omit the
-`env.render()` call.
+Each step advances the clock by 0.1 seconds, so the loop runs for up to 30 simulated seconds. To run without a window or figure, pass `headless=True` to `irsim.make()`. You can leave `env.render()` in the loop.
 
 ## Next steps
 

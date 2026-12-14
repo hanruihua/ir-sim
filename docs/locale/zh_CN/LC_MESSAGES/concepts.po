@@ -23,163 +23,68 @@ msgid "Concepts"
 msgstr "核心概念"
 
 #: ../../source/concepts.md:3
-msgid ""
-"This page explains the **mental model** behind IR-SIM: how the pieces fit "
-"together and why the API looks the way it does. Read it once; the {doc}`User "
-"Guide <usage/index>` then shows how to do specific tasks, and the {doc}"
-"`Configuration <yaml_config/index>` reference documents every key."
-msgstr ""
-"本页讲解 IR-SIM 背后的**思维模型**——各部分如何协作，以及 API 为何如此设计。建"
-"议先通读一遍；之后 {doc}`用户指南 <usage/index>` 会演示如何完成具体任务，而 "
-"{doc}`配置 <yaml_config/index>` 参考则记录了每一个配置键。"
-
-#: ../../source/concepts.md:5
-msgid "The big picture"
-msgstr "总体框架"
-
-#: ../../source/concepts.md:7
-msgid ""
-"A scene in IR-SIM is a **World** plus a set of **Objects** (robots and "
-"obstacles). Objects can carry **sensors** and be driven by **behaviors**. "
-"You describe the whole scene declaratively in YAML, create it with "
-"`irsim.make()`, and advance it one time step at a time."
-msgstr ""
-"IR-SIM 中的一个场景由一个**世界**（World）和一组**对象**（机器人与障碍物）组"
-"成。对象可以携带**传感器**，并由**行为**驱动。你以声明式的方式在 YAML 中描述"
-"整个场景，用 `irsim.make()` 创建它，然后逐个时间步推进。"
+msgid "`irsim.make()` reads the `world`, `robot` and `obstacle` blocks from a [YAML scene](yaml_config/configuration.md). It builds a `World` and its objects inside an environment (`EnvBase`). You can reuse the same file across experiments."
+msgstr "`irsim.make()` 读取 [YAML 场景](yaml_config/configuration.md)中的 `world`、`robot` 和 `obstacle` 配置块，在仿真环境（`EnvBase`）中创建 `World` 和各个对象。不同实验可以复用同一份配置。"
 
 #: ../../source/concepts.md:26
 msgid "The environment"
 msgstr "环境"
 
-#: ../../source/concepts.md:28
-msgid ""
-"The **environment** (`EnvBase`) is the object you interact with. It owns the "
-"world and every object, and it exposes the simulation **lifecycle**:"
-msgstr ""
-"**环境**（`EnvBase`）是你直接交互的对象。它拥有世界和每一个对象，并暴露仿真的"
-"**生命周期**："
+#: ../../source/concepts.md:16
+msgid "In a typical [simulation loop](usage/make_environment.md), call these methods in order."
+msgstr "在典型的[仿真循环](usage/make_environment.md)中，依次调用以下方法。"
 
-#: ../../source/concepts.md:30
-msgid "**`make()`**: parse the YAML scenario and build the world and objects."
-msgstr "**`make()`** —— 解析 YAML 场景并构建世界与对象。"
+#: ../../source/concepts.md:18
+msgid "`env.step()` applies actions or behaviors, moves objects, updates sensors, advances the clock and fog map, then checks arrival and collisions."
+msgstr "`env.step()` 执行动作或行为，移动对象，更新传感器，推进时钟并更新迷雾地图，最后检查目标到达和碰撞状态。"
 
-#: ../../source/concepts.md:31
-msgid ""
-"**`step()`**: advance every object by one time step: resolve external "
-"actions or behaviors, integrate object states and geometry, refresh sensors, "
-"advance the world clock and fog map, then update arrival and collision "
-"status."
-msgstr ""
-"**`step()`** —— 将每个对象推进一个时间步：解析外部动作或行为，积分对象状态并"
-"更新几何形状，刷新传感器，推进世界时钟与迷雾地图，最后更新到达和碰撞状态。"
+#: ../../source/concepts.md:19
+msgid "`env.render()` draws the scene when a frame is due."
+msgstr "`env.render()` 在到达采样时刻时绘制场景。"
 
-#: ../../source/concepts.md:32
-msgid "**`render()`**: draw the current state with Matplotlib."
-msgstr "**`render()`** —— 用 Matplotlib 绘制当前状态。"
+#: ../../source/concepts.md:20
+msgid "`env.done()` tells you whether every robot has arrived or stopped. Check `robot.arrive` to distinguish success from a stop."
+msgstr "`env.done()` 检查每个机器人是否都已到达目标或停止。通过 `robot.arrive` 判断机器人是否成功到达目标。"
 
-#: ../../source/concepts.md:33
-msgid ""
-"**`done()`**: report whether a terminal condition has been reached (e.g. all "
-"robots arrived, or a collision)."
-msgstr ""
-"**`done()`** —— 报告是否达到终止条件（例如所有机器人到达目标，或发生碰撞）。"
+#: ../../source/concepts.md:22
+msgid "Repeat until the run ends, then call `env.end()` to save any requested animation and release resources."
+msgstr "重复上述步骤，直到仿真结束。最后调用 `env.end()` 保存已启用录制的动画并释放资源。"
 
-#: ../../source/concepts.md:34
-msgid ""
-"**`reset()` / `reload()`**: restore objects to their initial states, or "
-"rebuild the scene from YAML."
-msgstr ""
-"**`reset()` / `reload()`** —— 将对象恢复到初始状态，或从 YAML 重新构建场景。"
-
-#: ../../source/concepts.md:35
-msgid ""
-"**`end()`**: close the window and release resources (and write the animation "
-"if `save_ani=True`)."
-msgstr "**`end()`** —— 关闭窗口并释放资源（若 `save_ani=True` 则写出动画）。"
-
-#: ../../source/concepts.md:37
-msgid "This `step → render → done` loop is the heart of every IR-SIM program."
-msgstr "这个 `step → render → done` 循环是每个 IR-SIM 程序的核心。"
+#: ../../source/concepts.md:24
+msgid "Between runs, `env.reset()` restores initial states and `env.reload()` rereads the YAML file."
+msgstr "两次运行之间，`env.reset()` 恢复初始状态，`env.reload()` 重新读取 YAML。"
 
 #: ../../source/concepts.md:39
 msgid "The world"
 msgstr "世界"
 
-#: ../../source/concepts.md:41
-msgid ""
-"The **World** holds the global state that objects live in: the size "
-"(`width`, `height`), the clock (`step_time` for physics, `sample_time` for "
-"rendering), the coordinate frame (`offset`), an optional **obstacle map** "
-"(an occupancy grid), and the **collision detector**. Collision checking uses "
-"[Shapely](https://shapely.readthedocs.io/) geometry with a spatial index, so "
-"it scales to many objects."
-msgstr ""
-"**世界**（World）保存着对象所处的全局状态：尺寸（`width`、`height`）、时钟"
-"（用于物理的 `step_time` 与用于渲染的 `sample_time`）、坐标系（`offset`）、可"
-"选的**障碍物地图**（占据栅格），以及**碰撞检测器**。碰撞检测使用 [Shapely]"
-"(https://shapely.readthedocs.io/) 几何与空间索引，因此可扩展到大量对象。"
+#: ../../source/concepts.md:26
+msgid "The `world` block sets the size (`width`, `height`), origin (`offset`), optional occupancy grid (`obstacle_map`) and collision response (`collision_mode`). The clock advances by `step_time` seconds per step. Set `sample_time` to draw frames less often."
+msgstr "`world` 配置世界尺寸（`width`、`height`）、原点（`offset`）、可选的占据栅格地图（`obstacle_map`）和碰撞处理方式（`collision_mode`）。每步推进 `step_time` 秒。增大 `sample_time` 可降低绘制频率。"
+
+#: ../../source/concepts.md:30
+msgid "IR-SIM uses [Shapely](https://shapely.readthedocs.io/) geometry and a spatial index to find nearby objects for collision checks."
+msgstr "IR-SIM 使用 [Shapely](https://shapely.readthedocs.io/) 几何图形和空间索引查找附近对象，进行碰撞检测。"
 
 #: ../../source/concepts.md:43
 msgid "Objects: robots and obstacles"
 msgstr "对象：机器人与障碍物"
 
-#: ../../source/concepts.md:45
-msgid ""
-"Everything placed in the scene is an **object**. Robots and obstacles share "
-"the same machinery; the difference is mostly their *role* and whether they "
-"are actively controlled. Each object has:"
-msgstr ""
-"场景中放置的一切都是**对象**。机器人和障碍物共享同一套机制——区别主要在于它们"
-"的*角色*以及是否被主动控制。每个对象都有："
+#: ../../source/concepts.md:30
+msgid "Robots and obstacles share the same state, shape and motion models. Their roles determine which objects receive robot commands by default and which count towards `env.done()`."
+msgstr "机器人和障碍物共用相同的状态、形状和运动模型。对象的角色决定它是否默认接收机器人控制指令，以及是否参与 `env.done()` 的判断。"
 
-#: ../../source/concepts.md:47
-msgid ""
-"**State**: its pose, stored as a column vector. Differential and "
-"omnidirectional models use `[x, y, theta]`; Ackermann models add steering "
-"angle as `[x, y, theta, steer]`. This is what `step()` integrates and what "
-"sensors and collisions are computed from."
-msgstr ""
-"**状态** —— 对象的位姿，以列向量存储。差速与全向模型使用 `[x, y, theta]`；阿"
-"克曼模型增加转向角，使用 `[x, y, theta, steer]`。这正是 `step()` 所积分的量，"
-"也是传感器与碰撞计算的依据。"
-
-#: ../../source/concepts.md:48
-msgid ""
-"**Kinematics**: how a velocity command turns into motion: `diff` "
-"(differential drive), `omni` (omnidirectional), `omni_angular`, or `acker` "
-"(Ackermann / car-like). An object with no kinematics is *static*."
-msgstr ""
-"**运动学** —— 速度指令如何转化为运动：`diff`（差速驱动）、`omni`（全向）、"
-"`omni_angular` 或 `acker`（阿克曼 / 类汽车）。没有运动学的对象即为*静态*对"
-"象。"
-
-#: ../../source/concepts.md:49
-msgid ""
-"**Shape**: `circle`, `rectangle`, `polygon`, or `linestring`, used for both "
-"collision and drawing."
-msgstr ""
-"**形状** —— `circle`、`rectangle`、`polygon` 或 `linestring`，同时用于碰撞与"
-"绘制。"
-
-#: ../../source/concepts.md:50
-msgid ""
-"**Goal**: an optional target pose; arrival is detected within a distance "
-"threshold."
-msgstr "**目标** —— 可选的目标位姿；在一定距离阈值内即判定为到达。"
+#: ../../source/concepts.md:32
+msgid "The shape defines the footprint for drawing and collision checks. Choose `circle`, `rectangle`, `polygon` or `linestring`, or use `compound` to fix several parts to one object. Objects without kinematics are static by default. Give one a finite `mass` to let robots push it in `contact` mode."
+msgstr "形状决定绘图和碰撞检测使用的轮廓。可选 `circle`、`rectangle`、`polygon` 或 `linestring`，也可用 `compound` 将多个部件固定在同一对象上。未配置运动学的对象默认为静态。为其设置有限的 `mass` 后，机器人可在 `contact` 模式下推动它。"
 
 #: ../../source/concepts.md:52
 msgid "State and action conventions"
 msgstr "状态与动作约定"
 
-#: ../../source/concepts.md:54
-msgid ""
-"YAML expresses states and velocities as flat lists. Inside Python, IR-SIM "
-"stores them as column arrays. The meaning of an action depends on the "
-"kinematics model:"
-msgstr ""
-"YAML 使用一维列表表示状态和速度；在 Python 内部，IR-SIM 将它们存储为列数组。"
-"动作的含义取决于运动学模型："
+#: ../../source/concepts.md:36
+msgid "Write states and actions as lists in YAML. Python stores them as column arrays. Positions are in metres, angles in radians and rates in metres or radians per second."
+msgstr "在 YAML 中用列表表示状态和动作。Python 中采用列向量。位置以米为单位，角度以弧度为单位，线速度和角速度分别以米每秒和弧度每秒为单位。"
 
 #: ../../source/concepts.md:0
 msgid "Kinematics"
@@ -190,8 +95,8 @@ msgid "State"
 msgstr "状态"
 
 #: ../../source/concepts.md:0
-msgid "Action / velocity"
-msgstr "动作 / 速度"
+msgid "Action"
+msgstr "动作"
 
 #: ../../source/concepts.md:0
 msgid "`diff`"
@@ -202,16 +107,16 @@ msgid "`[x, y, theta]`"
 msgstr "`[x, y, theta]`"
 
 #: ../../source/concepts.md:0
-msgid "`[linear, angular]`"
-msgstr "`[linear, angular]`"
+msgid "`[linear, yaw_rate]`"
+msgstr "`[linear, yaw_rate]`"
 
 #: ../../source/concepts.md:0
 msgid "`omni`"
 msgstr "`omni`"
 
 #: ../../source/concepts.md:0
-msgid "Body-frame `[forward, lateral]`; `theta` is preserved"
-msgstr "机体坐标系 `[forward, lateral]`；`theta` 保持不变"
+msgid "Body-frame `[forward, lateral]` with fixed heading"
+msgstr "机体坐标系下的 `[forward, lateral]`，朝向不变"
 
 #: ../../source/concepts.md:0
 msgid "`omni_angular`"
@@ -230,90 +135,49 @@ msgid "`[x, y, theta, steer]`"
 msgstr "`[x, y, theta, steer]`"
 
 #: ../../source/concepts.md:0
-msgid ""
-"`[linear, steer]` in `steer` mode, or `[linear, angular]` in `angular` mode"
-msgstr ""
-"在 `steer` 模式下为 `[linear, steer]`，在 `angular` 模式下为 `[linear, "
-"angular]`"
+msgid "`[linear, steering_angle]` in `steer` mode or `[linear, steering_rate]` in `angular` mode"
+msgstr "`steer` 模式使用 `[linear, steering_angle]`，`angular` 模式使用 `[linear, steering_rate]`"
 
-#: ../../source/concepts.md:64
-msgid ""
-"Positions are measured in metres, angles in radians, linear velocities in "
-"metres per second, and angular velocities in radians per second. See {doc}"
-"`Configure robots and obstacles <usage/configure_robots_obstacles>` for "
-"configuration examples and velocity limits."
-msgstr ""
-"位置单位为米，角度单位为弧度，线速度单位为米每秒，角速度单位为弧度每秒。配置"
-"示例和速度限制请参见 {doc}`配置机器人和障碍物 <usage/"
-"configure_robots_obstacles>`。"
+#: ../../source/concepts.md:49
+msgid "See [Configure robots and obstacles](usage/configure_robots_obstacles.md) for examples and the YAML reference for {ref}`velocity limits <p-o-vel-min>`."
+msgstr "配置示例见[配置机器人与障碍物](usage/configure_robots_obstacles.md)，速度范围见 YAML 参考中的{ref}`速度限制 <p-o-vel-min>`。"
 
 #: ../../source/concepts.md:69
 msgid "Behaviors: deciding what to do"
 msgstr "行为：决定要做什么"
 
-#: ../../source/concepts.md:71
-msgid ""
-"A **behavior** maps an object's state (and, for reactive ones, its "
-"neighbours) to a velocity command on every step. The built-ins are `dash` "
-"(head straight to the goal), `rvo` (reciprocal velocity obstacles), and "
-"`sfm` (social force model), plus the group behavior `orca` (optimal "
-"reciprocal collision avoidance). You don't have to use a behavior at all; "
-"instead, drive an object yourself by passing a command to "
-"`env.step(action)`, or {doc}`register your own behavior <usage/"
-"configure_behavior>`."
-msgstr ""
-"**行为**在每一步将对象的状态（对于反应式行为，还包括其邻居）映射为速度指令。"
-"内置行为有 `dash`（直奔目标）、`rvo`（互惠速度障碍）和 `sfm`（社会力模型），"
-"以及群体行为 `orca`（最优互惠避碰）。你也完全可以不使用行为——通过向 "
-"`env.step(action)` 传入指令来自行驱动对象，或 {doc}`注册自定义行为 <usage/"
-"configure_behavior>`。"
+#: ../../source/concepts.md:53
+msgid "A behavior generates a command at each step. `dash` drives towards a goal without avoiding obstacles. `rvo` (reciprocal velocity obstacles) and `sfm` (social force model) account for nearby objects. Groups can use `orca` (optimal reciprocal collision avoidance) or `sfm`. You can also pass commands to `env.step(action)` or [register a behavior](usage/configure_behavior.md)."
+msgstr "行为在每一步生成控制指令。`dash` 直接驶向目标，不会主动避障。`rvo`（互惠速度障碍法）和 `sfm`（社会力模型）会考虑附近的对象。群组可使用 `orca`（最优互惠避碰）或 `sfm`。也可通过 `env.step(action)` 传入指令，或[注册自定义行为](usage/configure_behavior.md)。"
 
 #: ../../source/concepts.md:73
 msgid "Sensors: perceiving the world"
 msgstr "传感器：感知世界"
 
-#: ../../source/concepts.md:75
-msgid "**Sensors** are attached to objects and produce measurements from the world each step: a 2D LiDAR, a 2D FMCW LiDAR (range *and* per-beam radial velocity), a contact sensor (partners, forces and contact time in the `contact` collision mode), and a field-of-view detector. Sensors are refreshed **after** objects move, so a reading always reflects the latest world state."
-msgstr "**传感器**附着在对象上，每一步从世界产生测量：2D 激光雷达、2D FMCW 激光雷达（距离*以及*每束的径向速度）、接触传感器（`contact` 碰撞模式下的接触对象、力与接触时间）和视场检测器。传感器在对象移动**之后**刷新，因此读数始终反映最新的世界状态。"
+#: ../../source/concepts.md:53
+msgid "IR-SIM updates sensors after moving all objects. A 2D LiDAR measures range. An FMCW LiDAR also measures radial velocity per beam. In `contact` mode, `obj.contact` reports contact partners, forces and duration."
+msgstr "所有对象移动后，IR-SIM 更新传感器。二维激光雷达测量距离，FMCW 激光雷达还测量每束激光对应的径向速度。在 `contact` 模式下，`obj.contact` 提供接触对象、接触力和接触时长。"
 
-#: ../../source/concepts.md:77
-msgid "From YAML to a running scene"
-msgstr "从 YAML 到运行的场景"
-
-#: ../../source/concepts.md:79
-msgid ""
-"IR-SIM is **declarative**. The `world`, `robot`, and `obstacle` blocks in "
-"your YAML are turned into `World` and object instances by an internal "
-"factory, which is why you rarely write imperative setup code. You *describe* "
-"the scene and IR-SIM builds it, so the same scenario file can be shared, "
-"version-controlled, and reused across experiments. The {doc}`Configuration "
-"<yaml_config/configuration>` reference documents every available key."
-msgstr ""
-"IR-SIM 是**声明式**的。YAML 中的 `world`、`robot` 与 `obstacle` 块由内部工厂"
-"转化为 `World` 与对象实例——因此你很少需要编写命令式的初始化代码。你*描述*场"
-"景，IR-SIM 负责构建，于是同一个场景文件可以被共享、纳入版本控制，并在不同实验"
-"间复用。{doc}`配置 <yaml_config/configuration>` 参考记录了每一个可用的配置"
-"键。"
+#: ../../source/concepts.md:59
+msgid "Use `obj.get_fov_detected_objects()` to list objects in the [field of view](usage/configure_sensor.md). Set `fov` in radians and `fov_radius` in metres, or use the LiDAR angle and range defaults."
+msgstr "使用 `obj.get_fov_detected_objects()` 获取[视野](usage/configure_sensor.md)内的对象。`fov` 以弧度为单位，`fov_radius` 以米为单位，也可沿用激光雷达的角度范围和量程。"
 
 #: ../../source/concepts.md:81
 msgid "Where to go next"
 msgstr "下一步去哪里"
 
-#: ../../source/concepts.md:83
-msgid ""
-"{doc}`Getting Started <get_started/index>`: install IR-SIM and run your "
-"first scene."
-msgstr ""
-"{doc}`快速开始 <get_started/index>` —— 安装 IR-SIM 并运行你的第一个场景。"
+#: ../../source/concepts.md:57
+msgid "{doc}`Getting Started <get_started/index>`"
+msgstr "{doc}`快速入门 <get_started/index>`"
 
-#: ../../source/concepts.md:84
-msgid "{doc}`User Guide <usage/index>`: task-focused how-to guides."
-msgstr "{doc}`用户指南 <usage/index>` —— 以任务为导向的操作指南。"
+#: ../../source/concepts.md:58
+msgid "{doc}`User Guide <usage/index>`"
+msgstr "{doc}`用户指南 <usage/index>`"
 
-#: ../../source/concepts.md:85
-msgid "{doc}`Configuration <yaml_config/configuration>`: the full YAML schema."
-msgstr "{doc}`配置 <yaml_config/configuration>` —— 完整的 YAML 模式。"
+#: ../../source/concepts.md:59
+msgid "{doc}`Configuration <yaml_config/configuration>`"
+msgstr "{doc}`配置参考 <yaml_config/configuration>`"
 
-#: ../../source/concepts.md:86
-msgid "{doc}`API Reference <api/index>`: classes and methods."
-msgstr "{doc}`API 参考 <api/index>` —— 类与方法。"
+#: ../../source/concepts.md:60
+msgid "{doc}`API Reference <api/index>`"
+msgstr "{doc}`API 参考 <api/index>`"

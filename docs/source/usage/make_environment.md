@@ -1,59 +1,36 @@
 # Make Environment
 
-An IR-SIM simulation is created from a YAML scenario file with `irsim.make()` and driven by a short Python loop (`env.step()` → `env.render()` → `env.done()`). This page covers building the environment, the core loop, status control, and dynamic object management. For running several scenarios at once, see [Multiple environments](multiple_environments.md).
+## Basic simulation loop
 
-## Python script and YAML configuration file
-
-To start the simulation, you need to create an environment. The environment is a container for all the objects in the simulation. It is also responsible for updating the state of the simulation at each time step.
+Save the YAML as `basic_world.yaml` beside your Python script. The robot uses `dash` to drive towards its goal. The loop ends when the robot arrives, stops or reaches the 300-step limit.
 
 ::::{tab-set}
 :::{tab-item} Python Script
-
-Create your environment with a simple Python script:
 
 ```python
 import irsim
 
 env = irsim.make("basic_world.yaml")
+try:
+    for _ in range(300):
+        env.step()
+        env.render()
+        if env.done():
+            break
+    print("Goal reached:", env.robot.arrive)
+finally:
+    env.end()
 ```
-The `make` function creates an environment from a configuration file. Supported parameters include:
-
-- **`world_name`** (str, optional): Path to the world YAML configuration file
-- **`projection`** (str, optional): Projection type ("3d" for 3D environment, None for 2D)
-- **`step_mode`** (`"internal"` or `"external"`, optional): Overrides
-  `world.step_mode` for this environment. If omitted, the YAML value is used.
-- **`display`** (bool): Whether to display the environment visualization (default: True)
-- **`save_ani`** (bool): Whether to save the simulation as an animation (default: False)
-- **`log_level`** (str): Logging level for the environment (default: "INFO")
-- **`log_file`** (str, optional): Path of this environment's log file (default: `None`, so file logging is disabled). Every environment owns its own console and optional file sinks, so creating a second environment does not change the first one's logging.
-- **`seed`** (int, optional): Seed for IR-SIM's project RNG. If provided,
-  random elements produced by IR-SIM become reproducible. If omitted/``None``,
-  a new unseeded generator is used (non-reproducible). Custom extensions using
-  ``np.random`` or Python ``random`` should either switch to IR-SIM's RNG or be
-  seeded separately.
-
-For more details, see the {py:class}`~irsim.env.env_base.EnvBase` class documentation.
 :::
 
 :::{tab-item} YAML Configuration
 
-Define a minimal running world in a YAML file (`basic_world.yaml`):
-
 ```yaml
 world:
-  height: 10  # the height of the world (meters)
-  width: 10   # the width of the world (meters)
-  step_time: 0.1  # simulation time step (seconds) - 10Hz
-  sample_time: 0.1  # rendering frequency (seconds) - 10Hz
-  offset: [0, 0] # the offset of the world origin [x, y]
-  step_mode: 'internal' # state advancement: 'internal' or 'external'
-  control_mode: 'auto' # control mode: 'auto', 'keyboard'
-  collision_mode: 'stop' # collision behavior: 'stop', 'unobstructed', 'unobstructed_obstacles', 'contact'
-  gravity: 9.81 # contact mode physics: gravity, default friction, restitution and drive lag of objects
-  friction: 0.5
-  restitution: 0.0
-  drive_tau: 0.0
-  obstacle_map: null # path to obstacle map file (optional)
+  height: 10
+  width: 10
+  step_time: 0.1
+  sample_time: 0.5
 
 robot:
   kinematics: {name: diff}
@@ -65,8 +42,6 @@ robot:
     show_trajectory: true
     show_goal: true
 ```
-
-The configuration file defines the world and the robot that the main loop advances from its start to its goal.
 :::
 
 :::{tab-item} Demonstration
@@ -79,338 +54,191 @@ The configuration file defines the world and the robot that the main loop advanc
 :::
 ::::
 
-## Important Parameters Explanation 
+Each `env.step()` advances the clock by `step_time` seconds. Call `env.render()` every step. With the settings above, it draws a frame every five steps (0.5 simulated seconds). By default, `sample_time` equals `step_time`. Choose a whole multiple of `step_time` for predictable frame spacing.
 
-### World Configuration
+`env.render(interval=0.05)` pauses the GUI for 0.05 seconds per displayed frame. The simulation clock still advances by `step_time`. Call `env.end()` or its alias `env.close()` to finish recording and release resources.
 
-- **`world`**: Main section that defines the simulation environment properties
-- **`height`** and **`width`**: Specify the size of the simulation world in meters
-- **`step_time`**: Controls simulation accuracy and speed (smaller = more accurate, slower)
-- **`sample_time`**: Controls rendering frequency (larger = faster simulation, less smooth visualization)
-- **`offset`**: Shifts the world coordinate system origin [x, y] in meters
-- **`step_mode`**: Determines who advances object states
-  - `'internal'`: IR-SIM integrates states from actions or configured behaviors
-  - `'external'`: External code supplies states; IR-SIM synchronizes derived data
-- **`control_mode`**: Determines how the simulation is controlled
-  - `'auto'`: Automatic simulation execution
-  - `'keyboard'`: Manual keyboard control
-- **`collision_mode`**: Defines collision detection behavior
-  - `'stop'`: Stop simulation when collision occurs (default)
-  - `'unobstructed'`: Ignore all collisions
-  - `'unobstructed_obstacles'`: Ignore only obstacle collisions
-  - `'contact'`: Resolve overlaps as rigid-body contacts with `mass`, `friction`, `inertia` and `restitution` instead of stopping, so robots push boxes, stall against heavy ones and turn them (see [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode))
-- **`gravity`**, **`friction`**, **`restitution`**, **`drive_tau`**: Physics of the `contact` mode, set once for the world: gravity (m/s²), and the friction, bounciness and drive lag every object starts from unless it sets its own (see [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode))
-- **`obstacle_map`**: Optional. Path to an obstacle map image, or a generator spec (e.g. `{ name: perlin, ... }`). See [Configure grid map](configure_grid_map).
+## Environment options
 
-### Performance Considerations
+Use `irsim.make("basic_world.yaml")` for an interactive window, `headless=True` for batch runs, or `display=False, save_ani=True` for [offscreen recording](save_animation.md). Keep calling `env.render()` when recording.
 
-- **Smaller `step_time`**: More accurate physics but slower simulation
-- **Larger `sample_time`**: Faster simulation but less smooth visualization  
-- **World size**: Larger worlds require more computational resources
+### Python options for `irsim.make()`
 
-```{tip}
-You can use `sample_time` to control the rendering frequency and accelerate the simulation speed. The default value of `sample_time` is the same as `step_time`.
-```
+| Argument | Default | Effect |
+| --- | --- | --- |
+| `world_name` | `None` | YAML path. When omitted, `demo.py` looks for `demo.yaml`. |
+| `projection` | `None` | Start in 2D or pass `"3d"` for a 3D view. |
+| `step_mode` | `None` | Use the YAML setting or override it with `"internal"` or `"external"`. |
+| `display` | `True` | Set to `False` to hide the window while keeping the figure. |
+| `headless` | `False` | Skip the figure and input controls. Rendering, drawing and saving have no effect. `disable_all_plot` is an alias. |
+| `save_ani` | `False` | Capture frames on `env.render()` and save the animation on `env.end()`. |
+| `seed` | `None` | Pass an integer to give this environment its own random generator. Unseeded environments share one. |
+| `log_level` | `"INFO"` | Set the minimum log level, for example `"WARNING"`. |
+| `log_file` | `None` | Log to the console only by default. Give each environment its own file path to separate logs. |
 
-For more detailed parameter information, see the [YAML Configuration](../yaml_config/configuration.md) reference.
+:::{dropdown} Display backends and output folders
+Offscreen rendering selects Matplotlib's Agg backend when no figure is open. An existing GUI window keeps its backend. For interactive use, IR-SIM looks for a GUI backend if PyCharm or Jupyter supplies a static one. If none loads, check the startup warning for the missing package.
 
-:::{tip}
-**Automatic Configuration Detection**: The default YAML configuration file has the same name as your Python script. For example, if you create a script named `test.py`, IR-SIM automatically looks for `test.yaml` in the same directory.
-
-```python
-import irsim
-
-# Automatically uses 'test.yaml' if this file is 'test.py'
-env = irsim.make()
-```
-
-This feature simplifies development by eliminating the need to specify configuration files explicitly.
+Figures and animations go into `figure/` and `animation/` beside the script, or under the working directory in a notebook or interactive session.
 :::
 
-## Basic Simulation Loop
+### YAML settings under `world`
 
-After creating an environment, you'll typically run a simulation loop:
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `width`, `height` | `10` each | World dimensions in metres. |
+| `offset` | `[0, 0]` | Coordinates of the lower-left corner in metres. |
+| `step_time` | `0.1` | Simulated seconds per step. Smaller values give finer motion updates and require more steps. |
+| `sample_time` | `step_time` | Simulated seconds between frames. Increase it to draw fewer frames while sensors still update every step. |
+| `step_mode` | `internal` | Integrate commands or use `external` to supply states. |
+| `control_mode` | `auto` | Use behaviors or commands, or select `keyboard` for [manual control](configure_keyboard_Mouse_control.md). |
+| `collision_mode` | `stop` | Choose [how objects respond to collisions](#check-why-the-run-ended). |
+| `obstacle_map` | `null` | Load a [grid map](configure_grid_map.md) from an image or generator such as `perlin`. |
 
-```python
-import irsim
+In `contact` mode, `gravity` (9.81 m/s²), `friction` (0.5), `restitution` (0) and `drive_tau` (0 s) set the [physics defaults](configure_robots_obstacles.md#physical-properties-and-contact-mode).
 
-env = irsim.make("config.yaml")
+See {py:class}`~irsim.env.env_base.EnvBase` for all options and [Multiple environments](multiple_environments.md) for running several scenes together.
 
-# Main simulation loop
-for i in range(1000):
-    env.step()  # Update simulation state
-    env.render(0.05)  # Render with 0.05 second interval (20Hz)
+## Internal and external step modes
 
-    if env.done():  # Check if simulation should end
-        break
+### Drive robots with commands
 
-env.end()  # Clean up resources
-```
+In the default `internal` mode, `env.step()` uses configured behaviors. Pass an action to control a robot yourself. The [kinematics model](configure_robots_obstacles.md) determines the command format.
 
-### Core Methods Explained
+- `env.step([1.0, 0.5])` commands the first robot.
+- `env.step(action, action_id=2)` targets object ID `2`. You can also pass a name.
+- `env.step([a0, a1])` assigns actions in robot order.
+- `env.step([a0, a3], action_id=[0, 3])` pairs actions with IDs.
+- `env.step({"robot_0": a0, "robot_3": a3})` selects robots by name.
 
-- **`env.step()`**: Advances the simulation by one time step
-- **`env.render(interval)`**: Updates the visualization with specified time interval between frames
-- **`env.done()`**: Returns `True` if simulation completion conditions are met
-- **`env.reset(random=False)`**: Restores objects to their initial states. With `random=True`, rebuilds the world from the cached YAML parse so any randomized elements (e.g. `distribution: random`, random shape generators) are re-sampled from the current RNG state. Use it together with `irsim.util.random.set_seed(seed)` for reproducible fresh scenes. The YAML file on disk is **not** re-read; to pick up on-disk edits, use `env.reload()` instead.
-- **`env.refresh()`**: Refreshes state-derived attributes (geometry, sensor readings, collision tree, and status) without advancing the simulation. Useful after mutating object states directly (e.g. `robot.set_state(...)`) when you need sensor readings and collision flags brought up to date before the next `env.step()`. Lidar scans and collision checks you run yourself already see the moved objects: the collision tree is rebuilt at its next query after any object moves.
-- **`env.reload(world_name=None)`**: Re-parses the YAML file (optionally a different one) and rebuilds world/objects.
-- **`env.get_msg()`**: Captures a dependency-free snapshot of the world.
-- **`env.receive_msg(...)`**: Applies external odometry to IR-SIM objects and refreshes their derived state.
-- **`env.end()`**: Properly closes the environment and releases resources
-- **`env.close()`**: Alias for `env.end()`, provided for [Gym](https://gymnasium.farama.org/)-style API compatibility
+Extra actions produce a warning. Unknown IDs or names raise `ValueError`. IR-SIM moves all objects before updating sensors, so each sensor sees the same scene.
 
-::::{tip}
-Update order
+:::{dropdown} Action formats and manual sensor updates
+A single `action` can be a list, tuple or NumPy array. Use `obj.id` for `action_id`. Robots normally receive the first IDs. With several actions and one starting ID, assignment continues in object order.
 
-The environment advances all objects first, then updates all sensors. This two-phase update ensures sensors read the latest world state consistently. If you step objects manually, either pass `sensor_step=True` to `ObjectBase.step(...)` or call `obj.sensor_step()` after updating states.
-::::
-
-### Headless Mode for Batch Training
-
-Pass `headless=True` to run without any figure, window, or keyboard/mouse control. Environment creation is several times cheaper and nothing is left behind when an environment is discarded, which matters when a training loop creates many environments; `render()`, the drawing helpers, and `save_figure()` become no-ops so the same script runs unchanged:
-
-```python
-env = irsim.make("config.yaml", headless=True)
-```
-
-`disable_all_plot=True` is kept as an alias. To render offscreen while still saving animations or figures, use `display=False` instead. Offscreen rendering switches the process to the Agg backend only while no figure is open; once another environment has a window, the backend is left alone so that window keeps working. A displayed environment opens its window through the GUI backend Matplotlib finds, replacing the still-image backends of PyCharm SciView and Jupyter. When no GUI toolkit loads, as on a Linux Python without Tk, `irsim.make()` warns with the package to install. Figures and animations are saved under `figure/` and `animation/` next to the running script, or under the current working directory when there is no script, as in a REPL or notebook.
-
-### Internal and External Step Modes
-
-The default `internal` mode preserves the normal IR-SIM loop. Actions may be
-provided explicitly, or omitted so configured behaviors generate them:
-
-```python
-env = irsim.make("config.yaml")
-env.step(action=[1.0, 0.0], action_id=0)
-```
-
-Actions follow the usual single- and multi-agent conventions:
-
-- `env.step([1.0, 0.5])` applies one action (a list, tuple, or ndarray) to the first robot.
-- `env.step(action, action_id=2)` targets the object with id `2` (`obj.id`; robots are created first, so ids `0..n-1` are the robots). A name such as `"robot_2"` works as well.
-- `env.step([a0, a1, a2])` applies one action per robot in order, or from `action_id` onward.
-- `env.step(actions, action_id=[0, 3])` pairs each action with the given id.
-- `env.step({"robot_0": a0, "robot_3": a3})` takes a dict keyed by robot name.
-
-Surplus actions are dropped with a warning; an unknown id or name raises `ValueError`.
-
-In `external` mode, another simulator or system owns the state update. Supply
-the new state and velocity first, then call `env.step()` without an action:
-
-```python
-env = irsim.make("config.yaml", step_mode="external")
-robot = env.robot
-
-while not env.done():
-    state, velocity = external_system.read_robot()
-    robot.set_state(state)
-    robot.set_velocity(velocity)
-    env.step()
-```
-
-The external step does not execute IR-SIM kinematics or behaviors. It refreshes
-all object geometries from one state snapshot, rebuilds the collision index,
-updates sensors and status, records trajectories, and advances the world clock.
-Passing `action` to `env.step()` in this mode raises `ValueError`, preventing
-accidental mixing of internal and external state advancement.
-## Exchange simulation messages
-
-Use `env.get_msg()` when a controller, logger, bridge, or learning pipeline needs one consistent snapshot of the simulator. The returned {py:class}`~irsim.msg.WorldState` groups each object's data under conventional ROS topic names: `robot.odom` is a {py:class}`~irsim.msg.Odometry` message and `robot.scan` is its primary {py:class}`~irsim.msg.LaserScan` message.
-
-```python
-msg = env.get_msg()
-
-print(msg.header.seq)  # simulation step count
-print(msg.header.stamp)  # simulation time in seconds
-robot = msg.robots[0]
-
-print(robot.odom.pose.pose.position.x)
-print(robot.odom.twist.twist.linear.x)
-
-if robot.scan is not None:
-    print(robot.scan.ranges)
-
-payload = msg.to_dict()  # JSON-compatible lists and scalar values
-```
-
-Message types expose a stable logical `ros_type` hint, for example `robot.odom.ros_type == "nav_msgs/Odometry"`. Its slash form is retained for compatibility and does not select ROS 1. The bridge chooses the native ROS 1 or ROS 2 class and converts IR-SIM's floating-point timestamp and sequence number to the corresponding Header layout. The `scans` list contains every LiDAR reading, and `scan` aliases its first item as the primary reading.
-
-{py:class}`~irsim.msg.LaserScan` contains only the shared `sensor_msgs/LaserScan` data fields; when intensity data is unavailable, `intensities` is an empty array. Its angle metadata describes the nominal beam directions; when angle noise is enabled, the actual cast directions are jittered. Because IR-SIM evaluates all beams from one geometry snapshot, `time_increment` is zero; `scan_time` is the configured interval between scans. IR-SIM-specific measurements such as Cartesian target velocity, FMCW radial velocity, and validity remain available from `sensor.get_scan()` or `env.get_lidar_scan()`. By default `ranges` are the sensor's own finite values, `range_max` for a miss, so snapshots used for learning are unchanged; `env.get_msg(use_inf=True)` maps beams without a usable return per REP 117, as Gazebo publishes them: `+inf` when nothing came back within `range_max` and `-inf` when the return was inside `range_min`.
-
-In `collision_mode: 'contact'` each object state also carries the readings of its contact sensor: `contact_force`, one {py:class}`~irsim.msg.ContactState` per contact under `contacts` (partner, point, normal, depth and force), and `contact_time` / `air_time`.
-
-Odometry and scan messages use conventional `world`, `base_link`, and sensor frame names. A ROS bridge remains responsible for publishing the corresponding `/tf`, `/tf_static`, and `/clock` messages.
-
-Messages are point-in-time copies: later calls to `env.step()` or object setters do not mutate a message you already captured. The message classes are dependency-free and do not require ROS; a ROS bridge can map them to native ROS messages at its boundary.
-
-Use `env.receive_msg(...)` to drive IR-SIM from another simulator or a ROS bridge. It accepts a complete {py:class}`~irsim.msg.WorldState`, one {py:class}`~irsim.msg.ObjectState`, or an IR-SIM or native ROS {py:class}`~irsim.msg.Odometry`. A standalone odometry message updates the primary robot by default; select another local object by its stable name or IR-SIM object ID:
-
-```python
-external_odom = source_env.get_msg().robots[0].odom
-updated = env.receive_msg(external_odom, object_name="message_robot")
-assert updated == 1
-```
-
-For a `WorldState`, incoming objects are matched to local objects by name first and ID second. IR-SIM applies the planar pose and body-frame twist, while the receiving environment retains its own configuration, goals, scans, and simulation clock. By default, one call also refreshes geometry, locally simulated sensors, collisions, and arrival status. Pass `refresh=False` only when batching updates, then call `env.refresh()` once afterwards. All incoming updates are validated before any object is changed.
-
-A bridge can also reuse that conversion on its own: {py:meth}`~irsim.msg.Odometry.from_msg` adopts a native ROS odometry message as a validated IR-SIM one, and {py:meth}`~irsim.msg.Odometry.to_state_velocity` returns the `(state, velocity)` arrays it implies for a given object, without modifying that object. Both are the inverse of {py:meth}`~irsim.msg.Odometry.from_object`, so pose and twist survive a capture/apply round trip.
-
-The complete runnable example is available under `usage/25msg_world/`.
-
-## Environment Control and Status
-
-### Status Management
-
-```python
-import irsim
-
-env = irsim.make("config.yaml")
-
-# Check current status
-print(f"Current status: {env.status}")
-print(f"Current time: {env.time}")
-
-# Control simulation state
-env.pause()  # Pause the simulation
-env.resume()  # Resume the simulation
-
-# Simulation loop with status checking
-for i in range(50):
-    env.step()
-    env.render(0.05)
-
-    if i < 10:
-        env.pause()
-    elif i > 20 and i < 30:
-        env.resume()
-
-    if env.status == "Pause":
-        print("Environment is paused")
-
-    if env.done():
-        print("Simulation completed successfully")
-
-env.end()
-```
-
-### Runtime Status Values
-
-IR-SIM updates `env.status` as the simulation runs. The YAML `world.status` setting only supplies the initial display label; it does not pause, resume, or stop execution.
-
-- **`"Running"`**: The environment is running in auto control mode
-- **`"Running (keyboard)"`**: The environment is running in keyboard control mode
-- **`"Pause"`**: Simulation is paused
-- **`"Arrived"`**: All robots have arrived at their goals
-- **`"Collision"`**: A collision has occurred
-- **`"Pause (Debugging)"`**: Debugging mode (when `F5` key is pressed)
-- **`"Reset"`**: The environment is reset
-- **`"Reload"`**: The environment is reloaded
-- **`"Save Figure"`**: The figure is saved
-- **`"Quit"`**: The environment is quit
-
-
-## Configure Environment Title
-
-By default, the simulation time and status are shown in the environment title. You can customize this behavior by setting the `show_title` and customizing the title by `env.set_title()`.
-
-::::{tab-set}
-:::{tab-item} Custom Title Configuration
-
-```python
-import irsim
-
-env = irsim.make("config.yaml")
-
-# Set custom title
-env.set_title("Multi-Robot Navigation Simulation")
-
-# Update title dynamically
-for i in range(100):
-    env.step()
-
-    # Update title every 10 steps
-    if i % 10 == 0:
-        env.set_title(f"Simulation Step: {i}")
-
-    env.render(0.05)
-
-env.end()
-```
+When moving several objects manually, call `obj.step(action, sensor_step=False)` for each one, then `obj.sensor_step()` for each sensor owner. For a single object, `sensor_step=True` is the default. A geometry query after a move rebuilds the spatial index on demand.
 :::
 
-:::{tab-item} Enable/Disable Title Display
+### Supply states from another system
+
+Set `world.step_mode` in YAML or override it with `irsim.make(..., step_mode="external")`. For each update, supply the state and velocity before calling `env.step()`.
+
+```python
+env = irsim.make("basic_world.yaml", step_mode="external")
+try:
+    env.robot.set_state([1.1, 1.0, 0.0])
+    env.robot.set_velocity([1.0, 0.0])
+    env.step()
+finally:
+    env.end()
+```
+
+An external step updates geometry, sensors, trajectories, status and the clock. It skips behaviors and kinematics. Passing an action raises `ValueError`. To refresh sensors and status after manual edits without advancing time, call `env.refresh()`.
+
+## Environment control and status
+
+### Check why the run ended
+
+`env.done()` returns `True` when **every robot** has either arrived or set its stop flag. Use `env.done(mode="any")` to finish as soon as one robot meets either condition. Both return `False` in scenes without robots, so keep a step limit.
+
+Check `robot.arrive` for success and `robot.collision` for a collision. The world's `collision_mode` determines what happens when objects meet.
+
+- `stop` (default) stops objects that hit a blocking object. Other robots can continue.
+- `unobstructed` reports collisions and lets objects keep moving.
+- `unobstructed_obstacles` lets obstacles keep moving while robots can stop.
+- `contact` resolves overlaps and reports forces through `obj.contact`. See [Physical properties and contact mode](configure_robots_obstacles.md#physical-properties-and-contact-mode).
+
+### Pause and customize the display
+
+Use `env.pause()` and `env.resume()` to control execution. Read `env.time` for simulated seconds and `env.status` for the current display label. Setting `world.status` only changes the initial label.
+
+The title shows time and status by default. Call `env.set_title("Navigation")` to replace it, or set `world.plot.show_title` to `false` to hide it.
+
+:::{dropdown} Runtime status labels and title settings
+- `Running` and `Running (keyboard)` indicate automatic and keyboard control.
+- `Pause` suspends stepping. `Pause (Debugging)` indicates single-step debugging with F5.
+- `Arrived` means all robots reached their goals. `Collision` indicates a robot collision.
+- `Reset`, `Reload`, `Save Figure` and `Quit` indicate the corresponding operations.
+
+Under `world.plot`, `show_title` controls the title and `no_axis: true` hides the axes. To update the title during a run, call `env.set_title(f"Time {env.time:.1f} s")` before rendering.
 
 ```yaml
 world:
-  height: 20
-  width: 20
-  control_mode: 'auto'
   plot:
-    show_title: true    # Show title with time and status
-    show_axis: true     # Optional: show axis labels
+    show_title: true
+    no_axis: false
 ```
 :::
-::::
 
+### Reset or reload a scene
 
-## Dynamic Object Management
+- `env.reset()` restores initial object states.
+- `env.reset(random=True)` resamples random elements from the cached configuration. Call `env.set_random_seed(42)` before resetting to repeat a sample.
+- `env.reload()` reads edits from disk. Pass a new YAML path to switch scenes.
 
-In addition to defining objects in YAML configuration files, you can create and add objects programmatically at runtime. This is useful for spawning objects dynamically during simulation, such as generating random obstacles or adding robots on-the-fly.
+The seed controls scene sampling, motion noise and sensor noise. `irsim.util.random.set_seed()` reseeds the active generator. Seed separate generators such as `np.random` or Python's `random` independently.
 
-### Creating Objects Programmatically
+## Exchange simulation messages
 
-Use `env.create_robot()` and `env.create_obstacle()` to create objects with keyword arguments:
+`env.get_msg()` returns a {py:class}`~irsim.msg.WorldState` snapshot. Later steps leave the copy unchanged. You can use it without ROS.
 
 ```python
-import irsim
+msg = env.get_msg()
+print(msg.header.seq, msg.header.stamp)  # step count and simulated seconds
+robot = msg.robots[0]
+print(robot.odom.pose.pose.position.x)
+print(robot.odom.twist.twist.linear.x)
+if robot.scan is not None:
+    print(robot.scan.ranges)
 
-env = irsim.make("empty_world.yaml")
+payload = msg.to_dict()  # nested dictionaries, lists and scalars
+```
 
-# Create a differential-drive robot
+- `robot.odom` holds {py:class}`~irsim.msg.Odometry`. A ROS bridge maps `ros_type` hints to native ROS 1 or ROS 2 messages and publishes `/tf`, `/tf_static` and `/clock`.
+- `robot.scans` holds all LiDAR readings. `robot.scan` is the first {py:class}`~irsim.msg.LaserScan`, or `None`. All beams share a timestamp (`time_increment=0`). Angles are nominal even with noise. Use `sensor.get_scan()` for extra fields such as radial velocity.
+- A missed beam reports `range_max` by default. With `env.get_msg(use_inf=True)`, a miss gives `+inf` and a return below `range_min` gives `-inf`.
+- In `contact` mode, each object reports `contact_force`, `contacts`, `contact_time` and `air_time`.
+
+:::{dropdown} ROS frames, scan fields and contact records
+- `robot.odom.ros_type` is `"nav_msgs/Odometry"`. The bridge chooses the ROS version and converts the timestamp and sequence number to its header format. Frames include `world`, `base_link` and sensor frames.
+- `scan_time` is the scan interval in seconds. `time_increment` is zero because all beams use one scene snapshot. `intensities` is empty when unavailable. With angular noise, the cast directions vary around the nominal angles.
+- `ranges` uses finite sensor values by default. `use_inf=True` follows REP 117 for missing and too-close returns. Use `env.get_lidar_scan()` or `sensor.get_scan()` for target velocity, FMCW radial velocity and validity flags where supported.
+- Each {py:class}`~irsim.msg.ContactState` records the partner, point, normal, depth and force.
+:::
+
+Use `env.receive_msg()` to apply planar pose and body-frame velocity from a world snapshot, an object snapshot or a single odometry message. For example, copy the first robot's odometry between two environments.
+
+```python
+odom = source_env.get_msg().robots[0].odom
+updated = env.receive_msg(odom, object_name=env.robot.name)
+assert updated == 1
+```
+
+World snapshots match objects by name first, then ID. Standalone odometry targets the primary robot unless you pass `object_name` or `object_id`. IR-SIM validates all updates before applying them. Goals, sensor configuration and the clock stay local. To batch updates, pass `refresh=False` and call `env.refresh()` once at the end.
+
+`env.receive_msg()` accepts {py:class}`~irsim.msg.WorldState`, {py:class}`~irsim.msg.ObjectState` and IR-SIM or native ROS odometry. It refreshes geometry, local sensors, collisions and arrival flags by default.
+
+For a bridge, {py:meth}`~irsim.msg.Odometry.from_object` captures odometry, {py:meth}`~irsim.msg.Odometry.from_msg` converts a native message and {py:meth}`~irsim.msg.Odometry.to_state_velocity` returns `(state, velocity)` without changing the object. See the complete example in `usage/25msg_world/`.
+
+## Dynamic object management
+
+Create objects with the same [parameters as in YAML](../yaml_config/configuration.md). Add them with `env.add_object(obj)` or `env.add_objects(objects)` before stepping the environment. Each name must be unique.
+
+```python
 robot = env.create_robot(
+    name="courier",
     kinematics={"name": "diff"},
     shape={"name": "circle", "radius": 0.2},
-    state=[1, 1, 0],
+    state=[1, 8, 0],
     goal=[8, 8, 0],
-    name="robot_0",
+    behavior={"name": "dash"},
 )
-
-# Create a static circular obstacle
 obstacle = env.create_obstacle(
+    name="pillar",
     shape={"name": "circle", "radius": 0.5},
-    state=[5, 5, 0],
-    name="obs_0",
+    state=[5, 2, 0],
 )
+env.add_objects([robot, obstacle])
 ```
 
-Common keyword arguments include:
-
-- **`kinematics`** (dict): Kinematics model, e.g. `{"name": "diff"}`, `{"name": "omni"}`, `{"name": "acker"}`. Omit or use `{"name": "static"}` for static objects.
-- **`shape`** (dict): Shape definition, e.g. `{"name": "circle", "radius": 0.5}` or `{"name": "polygon", "vertices": [[0,0],[1,0],[0,1]]}`.
-- **`state`** (list): Initial state `[x, y, theta, ...]`.
-- **`goal`** (list): Goal state `[x, y, theta, ...]`.
-- **`color`** (str): Object color (default varies by kinematics type).
-- **`name`** (str): Unique object name. Must not conflict with existing objects.
-- **`goal_threshold`** (float): Distance threshold for arrival detection (default: 0.1).
-
-For the full list of parameters, see the {py:class}`~irsim.world.object_base.ObjectBase` class documentation.
-
-### Adding Objects to the Environment
-
-After creating objects, add them to the environment with `env.add_object()` or `env.add_objects()`:
-
-```python
-# Add a single object
-env.add_object(robot)
-
-# Add multiple objects at once
-env.add_objects([obstacle])
-```
-
-Each object must have a unique name. Adding an object with a duplicate name raises a `ValueError`.
-
-## See also
-
-- [Multiple environments](multiple_environments.md): run several scenarios at once with isolated state, for comparison studies or reinforcement-learning training.
+Both factories accept `kinematics` and `shape` dictionaries, `state` and `goal` lists, and optional `color`, `name` and `goal_threshold` values. Duplicate names raise `ValueError` when added. See [robot parameters](configure_robots_obstacles.md#important-parameters-explained) and {py:class}`~irsim.world.object_base.ObjectBase`.

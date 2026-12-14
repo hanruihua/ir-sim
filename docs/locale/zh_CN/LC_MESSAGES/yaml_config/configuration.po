@@ -459,30 +459,17 @@ msgstr "指定世界在屏幕 X 轴方向的水平尺寸（米）。"
 msgid "**`step_time`** (`float`, default: `0.1`)"
 msgstr "**`step_time`**（`float`，默认 `0.1`）"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:572
-msgid "Determines the time interval between each simulation step."
-msgstr "决定仿真每一步之间的时间间隔。"
-
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:574
-msgid ""
-"**Performance Impact**: A smaller `step_time` results in a higher "
-"simulation frequency (e.g., `0.1` seconds corresponds to 10 Hz) but needs"
-" longer time to run the simulation."
-msgstr "**性能影响**：`step_time` 越小仿真频率越高（如 0.1 秒即 10 Hz），但仿真耗时也更长。"
+#: ../../source/yaml_config/configuration.md:625
+msgid "Simulated seconds per step. With `step_time: 0.1`, ten calls to `env.step()` advance the clock by one second."
+msgstr "每步推进的仿真秒数。设置 `step_time: 0.1` 时，调用十次 `env.step()` 将仿真时钟推进一秒。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:577
 msgid "**`sample_time`** (`float`, default: `step_time`)"
 msgstr "**`sample_time`**（`float`，默认与 `step_time` 相同）"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:578
-msgid ""
-"Defines the time interval for rendering the simulation and extracting "
-"data. This controls how frequently visual updates and data recordings "
-"occur. If not specified, defaults to the value of `step_time`. The ratio "
-"to `step_time` is truncated to a whole number of steps (at least one)."
-msgstr ""
-"定义渲染与数据采集的时间间隔，决定可视化更新与记录的频率。未指定时默认等于 `step_time`；与 `step_time` "
-"的比值会向下取整为整数步数（至少为 1）。"
+#: ../../source/yaml_config/configuration.md:629
+msgid "Simulated seconds between frames. IR-SIM rounds the ratio `sample_time / step_time` down to a whole number of steps, with a minimum of one. Sensors still update every step."
+msgstr "两帧间隔的仿真秒数。IR-SIM 将 `sample_time / step_time` 向下取整为步数，最少为一步。传感器仍然每步更新。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:581
 msgid "**`offset`** (`list` of `float`, default: `[0, 0]`)"
@@ -572,30 +559,29 @@ msgstr "**`collision_mode`** (`str`, 默认： `\"stop\"`)"
 msgid "**`gravity`**, **`friction`**, **`restitution`**, **`drive_tau`** (`float`, defaults: `9.81`, `0.5`, `0`, `0`)"
 msgstr "**`gravity`**、**`friction`**、**`restitution`**、**`drive_tau`**（`float`，默认：`9.81`、`0.5`、`0`、`0`）"
 
-#: ../../source/yaml_config/configuration.md:668
-msgid "The physics the [`contact`](#p-w-collision-mode) collision mode works with, set once for the whole world. `gravity` is the acceleration that turns a body's `friction * mass` into its ground friction force. `friction`, `restitution` and `drive_tau` are what every object starts from: an object's own [`friction`](#p-o-friction) or [`restitution`](#p-o-restitution), or a `tau` under its [`kinematics`](#object-kinematics), overrides them. The defaults are the material defaults of PhysX and Isaac Lab, and robots track their commands instantly as Isaac's stiff default drives do at this step size, so a scene without these keys behaves like one of theirs; lower `friction` for a slippery floor, or set `drive_tau`, `0.2` s for a small base with a soft velocity loop, to give every robot a drive that follows commands with a lag."
-msgstr "[`contact`](#p-w-collision-mode) 碰撞模式所用的物理参数，对整个世界只设置一次。`gravity` 是把物体的 `friction * mass` 变成地面摩擦力的加速度。`friction`、`restitution` 和 `drive_tau` 是每个对象的起始值：对象自己的 [`friction`](#p-o-friction) 或 [`restitution`](#p-o-restitution)，或其 [`kinematics`](#object-kinematics) 下的 `tau`，会覆盖它们。默认值即 PhysX 和 Isaac Lab 的材料默认值，且机器人像 Isaac 的默认刚性驱动在此步长下那样即时跟随指令，因此没有这些键的场景表现得与它们一致；地面较滑时降低 `friction`；设置 `drive_tau`（小型软速度环底盘约 `0.2` s）可让所有机器人的驱动带滞后地跟随指令。"
+#: ../../source/yaml_config/configuration.md:669
+msgid "`gravity` sets gravitational acceleration in m/s². Ground friction is `friction * mass * gravity`. Increase `restitution` for more bounce or `drive_tau` for a slower response to commands. Objects can override `friction` and `restitution` directly and `drive_tau` through `kinematics.tau`."
+msgstr "`gravity` 设置重力加速度（m/s²）。地面摩擦力为 `friction * mass * gravity`。增大 `restitution` 可增强反弹，增大 `drive_tau` 会减慢驱动响应。各对象可直接覆盖 `friction` 和 `restitution`，并通过 `kinematics.tau` 覆盖 `drive_tau`。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:608
 msgid "Defines how collisions between objects are handled in the simulation:"
 msgstr "定义仿真中对象碰撞的处理方式："
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:611
-msgid "`stop`: Stops the movement of objects upon collision. (default)"
-msgstr "`stop`：发生碰撞时立即停止（默认）。"
+#: ../../source/yaml_config/configuration.md:662
+msgid "`stop` (default) stops objects that collide with a blocking object."
+msgstr "`stop`（默认）让撞上阻挡物的对象停止。"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:612
-msgid ""
-"`unobstructed`: Allows objects to pass through each other without "
-"consideration of any collision."
-msgstr "`unobstructed`：允许对象彼此穿过，不考虑任何碰撞。"
+#: ../../source/yaml_config/configuration.md:663
+msgid "`unobstructed` records collisions and lets all objects continue moving."
+msgstr "`unobstructed` 记录碰撞并允许所有对象继续移动。"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:613
-msgid ""
-"`unobstructed_obstacles`: Only allows obstacles to pass through each "
-"other without consideration of any collision. The robots will stop when "
-"they are in collision with the obstacles."
-msgstr "`unobstructed_obstacles`：仅允许障碍物彼此穿过而不考虑碰撞；机器人与障碍物发生碰撞时仍会停止。"
+#: ../../source/yaml_config/configuration.md:664
+msgid "`unobstructed_obstacles` lets obstacles continue moving. Robots still stop on collisions with blocking objects."
+msgstr "`unobstructed_obstacles` 允许障碍物继续移动，机器人撞上阻挡物时仍会停止。"
+
+#: ../../source/yaml_config/configuration.md:665
+msgid "`contact` resolves overlaps and reports contact forces. Robots can push, turn or stall against objects. See [Physical properties and contact mode](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)."
+msgstr "`contact` 消除重叠并报告接触力。机器人可能推动或转动物体，也可能因受阻而停止。详见[物理属性与接触模式](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:616
 msgid "**`status`** (`str`, default: `\"None\"`)"
@@ -787,8 +773,8 @@ msgid ""
 msgstr "`title`：自定义图表标题；若未指定，则显示仿真时间与当前状态。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:678
-msgid "`no_axis`: Whether to show the axis. Default is `False`."
-msgstr "`no_axis`： 是否显示坐标轴，默认是`False`。"
+msgid "`no_axis` hides the axes when `True`. The default is `False`."
+msgstr "`no_axis` 设为 `True` 时隐藏坐标轴，默认为 `False`。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:679
 msgid "`tight`: Whether to use tight layout. Default is `True`."
@@ -1150,9 +1136,9 @@ msgstr "`unobstructed`"
 msgid "`False`"
 msgstr "`False`"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:721
-msgid "Indicates if the object ignores collisions."
-msgstr "指示对象是否忽略碰撞。"
+#: ../../source/yaml_config/configuration.md:786
+msgid "Other objects ignore it in collision checks."
+msgstr "其他对象在碰撞检测时忽略此对象。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:721
 msgid "Plotting options for object visualization."
@@ -2171,9 +2157,9 @@ msgstr "**object 模式**"
 msgid "**`arrive_mode`**: Goal detection (`position`, `state`)"
 msgstr "**`arrive_mode`** — 目标判定方式（`position`、`state`）"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1331
-msgid "**`unobstructed`**: Ignore collisions (`True`/`False`)"
-msgstr "**`unobstructed`** — 忽略碰撞（`True`/`False`）"
+#: ../../source/yaml_config/configuration.md:1496
+msgid "**`unobstructed`** controls whether this object blocks others (`True`/`False`)."
+msgstr "**`unobstructed`** 控制此对象是否阻挡其他对象（`True`/`False`）。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1335
 msgid "**`arrive_mode`** (`str`, default: `'position'`)"
@@ -2197,12 +2183,9 @@ msgstr "`'state'`：同时考虑位置与朝向 (`[x, y, theta]`)。朝向差会
 msgid "**`unobstructed`** (`bool`, default: `False`)"
 msgstr "**`unobstructed`**（`bool`，默认 `False`）"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1349
-msgid ""
-"When set to `True`, this object is treated as having an unobstructed "
-"path, ignoring collisions with other objects and obstacles. This can be "
-"useful for testing or for objects that must not be impeded."
-msgstr "当设为 `True` 时，该对象被视为无障碍，忽略与其他对象和障碍物的碰撞，适合测试或需要不被阻挡的对象。"
+#: ../../source/yaml_config/configuration.md:1514
+msgid "When `True`, other objects skip this object in collision checks and LiDAR scans. It can still detect collisions with blocking objects. The contact solver skips pairs containing this object."
+msgstr "设为 `True` 时，其他对象在碰撞检测和激光雷达扫描时忽略此对象。它自身仍能检测与阻挡物的碰撞。接触求解器会跳过包含此对象的接触对。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md
 msgid "**object visualization**"
@@ -2944,11 +2927,13 @@ msgstr "`'acker'`：阿克曼转向，典型用于类车辆，需要转向半径
 msgid "`mode` (str): steering mode, either `steer` or `angular`. Default is `steer`."
 msgstr "`mode`（str）：转向模式，为 `steer` 或 `angular`。默认为 `steer`。"
 
-msgid "`steer`: the object is controlled by linear and steer angle."
-msgstr "`steer`：对象通过线速度和转向角控制。"
+#: ../../source/yaml_config/configuration.md:1073
+msgid "`steer` accepts linear speed and steering angle (rad)."
+msgstr "`steer` 接收线速度和转向角（弧度）。"
 
-msgid "`angular`: the object is controlled by linear and angular velocity."
-msgstr "`angular`：对象通过线速度和角速度控制。"
+#: ../../source/yaml_config/configuration.md:1074
+msgid "`angular` accepts linear speed and the rate of change of the steering angle (rad/s)."
+msgstr "`angular` 接收线速度和转向角变化率（弧度每秒）。"
 
 msgid "`tau` (`float`, every model, default: the world's `drive_tau`, `0`): drive lag in seconds, used by `collision_mode: 'contact'` only. The robot's velocity then follows its command as a first-order response, as the PD-driven wheels of a base do in Isaac Sim, so a step in the command takes about `3 tau` to complete and a robot cannot reverse within a step; `0` tracks the command instantly, which matches Isaac's stiff default drives at this step size, and `0.2` models a small base with a soft velocity loop. A stalled robot keeps pushing at its full command while its body velocity reads zero. The other collision modes always track commands instantly."
 msgstr "`tau`（`float`，适用于所有模型，默认：世界的 `drive_tau`，即 `0`）：驱动滞后（秒），仅在 `collision_mode: 'contact'` 下生效。此时机器人的速度以一阶响应跟随指令，如同 Isaac Sim 中由 PD 驱动的底盘车轮，因此指令的阶跃变化约需 `3 tau` 才能完成，机器人也无法在一步之内反向；`0` 表示立即跟随指令，与 Isaac 在该步长下的刚性默认驱动一致，`0.2` 则对应速度环较软的小型底盘。被顶住的机器人仍按完整指令持续推动，而其本体速度读数为零。其他碰撞模式始终立即跟随指令。"
@@ -3012,10 +2997,6 @@ msgstr "`gaze_vision_angle`（float/`90.0`）：以行走方向为中心的视�
 msgid "`target_roles` (str/`'obstacle'`): Which outside objects members react to: `'all'`, `'robot'` or `'obstacle'`."
 msgstr "`target_roles`（str/`'obstacle'`）：成员对哪些外部对象作出反应：`'all'`、`'robot'` 或 `'obstacle'`。"
 
-#: ../../source/yaml_config/configuration.md:645
-msgid "`contact`: Objects are not stopped. After every step, overlapping objects are pushed apart along their contact normal as rigid bodies in a physics engine are, using [`mass`](#p-o-mass) and [`friction`](#p-o-friction): a robot pushes a box at its own speed while its traction beats the box's ground friction and stalls against a box too heavy for it, a box hit off-center turns, a released box slides to a stop, and an object without mass (a wall, a static obstacle, or the grid map) stops it while it slides along the surface. See [Physical properties and contact mode](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)."
-msgstr "`contact`：对象不会停止。每一步之后，重叠的对象像物理引擎中的刚体一样沿接触法线被推开，使用 [`mass`](#p-o-mass) 和 [`friction`](#p-o-friction)：机器人的牵引力胜过箱子的地面摩擦时以自身速度推动箱子，遇到过重的箱子则停滞；偏心被撞的箱子会转动；松开的箱子滑行后停下；没有质量的对象（墙壁、静态障碍物或栅格地图）会挡住它，同时它可沿表面滑动。参见[物理属性与接触模式](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)。"
-
 #: ../../source/yaml_config/configuration.md:782
 msgid "`mass`"
 msgstr "`mass`"
@@ -3064,33 +3045,33 @@ msgstr "`contact` 碰撞模式使用的材料弹性，从 `0`（不反弹）到 
 msgid "**`mass`** (`float`, default: `1.0` with kinematics, `inf` without)"
 msgstr "**`mass`**（`float`，默认：有运动学时为 `1.0`，否则为 `inf`）"
 
-#: ../../source/yaml_config/configuration.md:1283
-msgid "Mass in kilograms, used by the [`contact`](#p-w-collision-mode) collision mode. With [`friction`](#p-o-friction) it gives the object's ground friction force `friction * mass * gravity`: a robot pushes a body while its own value is at least that of the body and everything it pushes ahead, so with equal materials it pushes up to its own mass in boxes and stalls against more, and two passive bodies that collide share the overlap in inverse proportion to their masses, as in an inelastic collision. An object with `inf` mass never moves. Objects without kinematics are immovable by default; giving one a finite mass turns it into a pushable body that does not move on its own. A list gives each object of a `number` group its own mass. Such a body is drawn in orange (`#E69F00`, colour-blind safe and distinct from black in grayscale print) unless `color` is set; objects with kinematics keep their usual color. Static objects ignore their mass. In other collision modes the value is unused, but an obstacle given a mass is still stepped and redrawn as a pushable body."
-msgstr "质量（千克），由 [`contact`](#p-w-collision-mode) 碰撞模式使用。质量与 [`friction`](#p-o-friction) 一起给出对象的地面摩擦力 `friction * mass * gravity`：机器人只有在自身的值不小于该物体及其前方所推动的一切物体之和时才能推动它，因此材料相同时能推动总计不超过自身质量的箱子，超过则停滞；两个被动物体相撞时按质量倒数比例分摊重叠量，如同非弹性碰撞。质量为 `inf` 的对象永不移动。没有运动学的对象默认不可移动；为其设置有限质量后，它会成为可被推动但不会自行移动的物体。在 `number` 分组中给出列表可为每个对象单独指定质量。这类物体在未设置 `color` 时以橙色（`#E69F00`，色盲友好，且在灰度打印时仍与黑色区分明显）绘制；有运动学的对象保持原有颜色。静态对象忽略质量。在其他碰撞模式下该值不会被使用，但设置了质量的障碍物仍会作为可推动物体被推进和重绘。"
+#: ../../source/yaml_config/configuration.md:1327
+msgid "Mass in kilograms. Give an obstacle without kinematics a finite `mass` to make it pushable in [contact mode](#p-w-collision-mode). Static objects and the grid map stay fixed. A finite mass also changes a passive obstacle’s default color to orange (`#E69F00`) outside contact mode. For a group, `mass`, `friction`, `inertia` and `restitution` each accept one value or a list in object order."
+msgstr "质量（千克）。在[接触模式](#p-w-collision-mode)下，为未配置运动学的障碍物设置有限的 `mass` 即可推动它。静态对象和栅格地图保持固定。在其他模式下，有限质量也会使被动障碍物的默认颜色变为橙色（`#E69F00`）。对一组对象，`mass`、`friction`、`inertia` 和 `restitution` 均可传入单个值或按对象顺序排列的列表。"
 
 #: ../../source/yaml_config/configuration.md:1300
 msgid "**`friction`** (`float`, default: the world's `friction`, `0.5`)"
 msgstr "**`friction`**（`float`，默认：世界的 `friction`，即 `0.5`）"
 
-#: ../../source/yaml_config/configuration.md:1300
-msgid "Coulomb friction coefficient with the ground, used by the [`contact`](#p-w-collision-mode) collision mode; the default is the material value physics engines such as PhysX use. A released body decelerates by `friction * gravity`, 9.81 m/s² by default, until it stops, about 5 cm from 1 m/s, and `0` lets it slide forever. With [`mass`](#p-o-mass) it decides whether a robot can push a body, and for a robot it also caps how fast the wheels can change its speed, `friction * gravity` per second, so a robot with `0` cannot move. A body pressed against a wall slides along it only when the push leaves the friction cone of the two surfaces (their mean coefficient); a robot always slides. A list gives each object of a `number` group its own coefficient."
-msgstr "与地面的库仑摩擦系数，由 [`contact`](#p-w-collision-mode) 碰撞模式使用；默认值即 PhysX 等物理引擎使用的材料值。松开的物体以 `friction * gravity`（默认 9.81 m/s²）减速直到停下，从 1 m/s 开始约滑行 5 cm，`0` 则让它一直滑行。它与 [`mass`](#p-o-mass) 一起决定机器人能否推动某个物体；对机器人而言，它还限制轮子改变速度的快慢，每秒最多 `friction * gravity`，因此 `0` 的机器人无法移动。压在墙上的物体只有当推力离开两表面的摩擦锥（取二者系数的平均值）时才沿墙滑动；机器人总能滑动。在 `number` 分组中给出列表可为每个对象单独指定系数。"
+#: ../../source/yaml_config/configuration.md:1341
+msgid "Ground friction coefficient in [contact mode](#p-w-collision-mode). A released body slows by `friction * gravity` (4.905 m/s² by default). The same limit applies to drive acceleration and braking. At zero friction a passive body coasts and a robot has no traction. With [`mass`](#p-o-mass), friction also sets the [load a robot can push](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)."
+msgstr "[接触模式](#p-w-collision-mode)下的地面摩擦系数。撤去推力后，物体的减速度为 `friction * gravity`（默认为 4.905 m/s²）。驱动加速和制动也受此限制。摩擦系数为零时，被动物体保持滑行，机器人没有牵引力。摩擦系数与[`mass`](#p-o-mass)共同决定[机器人可推动的负载](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode)。"
 
 #: ../../source/yaml_config/configuration.md:1316
 msgid "**`inertia`** (`float`, default: from the shape and mass)"
 msgstr "**`inertia`**（`float`，默认：由形状和质量计算）"
 
-#: ../../source/yaml_config/configuration.md:1316
-msgid "Moment of inertia about the object's center of mass, the centroid of its shape, in kg·m², used by the [`contact`](#p-w-collision-mode) collision mode to turn a pushable body when a push misses its center: the contact point and normal give a torque that this value resists, as in a physics engine. Unless set it is computed from the shape and [`mass`](#p-o-mass): `m r² / 2` for a circle, `m (l² + w²) / 12` for a rectangle, and the exact polar moment of the area for a polygon; other shapes use a disc of the bounding radius. A robot keeps its heading while it pushes; stopped by a wall or a load it cannot move, an off-center contact deflects it. A spinning body slows under [`friction`](#p-o-friction) like a sliding one. A list gives each object of a `number` group its own value."
-msgstr "绕对象质心（其形状的形心）的转动惯量（kg·m²），由 [`contact`](#p-w-collision-mode) 碰撞模式使用：当推力没有对准可推动物体的中心时，接触点和法线给出一个力矩，由该值抵抗，使物体转动，如同物理引擎中那样。未设置时由形状和 [`mass`](#p-o-mass) 计算：圆为 `m r² / 2`，矩形为 `m (l² + w²) / 12`，多边形为其面积的精确极惯性矩；其他形状按包围半径的圆盘计算。机器人在推动时保持朝向；被墙或推不动的负载挡住时，偏心的接触会使它偏转。旋转的物体像滑动的物体一样在 [`friction`](#p-o-friction) 下减速。在 `number` 分组中给出列表可为每个对象单独指定该值。"
+#: ../../source/yaml_config/configuration.md:1354
+msgid "Moment of inertia about the centroid in kg·m². Higher values reduce rotation from off-center pushes. The default is `mass * radius² / 2` for a disc and `mass * (length² + width²) / 12` for a rectangle. Polygons use the polar moment about their centroid. Other shapes use a disc with the bounding radius."
+msgstr "绕质心的转动惯量，单位为 kg·m²。数值越大，偏心推力引起的转动越小。圆盘的默认值为 `mass * radius² / 2`，矩形为 `mass * (length² + width²) / 12`。多边形使用绕质心的极惯性矩，其他形状按外接半径对应的圆盘计算。"
 
 #: ../../source/yaml_config/configuration.md:1334
 msgid "**`restitution`** (`float`, default: the world's `restitution`, `0`)"
 msgstr "**`restitution`**（`float`，默认：世界的 `restitution`，即 `0`）"
 
-#: ../../source/yaml_config/configuration.md:1334
-msgid "Bounciness of the object's material, used by the [`contact`](#p-w-collision-mode) collision mode: `0` is a perfectly inelastic contact, the default material of physics engines such as Isaac Lab, and `1` an elastic one. Two bodies that collide separate at the mean of their two values times their approach speed, on top of being pushed apart. Only passive bodies bounce, since a robot's drive re-asserts its velocity every step, and only off a contact that could move them, so a box a robot cannot push is not hammered forward. A list gives each object of a `number` group its own value."
-msgstr "对象材料的弹性，由 [`contact`](#p-w-collision-mode) 碰撞模式使用：`0` 为完全非弹性接触，即 Isaac Lab 等物理引擎的默认材料，`1` 为弹性接触。两个物体相撞后，除被推开外，还会以二者取平均的恢复系数乘以接近速度分离。只有被动物体会反弹，因为机器人的驱动每一步都会重新施加它的速度；而且只在能推动它的接触上反弹，因此机器人推不动的箱子不会被反复撞击而向前挪动。在 `number` 分组中给出列表可为每个对象单独指定该值。"
+#: ../../source/yaml_config/configuration.md:1367
+msgid "Bounce coefficient from `0` (inelastic) to `1` (elastic). In [contact mode](#p-w-collision-mode), the solver uses the mean of the two materials' coefficients. Only movable passive bodies bounce. A mean coefficient of `0.5` gives a relative separation speed of half the approach speed."
+msgstr "反弹系数，范围从 `0`（非弹性）到 `1`（弹性）。[接触模式](#p-w-collision-mode)下，求解器采用两种材料系数的平均值。只有可移动的被动物体会反弹。平均系数为 `0.5` 时，相对分离速度为接近速度的一半。"
 
 #: ../../source/yaml_config/configuration.md:1437
 msgid "`contact2d`: Contact sensor for the [`contact`](#p-w-collision-mode) collision mode. Every object has one built in as `obj.contact`, written by the contact solver, so `obj.contact.in_contact`, `obj.contact.partners`, `obj.contact.reports`, `obj.contact.force`, `obj.contact.contact_time`, `obj.contact.air_time`, `obj.contact.started` and `obj.contact.ended` are always available; listing it here draws a marker at each contact point and a line along the contact normal scaled by the contact force. It has no functional parameters. Visualization options go under the sensor's **`plot:`** sub-dict (flat top-level keys are also accepted):"
