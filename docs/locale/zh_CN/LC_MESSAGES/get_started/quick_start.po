@@ -48,8 +48,8 @@ msgid ""
 msgstr "快速开始仿真 —— 差速驱动机器人导航到目标"
 
 #: ../../source/get_started/quick_start.md:57
-msgid "Each step advances the clock by 0.1 seconds, so the loop runs for up to 30 simulated seconds. To run without a window or figure, pass `headless=True` to `irsim.make()`. You can leave `env.render()` in the loop."
-msgstr "每步推进 0.1 秒，整个循环最多运行 30 秒仿真时间。若无需窗口和图形，可向 `irsim.make()` 传入 `headless=True`，循环中的 `env.render()` 可以保留。"
+msgid "Each step advances the clock by 0.1 seconds. The loop stops when the robot arrives or after 30 simulated seconds. For batch runs, pass `headless=True` to `irsim.make()`. You can leave `env.render()` in the loop. To save figures without opening a window, use `display=False`."
+msgstr "每步推进 0.1 秒。机器人到达目标或仿真满 30 秒时，循环结束。批量运行时，可向 `irsim.make()` 传入 `headless=True`，循环中仍可保留 `env.render()`。如需在不打开窗口的情况下保存图片，请设置 `display=False`。"
 
 #: ../../source/get_started/quick_start.md:66
 msgid "Next steps"

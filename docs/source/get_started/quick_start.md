@@ -54,7 +54,7 @@ The window shows a differential-drive robot moving from `(1, 1)` towards `(9, 9)
 :align: center
 ```
 
-Each step advances the clock by 0.1 seconds, so the loop runs for up to 30 simulated seconds. To run without a window or figure, pass `headless=True` to `irsim.make()`. You can leave `env.render()` in the loop.
+Each step advances the clock by 0.1 seconds. The loop stops when the robot arrives or after 30 simulated seconds. For batch runs, pass `headless=True` to `irsim.make()`. You can leave `env.render()` in the loop. To save figures without opening a window, use `display=False`.
 
 ## Next steps
 

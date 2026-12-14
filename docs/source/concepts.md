@@ -16,8 +16,8 @@ Environment
 In a typical [simulation loop](usage/make_environment.md), call these methods in order.
 
 1. `env.step()` applies actions or behaviors, moves objects, updates sensors, advances the clock and fog map, then checks arrival and collisions.
-2. `env.render()` draws the scene when a frame is due.
-3. `env.done()` tells you whether every robot has arrived or stopped. Check `robot.arrive` to distinguish success from a stop.
+2. `env.render()` draws the scene with Matplotlib when a frame is due.
+3. `env.done()` returns `True` once every robot has arrived or has its stop flag set. Check `robot.arrive` for success.
 
 Repeat until the run ends, then call `env.end()` to save any requested animation and release resources.
 
@@ -31,7 +31,7 @@ IR-SIM uses [Shapely](https://shapely.readthedocs.io/) geometry and a spatial in
 
 ## Objects: robots and obstacles
 
-Robots and obstacles share the same state, shape and motion models. Their roles determine which objects receive robot commands by default and which count towards `env.done()`.
+Robots and obstacles share the same state, shape and motion models. Both can have goals, but only robots count towards `env.done()`. By default, an object arrives when its distance to the goal falls below `goal_threshold` (0.1 m).
 
 The shape defines the footprint for drawing and collision checks. Choose `circle`, `rectangle`, `polygon` or `linestring`, or use `compound` to fix several parts to one object. Objects without kinematics are static by default. Give one a finite `mass` to let robots push it in `contact` mode.
 

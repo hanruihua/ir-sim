@@ -156,24 +156,24 @@ msgid "`goal_threshold`"
 msgstr "`goal_threshold`"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
-msgid "A robot arrives when its distance to the goal falls below this value (default 0.1 m)."
-msgstr "到目标的距离小于该值时，机器人判定为到达。默认值为 0.1 米。"
+msgid "A robot arrives when the goal error falls below this value (default 0.1)."
+msgstr "目标误差小于该值（默认 0.1）时，机器人到达目标。"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
 msgid "`arrive_mode`"
 msgstr "`arrive_mode`"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
-msgid "`position` checks distance only. `state` includes the wrapped heading error when the goal specifies an angle."
-msgstr "`position` 只检查距离。使用 `state` 时，如果目标指定了朝向，还会计入归一化后的朝向误差。"
+msgid "`position` (default) checks distance in metres. `state` includes the wrapped heading error in radians when the goal specifies an angle."
+msgstr "`position`（默认）只检查距离（米）。若目标指定了朝向，`state` 还会计入归一化后的航向角误差（弧度）。"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
 msgid "`behavior`"
 msgstr "`behavior`"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
-msgid "`dash` drives towards the goal. Without a behavior, supply a command via `env.step(velocity)`, as in [RDA-planner](https://github.com/hanruihua/RDA-planner)."
-msgstr "`dash` 驱动机器人驶向目标。未指定行为时，可像 [RDA-planner](https://github.com/hanruihua/RDA-planner) 那样用 `env.step(velocity)` 传入控制指令。"
+msgid "`dash` drives towards the goal. Without a behavior or command, a driven robot stays still. Pass your controller's command to `env.step(velocity)`, as in [RDA-planner](https://github.com/hanruihua/RDA-planner)."
+msgstr "`dash` 驱动机器人驶向目标。没有行为或控制指令时，带驱动的机器人保持静止。可将控制器的指令传给 `env.step(velocity)`，示例见 [RDA-planner](https://github.com/hanruihua/RDA-planner)。"
 
 #: ../../source/usage/configure_robots_obstacles.md:47
 msgid "`plot`"
@@ -199,9 +199,9 @@ msgstr "`name`"
 msgid "Give the object a unique name to address it in `env.step()`."
 msgstr "给对象指定唯一名称，在 `env.step()` 中可用该名称控制对象。"
 
-#: ../../source/usage/configure_robots_obstacles.md:71
-msgid "A `compound` shape moves as one body. Each circle, rectangle or polygon part shares the object's color and has a local `pose: [x, y, theta]`, defaulting to `[0, 0, 0]`. By default, `show_trajectory` draws a line centered on the local y extent with the same width. Use `show_trail` to preserve gaps and concave outlines."
-msgstr "`compound` 形状作为一个整体移动。圆形、矩形或多边形部件共用对象颜色，各部件的局部位姿 `pose: [x, y, theta]` 默认为 `[0, 0, 0]`。默认情况下，`show_trajectory` 沿局部 y 轴范围的中点绘制轨迹，线宽等于该范围的宽度。要保留部件间隙和凹形轮廓，请使用 `show_trail`。"
+#: ../../source/usage/configure_robots_obstacles.md:77
+msgid "A `compound` shape moves as one body. Each circle, rectangle or polygon part shares the object's color and has a local `pose: [x, y, theta]`, defaulting to `[0, 0, 0]`. By default, `show_trajectory` draws a line as wide as the body's local y extent, centered on its midpoint. Use `show_trail` for snapshots of the full shape, including gaps and concave outlines."
+msgstr "`compound` 复合形状作为一个整体移动。各圆形、矩形或多边形部件共用对象的颜色，局部位姿 `pose: [x, y, theta]` 默认为 `[0, 0, 0]`。`show_trajectory` 默认以物体在局部 y 轴上投影的中点为中心线，线宽等于投影长度。使用 `show_trail` 可保留包含间隙和凹陷的完整形状快照。"
 
 #: ../../source/usage/configure_robots_obstacles.md:73
 msgid "Set `noise: true` under `kinematics` to add Gaussian motion noise. See the [YAML reference](../yaml_config/configuration.md) for noise settings and [Make Environment](make_environment.md) for the simulation loop and stopping conditions."
@@ -215,10 +215,9 @@ msgstr "障碍物配置参数"
 msgid "Obstacles use the same motion and shape parameters as robots. Here, the robot runs into the circle at `(5, 5)`. With the default `stop` mode, `env.done()` becomes true even though `env.robot.arrive` is false."
 msgstr "障碍物和机器人共用运动和形状参数。在这个示例中，机器人会撞上位于 `(5, 5)` 的圆形障碍物。在默认的 `stop` 模式下，此时 `env.done()` 为真，但 `env.robot.arrive` 为假。"
 
-#: ../../source/usage/configure_robots_obstacles.md:174
-#: ../../source/usage/configure_robots_obstacles.md:286
-msgid "Select Parameters"
-msgstr "参数选择"
+#: ../../source/usage/configure_robots_obstacles.md:128
+msgid "A differential-drive robot stops at a circular obstacle"
+msgstr "差速机器人在圆形障碍物前停下"
 
 #: ../../source/usage/configure_robots_obstacles.md:133
 msgid "Set `unobstructed: true` to make other objects ignore this obstacle in collision checks and LiDAR scans. The obstacle can still detect collisions itself. It takes no part in contact resolution."
@@ -228,9 +227,9 @@ msgstr "设置 `unobstructed: true` 后，其他对象在碰撞检测和激光�
 msgid "In [contact mode](#physical-properties-and-contact-mode), give a passive obstacle a finite `mass` (kg) to make it pushable. Its default color changes from black to orange (`#E69F00`). `friction` controls sliding resistance, `inertia` controls how easily it turns and `restitution` controls bounce."
 msgstr "在[接触模式](#physical-properties-and-contact-mode)下，为被动障碍物设置有限的 `mass`（千克）即可推动它。其默认颜色由黑色变为橙色（`#E69F00`）。`friction` 控制滑动阻力，`inertia` 决定转动难易，`restitution` 控制反弹程度。"
 
-#: ../../source/usage/configure_robots_obstacles.md:137
-msgid "A robot counts towards `env.done()`. An obstacle can use the same kinematics and behaviors without affecting the completion check. By default, robots are green (`#009E73`, or `#117733` for `acker`) and static obstacles are black."
-msgstr "`env.done()` 只检查机器人。障碍物也可以使用相同的运动学模型和行为。机器人默认为绿色（`#009E73`，`acker` 为 `#117733`），静态障碍物默认为黑色。"
+#: ../../source/usage/configure_robots_obstacles.md:143
+msgid "The `robot` and `obstacle` blocks set each object's `role`. Both can use kinematics and behaviors, but only robots count towards `env.done()`. Driven robots default to green (`#009E73`, or `#117733` for `acker`). Static obstacles and driven obstacles default to black."
+msgstr "`robot` 和 `obstacle` 配置块决定对象的 `role`。两者均可使用运动学模型和行为，但 `env.done()` 只检查机器人。带驱动的机器人默认为绿色（`#009E73`，`acker` 为 `#117733`）。静态障碍物和带驱动的障碍物默认为黑色。"
 
 #: ../../source/usage/configure_robots_obstacles.md:140
 msgid "Keep the robot's starting footprint clear of obstacles to avoid an immediate collision."
@@ -247,6 +246,10 @@ msgstr "用 YAML 列表项（`-`）开始每一组，用 `number` 设置对象�
 #: ../../source/usage/configure_robots_obstacles.md:233
 msgid "Set `color: cycle` to assign successive palette colors, or provide a list of colors. To change the defaults, edit {py:mod}`irsim.config.palette_param` before calling `irsim.make()`."
 msgstr "设置 `color: cycle` 可依次分配调色板中的颜色，也可直接指定颜色列表。要更改默认值，请在调用 `irsim.make()` 之前修改 {py:mod}`irsim.config.palette_param`。"
+
+#: ../../source/usage/configure_robots_obstacles.md:301
+msgid "Two groups of differential-drive robots sharing a world with four obstacles"
+msgstr "两组差速机器人与四个障碍物共享同一场景"
 
 #: ../../source/usage/configure_robots_obstacles.md
 msgid "Advanced Configuration for Custom Kinematics"
@@ -281,9 +284,9 @@ msgstr ""
 msgid "Physical Properties and Contact Mode"
 msgstr "物理属性与接触模式"
 
-#: ../../source/usage/configure_robots_obstacles.md:145
-msgid "Set `world.collision_mode` to `contact` to let robots push objects. IR-SIM separates overlapping bodies after each internal step. External steps skip contact resolution. Use a small enough `step_time` that a robot cannot cross a thin wall in one step."
-msgstr "将 `world.collision_mode` 设为 `contact` 可让机器人推动物体。IR-SIM 在每次内部步进后分离重叠的物体。外部步进跳过接触求解。将 `step_time` 设得足够小，避免机器人在一步内穿过薄墙。"
+#: ../../source/usage/configure_robots_obstacles.md:151
+msgid "Set `world.collision_mode` to `contact` to let robots push objects. IR-SIM separates overlapping bodies along the contact normal after each internal step. External steps skip contact resolution. To reduce the risk of crossing a thin wall between checks, keep `speed * step_time` below the robot's radius."
+msgstr "将 `world.collision_mode` 设为 `contact`，机器人即可推动物体。每次内部步进后，IR-SIM 沿接触法线分离重叠的物体。外部步进跳过接触求解。为降低物体在两次检测间穿过薄墙的风险，建议让 `speed * step_time` 小于机器人半径。"
 
 #: ../../source/usage/configure_robots_obstacles.md:147
 msgid "What determines whether a robot can push a box?"
@@ -301,9 +304,9 @@ msgstr "驱动物体的 `mass` 默认为 1 千克，被动物体默认为无穷�
 msgid "`friction` defaults to 0.5. A released box slows by `friction * gravity`, or 4.905 m/s² at the default gravity of 9.81 m/s². The same limit applies to a robot's acceleration and braking."
 msgstr "`friction` 默认为 0.5。撤去推力后，箱子的减速度为 `friction * gravity`。默认重力加速度为 9.81 m/s²，因此减速度为 4.905 m/s²。机器人的加速和制动也受此限制。"
 
-#: ../../source/usage/configure_robots_obstacles.md:153
-msgid "`inertia` determines how much an off-center push turns a body. IR-SIM computes it from shape and mass unless you specify a value in kg·m²."
-msgstr "`inertia` 决定偏心推力引起的转动幅度。默认根据形状和质量计算，也可以手动指定，单位为 kg·m²。"
+#: ../../source/usage/configure_robots_obstacles.md:159
+msgid "`inertia` determines how much an off-center push turns a body. IR-SIM {ref}`computes it from shape and mass <p-o-inertia>` unless you specify a value in kg·m²."
+msgstr "`inertia` 决定偏心推力引起的转动幅度。若未以 kg·m² 为单位指定该值，IR-SIM 会{ref}`根据形状和质量计算 <p-o-inertia>`。"
 
 #: ../../source/usage/configure_robots_obstacles.md:154
 msgid "`restitution` controls how much passive bodies bounce. The solver averages the two coefficients, from 0 (no bounce) to 1 (elastic)."
@@ -334,12 +337,12 @@ msgid "**Turning** — A robot holds its heading while pushing. If blocked, an o
 msgstr "**转动** — 机器人推动物体时保持朝向。受阻时，偏心接触可能使它转动。地面摩擦会使旋转的被动物体减速。"
 
 #: ../../source/usage/configure_robots_obstacles.md:169
-msgid "**Impact** — For a centered collision between two passive bodies or two driven bodies, the lighter body moves farther during separation. With zero restitution, a 1 kg box travelling at 1 m/s into a stationary 3 kg box gives both a speed of 0.25 m/s along the impact direction, ignoring ground friction."
-msgstr "**碰撞** — 两个被动物体或两个驱动物体正碰时，分离过程中较轻的物体移动更远。忽略地面摩擦且恢复系数为零时，1 千克的箱子以 1 米/秒撞上静止的 3 千克箱子后，两者沿碰撞方向的速度均为 0.25 米/秒。"
+msgid "**Impact** — In a centered collision between two passive or two driven bodies, each moves in inverse proportion to its mass during separation. With zero friction and restitution, a 1 kg box moving at 1 m/s hits a stationary 3 kg box head-on. Both then move at 0.25 m/s."
+msgstr "**碰撞** — 两个被动物体或两个带驱动的物体发生正碰时，各自的分离位移与其质量成反比。若摩擦系数和恢复系数均为零，一个以 1 m/s 运动的 1 kg 箱子正面撞上静止的 3 kg 箱子后，两者均以 0.25 m/s 运动。"
 
 #: ../../source/usage/configure_robots_obstacles.md:170
-msgid "**Bounce** — A movable passive body rebounds at the mean restitution times the approach speed relative to its partner. A blocked box stays put. A stalled drive can still exert force at zero speed."
-msgstr "**反弹** — 可移动的被动物体与接触对象的相对分离速度为双方平均恢复系数乘以接近速度。受阻的箱子保持静止。驱动受阻时即使速度为零也能持续施力。"
+msgid "**Bounce** — A passive body separates from its partner at their approach speed times the mean restitution. For example, a stationary frictionless disc struck head-on by a robot moving at 1 m/s leaves at 2 m/s if both have `restitution: 1`. A stalled robot cannot bounce a load it cannot push."
+msgstr "**回弹** — 被动物体与另一物体的分离速度等于相对接近速度乘以双方恢复系数的平均值。例如，机器人以 1 m/s 正面撞上静止的无摩擦圆盘，若双方均设置 `restitution: 1`，圆盘将以 2 m/s 离开。受阻的机器人无法弹开超出其推力的负载。"
 
 #: ../../source/usage/configure_robots_obstacles.md:157
 msgid "Read contact data"
@@ -378,9 +381,9 @@ msgid "Save the scene as `push_box_world.yaml`. Each robot has a mass of 1 kg. T
 msgstr "将场景保存为 `push_box_world.yaml`。每个机器人的质量为 1 千克，脚本将打印各箱子的移动距离。"
 
 #: ../../source/usage/configure_robots_obstacles.md:243
-msgid "The robots push the 0.25 kg and 1 kg boxes to the wall. The 2 kg box stalls its robot. The full example in `usage/26push_box_world/` also displays forces and prints contact reports. Run `push_box_keyboard.py` there with `push_box_keyboard.yaml` for keyboard control."
-msgstr "机器人将 0.25 千克和 1 千克的箱子推到墙边，而 2 千克的箱子使机器人受阻。`usage/26push_box_world/` 中的完整示例还会显示接触力并打印接触报告。在该目录使用 `push_box_keyboard.yaml` 运行 `push_box_keyboard.py` 可通过键盘控制机器人。"
+msgid "The 0.25 kg and 1 kg boxes move at the robots' speed until the wall stops them. The 2 kg box stalls its robot. The full example in `usage/26push_box_world/` displays forces and prints contact reports when contact begins or ends. Run `push_box_keyboard.py` there with `push_box_keyboard.yaml` for keyboard control."
+msgstr "0.25 kg 和 1 kg 的箱子随机器人同速前进，直至被墙挡住。2 kg 的箱子使机器人停滞。`usage/26push_box_world/` 中的完整示例显示受力，并在接触开始或结束时打印接触信息。在该目录中使用 `push_box_keyboard.yaml` 运行 `push_box_keyboard.py` 即可用键盘控制机器人。"
 
-#: ../../source/usage/configure_robots_obstacles.md:227
-msgid "The contact solver in {py:mod}`irsim.lib.algorithm.contact` checks convex pieces of each shape, including compound parts, line segments and grid-map boundaries. It triangulates non-convex polygons."
-msgstr "{py:mod}`irsim.lib.algorithm.contact` 中的接触求解器检查各形状的凸部件，包括复合形状的部件、线段和栅格地图边界。非凸多边形会被剖分为三角形。"
+#: ../../source/usage/configure_robots_obstacles.md:245
+msgid "The solver in {py:mod}`irsim.lib.algorithm.contact` uses the separating axis theorem to test convex pieces, including circles, compound parts, line segments and grid-map boundaries. It triangulates non-convex polygons."
+msgstr "{py:mod}`irsim.lib.algorithm.contact` 中的求解器使用分离轴定理检测凸形部件，包括圆形、复合形状的部件、线段和栅格地图边界。非凸多边形会先进行三角剖分。"

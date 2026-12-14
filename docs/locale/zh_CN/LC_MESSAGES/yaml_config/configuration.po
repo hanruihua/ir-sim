@@ -216,11 +216,9 @@ msgstr "决定仿真每一步之间的时间间隔（秒）。"
 msgid "`sample_time`"
 msgstr "`sample_time`"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:515
-msgid ""
-"Time interval between samples for rendering and data extraction (in "
-"seconds). Defaults to `step_time` if not specified."
-msgstr "渲染和数据提取的采样时间间隔（秒）。如未指定则默认为 `step_time`。"
+#: ../../source/yaml_config/configuration.md:569
+msgid "Simulated seconds between rendered or recorded frames. Sensors update every step."
+msgstr "两帧渲染或录制画面之间的仿真秒数。传感器每步更新。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:515
 msgid "`offset`"
@@ -1353,11 +1351,17 @@ msgid ""
 "lateral relative to heading)."
 msgstr "`'omni'`模型参数由`[forward, lateral]`构成，为机体坐标系下的速度（相对于朝向的前进和横向速度）。"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:845
-msgid ""
-"For `'acker'`: Typically `[v, phi]`, where `v` is linear velocity and "
-"`phi` is steering angle."
-msgstr "`'acker'`模型参数通常由`[v, phi]`构成，其中 `v` 是线速度，`phi`是转向角。"
+#: ../../source/yaml_config/configuration.md:914
+msgid "For `'omni_angular'`: `[forward, lateral, yaw_rate]` in the body frame."
+msgstr "`'omni_angular'` 使用机体坐标系下的 `[forward, lateral, yaw_rate]`。"
+
+#: ../../source/yaml_config/configuration.md:915
+msgid "For `'acker'`: linear speed and either steering angle (`steer`) or steering rate (`angular`)."
+msgstr "`'acker'` 使用线速度和转向角（`steer`）或转向角变化率（`angular`）。"
+
+#: ../../source/yaml_config/configuration.md:916
+msgid "For a passive body: `[vx, vy, yaw_rate]` in the world frame."
+msgstr "被动物体使用世界坐标系下的 `[vx, vy, yaw_rate]`。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:853
 msgid ""
@@ -1537,11 +1541,9 @@ msgstr ""
 "**`omni_angular`** — 带角速度控制的全向移动，由机体坐标系下的速度和偏航角速度控制（`[forward, lateral, "
 "yaw_rate]`）"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:957
-msgid ""
-"**`acker`**: Ackermann steering, controlled by linear speed and steering "
-"angle (`[v, phi]`)"
-msgstr "**`acker`** — 阿克曼转向，由线速度和转向角控制（`[v, phi]`）"
+#: ../../source/yaml_config/configuration.md:1028
+msgid "**`acker`**: Ackermann steering with linear speed and either steering angle (`steer`) or steering rate (`angular`)"
+msgstr "**`acker`**：阿克曼转向，使用线速度和转向角（`steer`）或转向角变化率（`angular`）"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:959
 msgid ""
@@ -2175,9 +2177,9 @@ msgid ""
 "(`[x, y]`)."
 msgstr "`'position'`：仅根据与目标位置 (`[x, y]`) 的距离判断。"
 
-#: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1340
-msgid "`'state'`: Considers both position and orientation in the arrival check (`[x, y, theta]`). The heading difference is wrapped to `[-pi, pi]`, and a goal given without `theta` is checked by position only."
-msgstr "`'state'`：同时考虑位置与朝向 (`[x, y, theta]`)。朝向差会归一化到 `[-pi, pi]`；若目标未给出 `theta`，则只按位置判断。"
+#: ../../source/yaml_config/configuration.md:1507
+msgid "`'state'` compares `sqrt(dx² + dy² + dtheta²)` with `goal_threshold`. The heading error is wrapped to `[-pi, pi]` radians. A goal without `theta` uses position only."
+msgstr "`'state'` 将 `sqrt(dx² + dy² + dtheta²)` 与 `goal_threshold` 比较。航向角误差归一化到 `[-pi, pi]` 弧度。目标未指定 `theta` 时只检查位置。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1348
 msgid "**`unobstructed`** (`bool`, default: `False`)"
@@ -2935,20 +2937,9 @@ msgstr "`steer` 接收线速度和转向角（弧度）。"
 msgid "`angular` accepts linear speed and the rate of change of the steering angle (rad/s)."
 msgstr "`angular` 接收线速度和转向角变化率（弧度每秒）。"
 
-msgid "`tau` (`float`, every model, default: the world's `drive_tau`, `0`): drive lag in seconds, used by `collision_mode: 'contact'` only. The robot's velocity then follows its command as a first-order response, as the PD-driven wheels of a base do in Isaac Sim, so a step in the command takes about `3 tau` to complete and a robot cannot reverse within a step; `0` tracks the command instantly, which matches Isaac's stiff default drives at this step size, and `0.2` models a small base with a soft velocity loop. A stalled robot keeps pushing at its full command while its body velocity reads zero. The other collision modes always track commands instantly."
-msgstr "`tau`（`float`，适用于所有模型，默认：世界的 `drive_tau`，即 `0`）：驱动滞后（秒），仅在 `collision_mode: 'contact'` 下生效。此时机器人的速度以一阶响应跟随指令，如同 Isaac Sim 中由 PD 驱动的底盘车轮，因此指令的阶跃变化约需 `3 tau` 才能完成，机器人也无法在一步之内反向；`0` 表示立即跟随指令，与 Isaac 在该步长下的刚性默认驱动一致，`0.2` 则对应速度环较软的小型底盘。被顶住的机器人仍按完整指令持续推动，而其本体速度读数为零。其他碰撞模式始终立即跟随指令。"
-
-msgid "**`vel_min`** (`list` of `float`, default: `[-1, -1]`) and **`vel_max`** (`list` of `float`, default: `[1, 1]`)"
-msgstr "**`vel_min`**（`float` 列表，默认值：`[-1, -1]`）和 **`vel_max`**（`float` 列表，默认值：`[1, 1]`）"
-
-msgid "Set the minimum and maximum velocity limits for each control dimension (e.g., linear and angular velocities). These constraints ensure the object's motion stays within feasible and safe bounds. For `diff` and `acker` the second entry is an angular or steering limit; reactive behaviors (`rvo`, `sfm`, `orca`) head for the goal at the first, translational, limit."
-msgstr "设置每个控制维度的最小和最大速度限制（例如线速度和角速度）。这些约束确保对象的运动保持在可行且安全的范围内。对于 `diff` 和 `acker`，第二项是角速度或转向角限制；反应式行为（`rvo`、`sfm`、`orca`）以第一项（平移速度）限制驶向目标。"
-
-msgid "**`acce`** (`list` of `float`, default: `[inf, inf]`)"
-msgstr "**`acce`**（`float` 列表，默认值：`[inf, inf]`）"
-
-msgid "Defines acceleration limits as the maximum change in velocity per time step for each control dimension. This parameter simulates the physical limitations of the object's motion capabilities."
-msgstr "定义加速度限制，即每个控制维度在每个时间步内的最大速度变化。此参数模拟对象运动能力的物理限制。"
+#: ../../source/yaml_config/configuration.md:1084
+msgid "`tau` (seconds) sets the drive response time in `contact` mode. It defaults to the world's `drive_tau` (0). For positive `tau`, the drive closes a fraction `min(1, step_time / tau)` of the gap to the command each step. For example, `tau: 0.2` and `step_time: 0.1` halve the gap each step before traction limits apply. Zero disables lag. A stalled drive can still push while the body is stationary. Other collision modes ignore `tau`."
+msgstr "`tau`（秒）设置 `contact` 模式下的驱动响应时间，默认沿用世界的 `drive_tau`（0）。当 `tau` 为正时，驱动每步消除与目标指令之间差值的 `min(1, step_time / tau)`。例如，`tau: 0.2`、`step_time: 0.1` 时，每步先将差值减半，再施加牵引力限制。设为零可关闭滞后。机器人受阻时即使机身静止，驱动仍可持续施力。其他碰撞模式忽略 `tau`。"
 
 msgid "**`angle_range`** (`list` of `float`, default: `[-pi, pi]`)"
 msgstr "**`angle_range`**（`float` 列表，默认：`[-pi, pi]`）"
@@ -2959,11 +2950,28 @@ msgstr "指定允许的朝向角范围 `[min, max]`（弧度）。对象的朝�
 msgid "**`goal_threshold`** (`float`, default: `0.1`)"
 msgstr "**`goal_threshold`**（`float`，默认：`0.1`）"
 
-msgid "Determines the proximity threshold to the goal at which the object is considered to have arrived. Once within this distance, arrival behaviors or state changes may be triggered."
-msgstr "确定对象被认为已到达目标的距离阈值。一旦在此距离范围内，可能会触发到达行为或状态变化。"
+#: ../../source/yaml_config/configuration.md:1107
+msgid "The object arrives when the error defined by [`arrive_mode`](#p-o-arrive-mode) falls below this threshold. The default checks for a distance under 0.1 m."
+msgstr "当 [`arrive_mode`](#p-o-arrive-mode) 定义的误差小于该阈值时，对象到达目标。默认判断距离是否小于 0.1 米。"
 
 msgid "Any other key under `kinematics` is passed to the handler's constructor. This is how a model registered with `@register_kinematics` receives its own parameters, e.g. `kinematics: {name: 'slip', ratio: 0.5}`."
 msgstr "`kinematics` 下的其他任何键都会传给运动学处理器的构造函数。通过 `@register_kinematics` 注册的自定义模型正是以此方式接收自己的参数，例如 `kinematics: {name: 'slip', ratio: 0.5}`。"
+
+#: ../../source/yaml_config/configuration.md:1094
+msgid "**`vel_min`** and **`vel_max`** (lists of floats, defaults: `[-1] * action_dim` and `[1] * action_dim`)"
+msgstr "**`vel_min`** 和 **`vel_max`**（浮点数列表，默认为 `[-1] * action_dim` 和 `[1] * action_dim`）"
+
+#: ../../source/yaml_config/configuration.md:1095
+msgid "Set lower and upper limits in [command order](#p-o-velocity). For `diff`, the second limit applies to yaw rate. For `acker`, it applies to steering angle or steering rate, depending on `mode`. Reactive behaviors (`rvo`, `sfm`, `orca`) use the translational limits to set the speed towards the goal."
+msgstr "按[指令分量顺序](#p-o-velocity)设置上下限。`diff` 的第二项限制偏航角速度，`acker` 的第二项根据 `mode` 限制转向角或转向角变化率。反应式行为（`rvo`、`sfm`、`orca`）根据平移速度限制设定朝向目标的速度。"
+
+#: ../../source/yaml_config/configuration.md:1098
+msgid "**`acce`** (list of floats, default: `[inf] * action_dim`)"
+msgstr "**`acce`**（浮点数列表，默认为 `[inf] * action_dim`）"
+
+#: ../../source/yaml_config/configuration.md:1099
+msgid "Limits how fast each command component can change. The maximum change per step is `acce * step_time` for each component. For example, with `acce: [0.5, 0.1]` and `step_time: 0.1`, a differential-drive robot can change its linear speed by 0.05 m/s and its yaw rate by 0.01 rad/s per step."
+msgstr "限制各指令分量的变化速率。每个分量的单步最大变化量为 `acce * step_time`。例如，设置 `acce: [0.5, 0.1]` 和 `step_time: 0.1` 时，差速机器人每步的线速度最多变化 0.05 m/s，偏航角速度最多变化 0.01 rad/s。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1218
 msgid "`'sfm'`: Social Force Model for the whole group, stepped from one state snapshot in a vectorised pass. Supported kinematics are `diff` and `omni`. Takes every per-object `sfm` parameter with the same names and defaults, plus the social-group parameters below; see [Configure behavior](../usage/configure_behavior.md#sfm-as-a-group-behavior)."
@@ -3005,9 +3013,17 @@ msgstr "`mass`"
 msgid "`1.0` with kinematics, `inf` without"
 msgstr "有运动学时为 `1.0`，否则为 `inf`"
 
-#: ../../source/yaml_config/configuration.md:782
-msgid "Mass in kg for the `contact` collision mode; with `friction` it sets the ground friction force that decides what a robot can push, `inf` never moves. A finite mass on an object without kinematics makes it a pushable body."
-msgstr "`contact` 碰撞模式使用的质量（千克）；它与 `friction` 一起给出地面摩擦力，决定机器人能推动什么，`inf` 则永不移动。为没有运动学的对象设置有限质量，会使其成为可被推动的物体。"
+#: ../../source/yaml_config/configuration.md:786
+msgid "Mass in kg. Together with friction, it determines how much a robot can push in `contact` mode. Give a passive object a finite mass to make it pushable."
+msgstr "质量（kg）。在 `contact` 模式下，质量与摩擦系数共同决定机器人能推动多重的负载。给被动物体设置有限质量即可使其被推动。"
+
+#: ../../source/yaml_config/configuration.md:786
+msgid "World setting (`0.5`)"
+msgstr "世界设置（`0.5`）"
+
+#: ../../source/yaml_config/configuration.md:786
+msgid "In `contact` mode, controls traction, braking and sliding along a wall."
+msgstr "在 `contact` 模式下控制牵引力、制动和沿墙滑动。"
 
 #: ../../source/yaml_config/configuration.md:785
 msgid "`friction`"
@@ -3017,29 +3033,29 @@ msgstr "`friction`"
 msgid "`0.5`"
 msgstr "`0.5`"
 
-#: ../../source/yaml_config/configuration.md:785
-msgid "Ground friction coefficient for the `contact` collision mode: slows a released body to a stop and, with `mass`, decides whether a robot can push it and whether it slides along a wall."
-msgstr "`contact` 碰撞模式使用的地面摩擦系数：让松开的物体减速停下，并与 `mass` 一起决定机器人能否推动它、它能否沿墙滑动。"
-
 #: ../../source/yaml_config/configuration.md:786
 msgid "`inertia`"
 msgstr "`inertia`"
 
 #: ../../source/yaml_config/configuration.md:786
-msgid "from shape and mass"
+msgid "From shape and mass"
 msgstr "由形状和质量计算"
 
 #: ../../source/yaml_config/configuration.md:786
-msgid "Moment of inertia about the center of mass in kg·m² for the `contact` collision mode, from the shape and mass unless set; an off-center push turns a pushable body through it."
-msgstr "`contact` 碰撞模式使用的绕质心转动惯量（kg·m²），未设置时由形状和质量计算；偏心的推力通过它使可推动物体转动。"
+msgid "Moment of inertia about the centroid (kg·m²). Higher values resist rotation from off-center pushes."
+msgstr "绕质心的转动惯量（kg·m²）。数值越大，偏心推力越难使物体转动。"
+
+#: ../../source/yaml_config/configuration.md:786
+msgid "World setting (`0`)"
+msgstr "世界设置（`0`）"
+
+#: ../../source/yaml_config/configuration.md:786
+msgid "Bounce in `contact` mode, from `0` (inelastic) to `1` (elastic). Only passive bodies bounce."
+msgstr "`contact` 模式下的回弹程度，范围从 `0`（完全非弹性）到 `1`（完全弹性）。只有被动物体会回弹。"
 
 #: ../../source/yaml_config/configuration.md:787
 msgid "`restitution`"
 msgstr "`restitution`"
-
-#: ../../source/yaml_config/configuration.md:787
-msgid "Bounciness of the material for the `contact` collision mode, `0` (no bounce) to `1` (elastic); only passive bodies bounce."
-msgstr "`contact` 碰撞模式使用的材料弹性，从 `0`（不反弹）到 `1`（弹性）；只有被动物体会反弹。"
 
 #: ../../source/yaml_config/configuration.md:1282
 msgid "**`mass`** (`float`, default: `1.0` with kinematics, `inf` without)"

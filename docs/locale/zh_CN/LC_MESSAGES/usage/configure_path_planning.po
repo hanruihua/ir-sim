@@ -64,16 +64,16 @@ msgid "Check the result before indexing it. On failure, JPS and the RRT family r
 msgstr "索引前先检查结果。搜索失败时，JPS 和 RRT 系列返回 `None`，PRM 返回形状为 `(2, 0)` 的空数组，A\\* 可能只返回终点。当起点和终点位于同一栅格时，单个点也可能是有效路径。"
 
 #: ../../source/usage/configure_path_planning.md:73
-msgid "You can also read the start and goal from `env.get_robot_state()` and `env.get_robot_info().goal`. Select `[:2, 0]` for the x and y coordinates. To follow a route, set `behavior: {name: dash}` and give the robot each waypoint as its next goal in travel order."
-msgstr "也可以用 `env.get_robot_state()` 和 `env.get_robot_info().goal` 获取起点和终点。用 `[:2, 0]` 取出 x、y 坐标。跟踪路径时，设置 `behavior: {name: dash}`，按行进顺序将各路径点依次设为机器人的下一个目标。"
+msgid "You can also read the start and goal from `env.get_robot_state()` and `env.get_robot_info().goal`. Select `[:2, 0]` for the x and y coordinates. With `behavior: {name: dash}`, call `env.robot.set_goal(waypoints.tolist())` before the simulation loop to follow the route. Check clearance first because `dash` does not avoid obstacles."
+msgstr "也可通过 `env.get_robot_state()` 和 `env.get_robot_info().goal` 读取起点和目标，用 `[:2, 0]` 取出 x、y 坐标。配置 `behavior: {name: dash}` 后，在仿真循环前调用 `env.robot.set_goal(waypoints.tolist())` 即可依次跟踪路径点。`dash` 不会主动避障，请先检查路径是否留有足够的通行空间。"
 
 #: ../../source/usage/configure_path_planning.md:16
 msgid "Supported algorithms"
 msgstr "支持的算法"
 
-#: ../../source/usage/configure_path_planning.md:75
-msgid "The [runnable examples](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning) use the same scene."
-msgstr "这些[可运行的示例](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning)使用同一个场景。"
+#: ../../source/usage/configure_path_planning.md:77
+msgid "The [runnable examples](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning) share one scene. To switch planners, change the constructor and keep the same `planning()` and `draw_trajectory()` calls."
+msgstr "[可运行示例](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning)共用同一场景。切换规划器时，只需更换构造函数，`planning()` 和 `draw_trajectory()` 的调用方式相同。"
 
 #: ../../source/usage/configure_path_planning.md:0
 #: ../../source/usage/configure_path_planning.md:88
@@ -93,8 +93,8 @@ msgid "`AStarPlanner`"
 msgstr "`AStarPlanner`"
 
 #: ../../source/usage/configure_path_planning.md:59
-msgid "A\\* on an eight-connected grid"
-msgstr "在八邻域栅格上进行 A\\* 搜索"
+msgid "A\\* finds a shortest path on an eight-connected grid"
+msgstr "A\\* 在八连通栅格上搜索最短路径"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_astar.py`"
@@ -105,8 +105,8 @@ msgid "`JPSPlanner`"
 msgstr "`JPSPlanner`"
 
 #: ../../source/usage/configure_path_planning.md:59
-msgid "Jump Point Search on a grid"
-msgstr "在栅格上进行跳点搜索"
+msgid "Jump Point Search skips redundant cells on open, uniform-cost grids"
+msgstr "跳点搜索在开阔、代价一致的栅格中跳过冗余格子"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_jps.py`"
@@ -117,8 +117,8 @@ msgid "`RRT`"
 msgstr "`RRT`"
 
 #: ../../source/usage/configure_path_planning.md:59
-msgid "Grow a tree towards random samples"
-msgstr "向随机采样点扩展搜索树"
+msgid "Grow a tree towards random samples to find a feasible path"
+msgstr "向随机采样点扩展搜索树，寻找可行路径"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_rrt.py`"
@@ -129,8 +129,8 @@ msgid "`RRTStar`"
 msgstr "`RRTStar`"
 
 #: ../../source/usage/configure_path_planning.md:59
-msgid "Rewire the tree to shorten paths"
-msgstr "重新连接树节点以缩短路径"
+msgid "Rewire the tree to shorten paths (RRT\\*)"
+msgstr "通过重新连接树节点缩短路径（RRT\\*）"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_rrt_star.py`"
@@ -141,8 +141,8 @@ msgid "`InformedRRTStar`"
 msgstr "`InformedRRTStar`"
 
 #: ../../source/usage/configure_path_planning.md:59
-msgid "Focus sampling after finding a path"
-msgstr "找到路径后集中在有望改进路径的区域采样"
+msgid "Focus RRT\\* sampling on paths that could improve the current solution"
+msgstr "在有望改进当前路径的区域集中进行 RRT\\* 采样"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_informed_rrt_star.py`"
@@ -164,9 +164,9 @@ msgstr "`path_planning_prm.py`"
 msgid "Planner constructors"
 msgstr "规划器构造函数"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "`env.get_map()` combines the [grid map](configure_grid_map.md) with obstacle geometry. A\\* and JPS check grid cells, so allow extra clearance for the robot's footprint. The RRT family uses the robot's shape and PRM uses its radius."
-msgstr "`env.get_map()` 合并[栅格地图](configure_grid_map.md)与障碍物几何信息。A\\* 和 JPS 检查栅格单元，需为机器人轮廓预留空间。RRT 系列使用机器人的形状，PRM 使用其半径。"
+#: ../../source/usage/configure_path_planning.md:90
+msgid "`env.get_map()` combines the [occupancy grid](configure_grid_map.md) with Shapely obstacle geometry. A\\* and JPS check grid cells, so allow extra clearance for the robot's footprint. The RRT family checks the robot's shape at a fixed heading. PRM models the robot as a disc."
+msgstr "`env.get_map()` 将[占用栅格](configure_grid_map.md)与 Shapely 障碍物几何形状合并。A\\* 和 JPS 按栅格检查碰撞，请为机器人轮廓预留空间。RRT 系列以固定朝向检查机器人的形状，PRM 则将机器人视为圆盘。"
 
 #: ../../source/usage/configure_path_planning.md:0
 msgid "Planner parameters and search statistics"
@@ -181,8 +181,12 @@ msgid "For the RRT family, `expand_dis` limits each extension in metres (1.0 for
 msgstr "RRT 系列的 `expand_dis` 限制单次扩展距离，单位为米，RRT 默认为 1.0，两种星号变体默认为 1.5。`max_iter` 限制迭代次数，默认为 500。搜索成功后，`planner.end.cost` 表示路径代价，`len(planner.node_list)` 表示已存储的节点数。"
 
 #: ../../source/usage/configure_path_planning.md:113
-msgid "For PRM, `robot_radius` sets clearance in metres. `n_sample` sets the sample count (default 500) and `n_knn` limits connections per node (default 10)."
-msgstr "PRM 的 `robot_radius` 设置避障半径（米）。`n_sample` 设置采样数量，默认为 500。`n_knn` 限制每个节点的连接数，默认为 10。"
+msgid "Set `search_until_max_iter=True` to keep improving the route after finding a path. This defaults to `False` for RRT\\* and `True` for Informed RRT\\*."
+msgstr "设置 `search_until_max_iter=True` 可在找到路径后继续优化。RRT\\* 默认为 `False`，Informed RRT\\* 默认为 `True`。"
+
+#: ../../source/usage/configure_path_planning.md:114
+msgid "For PRM, `robot_radius` sets clearance in metres. `n_sample` sets the sampling target (default 500) and `n_knn` limits connections per node (default 10)."
+msgstr "对于 PRM，`robot_radius` 指定避障半径（米），`n_sample` 指定目标采样数（默认 500），`n_knn` 限制每个节点的连接数（默认 10）。"
 
 #: ../../source/usage/configure_path_planning.md:114
 msgid "Call `planner.planning(start, goal, show_animation=True)` to display the search. Use `False` to skip intermediate frames."

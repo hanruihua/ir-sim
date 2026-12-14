@@ -39,12 +39,12 @@ msgid "`env.step()` applies actions or behaviors, moves objects, updates sensors
 msgstr "`env.step()` 执行动作或行为，移动对象，更新传感器，推进时钟并更新迷雾地图，最后检查目标到达和碰撞状态。"
 
 #: ../../source/concepts.md:19
-msgid "`env.render()` draws the scene when a frame is due."
-msgstr "`env.render()` 在到达采样时刻时绘制场景。"
+msgid "`env.render()` draws the scene with Matplotlib when a frame is due."
+msgstr "到达绘制下一帧的时间时，`env.render()` 使用 Matplotlib 绘制场景。"
 
 #: ../../source/concepts.md:20
-msgid "`env.done()` tells you whether every robot has arrived or stopped. Check `robot.arrive` to distinguish success from a stop."
-msgstr "`env.done()` 检查每个机器人是否都已到达目标或停止。通过 `robot.arrive` 判断机器人是否成功到达目标。"
+msgid "`env.done()` returns `True` once every robot has arrived or has its stop flag set. Check `robot.arrive` for success."
+msgstr "当每个机器人都已到达目标或已设置停止标志时，`env.done()` 返回 `True`。可通过 `robot.arrive` 判断是否到达目标。"
 
 #: ../../source/concepts.md:22
 msgid "Repeat until the run ends, then call `env.end()` to save any requested animation and release resources."
@@ -70,9 +70,9 @@ msgstr "IR-SIM 使用 [Shapely](https://shapely.readthedocs.io/) 几何图形和
 msgid "Objects: robots and obstacles"
 msgstr "对象：机器人与障碍物"
 
-#: ../../source/concepts.md:30
-msgid "Robots and obstacles share the same state, shape and motion models. Their roles determine which objects receive robot commands by default and which count towards `env.done()`."
-msgstr "机器人和障碍物共用相同的状态、形状和运动模型。对象的角色决定它是否默认接收机器人控制指令，以及是否参与 `env.done()` 的判断。"
+#: ../../source/concepts.md:34
+msgid "Robots and obstacles share the same state, shape and motion models. Both can have goals, but only robots count towards `env.done()`. By default, an object arrives when its distance to the goal falls below `goal_threshold` (0.1 m)."
+msgstr "机器人和障碍物共用相同的状态、形状和运动模型。两者都可以设置目标，但 `env.done()` 只检查机器人。默认情况下，对象到目标的距离小于 `goal_threshold`（0.1 米）时即视为到达。"
 
 #: ../../source/concepts.md:32
 msgid "The shape defines the footprint for drawing and collision checks. Choose `circle`, `rectangle`, `polygon` or `linestring`, or use `compound` to fix several parts to one object. Objects without kinematics are static by default. Give one a finite `mass` to let robots push it in `contact` mode."

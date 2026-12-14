@@ -67,14 +67,14 @@ Choose a motion model for `kinematics`. The second component of an Ackermann com
 | --- | --- |
 | `shape` | Specify a `circle` with `radius`, a `rectangle` with `length` and `width`, or a `polygon` or `linestring` with `vertices`. Use `compound` for multiple parts. |
 | `state`, `goal` | Set the starting and target poses as `[x, y, theta]`. Ackermann states also include the steering angle. |
-| `goal_threshold` | A robot arrives when its distance to the goal falls below this value (default 0.1 m). |
-| `arrive_mode` | `position` checks distance only. `state` includes the wrapped heading error when the goal specifies an angle. |
-| `behavior` | `dash` drives towards the goal. Without a behavior, supply a command via `env.step(velocity)`, as in [RDA-planner](https://github.com/hanruihua/RDA-planner). |
+| `goal_threshold` | A robot arrives when the goal error falls below this value (default 0.1). |
+| `arrive_mode` | `position` (default) checks distance in metres. `state` includes the wrapped heading error in radians when the goal specifies an angle. |
+| `behavior` | `dash` drives towards the goal. Without a behavior or command, a driven robot stays still. Pass your controller's command to `env.step(velocity)`, as in [RDA-planner](https://github.com/hanruihua/RDA-planner). |
 | `plot` | Set `show_goal` or `show_trajectory` to display the target or path. See {py:meth}`~irsim.world.object_base.ObjectBase.plot`. |
 | `color` | Override the default for the object's role and kinematics. |
 | `name` | Give the object a unique name to address it in `env.step()`. |
 
-A `compound` shape moves as one body. Each circle, rectangle or polygon part shares the object's color and has a local `pose: [x, y, theta]`, defaulting to `[0, 0, 0]`. By default, `show_trajectory` draws a line centered on the local y extent with the same width. Use `show_trail` to preserve gaps and concave outlines.
+A `compound` shape moves as one body. Each circle, rectangle or polygon part shares the object's color and has a local `pose: [x, y, theta]`, defaulting to `[0, 0, 0]`. By default, `show_trajectory` draws a line as wide as the body's local y extent, centered on its midpoint. Use `show_trail` for snapshots of the full shape, including gaps and concave outlines.
 
 Set `noise: true` under `kinematics` to add Gaussian motion noise. See the [YAML reference](../yaml_config/configuration.md) for noise settings and [Make Environment](make_environment.md) for the simulation loop and stopping conditions.
 
@@ -126,7 +126,7 @@ obstacle:
 :selected:
 
 ```{image} https://raw.githubusercontent.com/IR-SIM/ir-sim-gifs/main/robots_obstacles/robot_obstacle.gif
-:alt: Select Parameters
+:alt: A differential-drive robot stops at a circular obstacle
 :width: 400px
 :align: center
 ```
@@ -140,7 +140,7 @@ Set `unobstructed: true` to make other objects ignore this obstacle in collision
 
 In [contact mode](#physical-properties-and-contact-mode), give a passive obstacle a finite `mass` (kg) to make it pushable. Its default color changes from black to orange (`#E69F00`). `friction` controls sliding resistance, `inertia` controls how easily it turns and `restitution` controls bounce.
 
-A robot counts towards `env.done()`. An obstacle can use the same kinematics and behaviors without affecting the completion check. By default, robots are green (`#009E73`, or `#117733` for `acker`) and static obstacles are black.
+The `robot` and `obstacle` blocks set each object's `role`. Both can use kinematics and behaviors, but only robots count towards `env.done()`. Driven robots default to green (`#009E73`, or `#117733` for `acker`). Static obstacles and driven obstacles default to black.
 
 :::{warning}
 Keep the robot's starting footprint clear of obstacles to avoid an immediate collision.
@@ -148,7 +148,7 @@ Keep the robot's starting footprint clear of obstacles to avoid an immediate col
 
 ## Physical Properties and Contact Mode
 
-Set `world.collision_mode` to `contact` to let robots push objects. IR-SIM separates overlapping bodies after each internal step. External steps skip contact resolution. Use a small enough `step_time` that a robot cannot cross a thin wall in one step.
+Set `world.collision_mode` to `contact` to let robots push objects. IR-SIM separates overlapping bodies along the contact normal after each internal step. External steps skip contact resolution. To reduce the risk of crossing a thin wall between checks, keep `speed * step_time` below the robot's radius.
 
 ### What determines whether a robot can push a box?
 
@@ -156,7 +156,7 @@ A robot can push a box when its traction covers the ground friction of the box a
 
 - `mass` defaults to 1 kg for driven objects and infinity for passive ones. Set a finite mass to make a passive body pushable. Static objects and grid maps stay fixed.
 - `friction` defaults to 0.5. A released box slows by `friction * gravity`, or 4.905 m/s² at the default gravity of 9.81 m/s². The same limit applies to a robot's acceleration and braking.
-- `inertia` determines how much an off-center push turns a body. IR-SIM computes it from shape and mass unless you specify a value in kg·m².
+- `inertia` determines how much an off-center push turns a body. IR-SIM {ref}`computes it from shape and mass <p-o-inertia>` unless you specify a value in kg·m².
 - `restitution` controls how much passive bodies bounce. The solver averages the two coefficients, from 0 (no bounce) to 1 (elastic).
 - `drive_tau` sets the drive response time in seconds. Zero disables lag. Override it per robot with `kinematics: {name: diff, tau: 0.2}`. The traction limit still applies.
 
@@ -166,8 +166,8 @@ Set `gravity`, `friction`, `restitution` and `drive_tau` under `world`. Objects 
 - **Braking** — At the default friction and gravity, speed changes by at most 0.4905 m/s per 0.1 s step. A robot travelling at 1 m/s takes three steps to stop with zero drive lag. With `friction: 0` a passive body coasts and a robot has no traction.
 - **Sliding** — A passive box pressed against a wall slides when the push falls outside the friction cone. Its half-angle is the arctangent of the mean friction coefficient (about 27° for 0.5). A driven robot can move along the wall.
 - **Turning** — A robot holds its heading while pushing. If blocked, an off-center contact can turn it. Ground friction slows a spinning passive body.
-- **Impact** — For a centered collision between two passive bodies or two driven bodies, the lighter body moves farther during separation. With zero restitution, a 1 kg box travelling at 1 m/s into a stationary 3 kg box gives both a speed of 0.25 m/s along the impact direction, ignoring ground friction.
-- **Bounce** — A movable passive body rebounds at the mean restitution times the approach speed relative to its partner. A blocked box stays put. A stalled drive can still exert force at zero speed.
+- **Impact** — In a centered collision between two passive or two driven bodies, each moves in inverse proportion to its mass during separation. With zero friction and restitution, a 1 kg box moving at 1 m/s hits a stationary 3 kg box head-on. Both then move at 0.25 m/s.
+- **Bounce** — A passive body separates from its partner at their approach speed times the mean restitution. For example, a stationary frictionless disc struck head-on by a robot moving at 1 m/s leaves at 2 m/s if both have `restitution: 1`. A stalled robot cannot bounce a load it cannot push.
 :::
 
 ### Read contact data
@@ -240,9 +240,9 @@ obstacle:
 
 ::::
 
-The robots push the 0.25 kg and 1 kg boxes to the wall. The 2 kg box stalls its robot. The full example in `usage/26push_box_world/` also displays forces and prints contact reports. Run `push_box_keyboard.py` there with `push_box_keyboard.yaml` for keyboard control.
+The 0.25 kg and 1 kg boxes move at the robots' speed until the wall stops them. The 2 kg box stalls its robot. The full example in `usage/26push_box_world/` displays forces and prints contact reports when contact begins or ends. Run `push_box_keyboard.py` there with `push_box_keyboard.yaml` for keyboard control.
 
-The contact solver in {py:mod}`irsim.lib.algorithm.contact` checks convex pieces of each shape, including compound parts, line segments and grid-map boundaries. It triangulates non-convex polygons.
+The solver in {py:mod}`irsim.lib.algorithm.contact` uses the separating axis theorem to test convex pieces, including circles, compound parts, line segments and grid-map boundaries. It triangulates non-convex polygons.
 
 ## Advanced Configurations for Multiple Robots and Obstacles
 
@@ -299,7 +299,7 @@ obstacle:
 :selected:
 
 ```{image} https://raw.githubusercontent.com/IR-SIM/ir-sim-gifs/main/robots_obstacles/multi_objects.gif
-:alt: Select Parameters
+:alt: Two groups of differential-drive robots sharing a world with four obstacles
 :width: 400px
 :align: center
 ```
