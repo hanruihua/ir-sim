@@ -10,7 +10,6 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from shapely import MultiLineString
 
 from irsim.config import palette_param
-from irsim.lib.algorithm import ray_cast2d_batch
 from irsim.lib.algorithm.ray_casting_2d import cast_rays
 from irsim.util.random import rng
 from irsim.util.util import (
@@ -202,6 +201,9 @@ class Lidar2D:
         Args:
             state (np.ndarray): New state of the sensor.
         """
+        # Keep the optional Numba import out of worlds without lidar.
+        from irsim.lib.algorithm import ray_cast2d_batch
+
         scan = ray_cast2d_batch.scan(self, state)
         if scan is None:
             self._cast_alone(state)
