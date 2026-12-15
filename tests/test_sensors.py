@@ -1833,3 +1833,48 @@ def test_lidar_point_cloud_keeps_valid_beams_only():
     fmcw.parent = _Parent(_EnvParam([near], STRtree([near.geometry])))
     fmcw.step(fmcw.state)
     assert fmcw.get_points() is None
+
+
+@pytest.mark.parametrize(
+    "sensor",
+    [
+        "{name: lidar2d, number: 180, angle_range: 6.283, range_max: 8}",
+        "{name: lidar2d, number: 180, angle_range: 6.283, range_max: 8, noise: True, std: 0.2}",
+        "{name: fmcw_lidar2d, number: 180, angle_range: 6.283, range_max: 8}",
+    ],
+    ids=["lidar", "noisy lidar", "fmcw lidar"],
+)
+def test_lidar_detects_only_what_its_beams_reach(env_factory, tmp_path, sensor):
+    """An object behind a wall is not detected, though it is in the field of view."""
+    scene = tmp_path / "lidar_detect.yaml"
+    scene.write_text(
+        f"""
+world: {{height: 10, width: 10}}
+robot:
+  - kinematics: {{name: diff}}
+    shape: {{name: circle, radius: 0.2}}
+    state: [2, 5, 0]
+    sensors: [{sensor}]
+obstacle:
+  - shape: {{name: rectangle, length: 0.4, width: 3}}  # a wall ahead
+    state: [5, 5, 0]
+  - shape: {{name: circle, radius: 0.4}}  # behind the wall
+    state: [7, 5, 0]
+  - shape: {{name: circle, radius: 0.4}}  # in the open
+    state: [2, 8, 0]
+"""
+    )
+    env = env_factory(str(scene))
+    env.step()
+    robot = env.robot
+    wall, hidden, in_the_open = env.obstacle_list
+
+    assert robot.lidar_detect_object(wall)
+    assert robot.lidar_detect_object(in_the_open)
+    assert not robot.lidar_detect_object(hidden)
+    assert robot.fov_detect_object(hidden)  # the field of view ignores occlusion
+    assert not robot.lidar_detect_object(robot)
+    assert robot.get_lidar_detected_objects() == [wall, in_the_open]
+
+    assert not wall.lidar_detect_object(robot)  # the wall carries no lidar
+    assert wall.get_lidar_detected_objects() == []

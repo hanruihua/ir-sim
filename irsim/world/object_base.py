@@ -1056,6 +1056,36 @@ class ObjectBase:
         """
         return self.lidar.get_offset()
 
+    def get_lidar_detected_objects(self):
+        """
+        Detect the env objects that the lidar of the object sees.
+
+        Returns:
+            list: The objects that a beam of the last lidar scan ends on.
+        """
+        if self.lidar is None:
+            self.logger.warning("No lidar sensor found for this object.")
+            return []
+        return [obj for obj in self.external_objects if self.lidar.detect_object(obj)]
+
+    def lidar_detect_object(self, detected_object: "ObjectBase") -> bool:
+        """
+        Detect whether the lidar of the object sees the input object.
+
+        Unlike :meth:`fov_detect_object`, this accounts for occlusion: an
+        object hidden behind another one is not detected.
+
+        Args:
+            detected_object: The object to be detected.
+
+        Returns:
+            bool: Whether a beam of the last lidar scan ends on the object.
+        """
+        if self.lidar is None:
+            self.logger.warning("No lidar sensor found for this object.")
+            return False
+        return self.lidar.detect_object(detected_object)
+
     def get_fov_detected_objects(self):
         """
         Detect the env objects that in the field of view.
@@ -1096,7 +1126,9 @@ class ObjectBase:
         else:
             rad_offset = WrapToPi(math.asin(min(radius_do / distance_do, 1)))
 
-        fov_diff = abs(rad_diff - rad_offset)
+        # The object spans ``rad_offset`` on either side of its bearing, so it
+        # is seen when its nearest edge is inside the half angle.
+        fov_diff = rad_diff - rad_offset
 
         return bool(
             fov_diff <= self.fov / 2 and distance_do - radius_do <= self.fov_radius

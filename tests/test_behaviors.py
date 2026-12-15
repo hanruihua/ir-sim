@@ -1212,6 +1212,32 @@ class TestFOVDetection:
             )
         assert isinstance(detected, list)
 
+    @pytest.mark.parametrize(
+        ("target_state", "expected"),
+        [
+            ([26, 25, 0], True),  # dead ahead and wider than the field of view
+            ([28, 25, 0], True),  # dead ahead and narrower than it
+            ([25.825, 25.565, 0], True),  # centre outside, edge inside the sector
+            ([25.540, 25.841, 0], False),  # wholly beside the sector
+            ([24, 25, 0], False),  # behind
+            ([31, 25, 0], False),  # ahead but beyond fov_radius
+        ],
+    )
+    def test_fov_detects_what_overlaps_the_sector(
+        self, env_factory, target_state, expected
+    ):
+        """An object is detected exactly when it reaches into the sector.
+
+        One straddling the heading used to be missed whenever it looked wider
+        than the field of view.
+        """
+        env = env_factory("test_fov_world.yaml")
+        observer, target = env.obstacle_list[:2]  # both of radius 0.5
+        observer.set_state([25, 25, 0])
+        observer.fov = 0.5
+        target.set_state(target_state)
+        assert observer.fov_detect_object(target) is expected
+
 
 def _loop_world(tmp_path, kinematics="diff", goal=None, behavior=None):
     """Write a minimal loop-behavior world YAML and return its path."""
