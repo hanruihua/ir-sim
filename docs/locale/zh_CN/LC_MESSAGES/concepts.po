@@ -159,8 +159,8 @@ msgid "IR-SIM updates sensors after moving all objects. A 2D LiDAR measures rang
 msgstr "所有对象移动后，IR-SIM 更新传感器。二维激光雷达测量距离，FMCW 激光雷达还测量每束激光对应的径向速度。在 `contact` 模式下，`obj.contact` 提供接触对象、接触力和接触时长。"
 
 #: ../../source/concepts.md:59
-msgid "Use `obj.get_fov_detected_objects()` to list objects in the [field of view](usage/configure_sensor.md). Set `fov` in radians and `fov_radius` in metres, or use the LiDAR angle and range defaults."
-msgstr "使用 `obj.get_fov_detected_objects()` 获取[视野](usage/configure_sensor.md)内的对象。`fov` 以弧度为单位，`fov_radius` 以米为单位，也可沿用激光雷达的角度范围和量程。"
+msgid "Use `obj.get_fov_detected_objects()` to list objects in the [field of view](usage/configure_sensor.md). Set `fov` in radians and `fov_radius` in metres, or use the LiDAR angle and range defaults. The field of view sees through other objects; `obj.get_lidar_detected_objects()` lists only the objects a LiDAR beam reaches."
+msgstr "使用 `obj.get_fov_detected_objects()` 获取[视野](usage/configure_sensor.md)内的对象。`fov` 以弧度为单位，`fov_radius` 以米为单位，也可沿用激光雷达的角度范围和量程。视野不考虑遮挡，会“看穿”其他对象；`obj.get_lidar_detected_objects()` 只列出激光雷达光束打到的对象。"
 
 #: ../../source/concepts.md:81
 msgid "Where to go next"

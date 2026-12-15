@@ -101,6 +101,7 @@ class FMCWLidar2D(Lidar2D):
             detected_objects,
             self.range_max,
         )
+        self._hit_ranges = ranges
 
         self.range_data[:] = self.range_max
         self.valid[:] = False

@@ -24,6 +24,9 @@ from irsim.util.util import (
 if TYPE_CHECKING:
     from irsim.world.object_base import ObjectBase
 
+# How close a beam's hit point has to be to an object to count as a hit on it.
+HIT_TOLERANCE = 1e-6
+
 
 @cache
 def _batch_caster() -> ModuleType:
@@ -143,6 +146,8 @@ class Lidar2D:
         self._geometry_cache = None
         self._scan_origin = None
         self._scan_directions = None
+        # Ranges of the last scan before range noise (see ``detect_object``).
+        self._hit_ranges = None
 
         self.angle_list = np.linspace(self.angle_min, self.angle_max, num=number)
         self._cast_angles = self.angle_list
@@ -257,6 +262,7 @@ class Lidar2D:
 
     def _store_ranges(self, ranges: np.ndarray, hits: np.ndarray) -> None:
         """Add range noise to the hits, then set ``valid`` and ``range_data``."""
+        self._hit_ranges = ranges
         if self.noise and hits.any():
             ranges = np.array(ranges, dtype=float, copy=True)
             ranges[hits] += rng.normal(0, self.std, int(hits.sum()))
@@ -388,6 +394,36 @@ class Lidar2D:
         scan_data["valid"] = self.valid
 
         return scan_data
+
+    def detect_object(self, detected_object: "ObjectBase") -> bool:
+        """
+        Detect whether a beam of the last scan ends on the input object.
+
+        A beam stops at the first object in its way, so an object hidden behind
+        another one is not detected. Range noise does not change the result.
+
+        Args:
+            detected_object: The object to be detected.
+
+        Returns:
+            bool: Whether the lidar detects the object.
+        """
+        if (
+            self._hit_ranges is None
+            or detected_object._id == self.obj_id
+            or detected_object.unobstructed
+        ):
+            return False
+
+        hits = self.valid
+        hit_points = (
+            self._scan_origin
+            + self._hit_ranges[hits, np.newaxis] * self._scan_directions[hits]
+        )
+        on_object = shapely.dwithin(
+            shapely.points(hit_points), detected_object.geometry, HIT_TOLERANCE
+        )
+        return bool(on_object.any())
 
     def get_points(self):
         """

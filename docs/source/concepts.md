@@ -56,7 +56,7 @@ A behavior generates a command at each step. `dash` drives towards a goal withou
 
 IR-SIM updates sensors after moving all objects. A 2D LiDAR measures range. An FMCW LiDAR also measures radial velocity per beam. In `contact` mode, `obj.contact` reports contact partners, forces and duration.
 
-Use `obj.get_fov_detected_objects()` to list objects in the [field of view](usage/configure_sensor.md). Set `fov` in radians and `fov_radius` in metres, or use the LiDAR angle and range defaults.
+Use `obj.get_fov_detected_objects()` to list objects in the [field of view](usage/configure_sensor.md). Set `fov` in radians and `fov_radius` in metres, or use the LiDAR angle and range defaults. The field of view sees through other objects; `obj.get_lidar_detected_objects()` lists only the objects a LiDAR beam reaches.
 
 ## Where to go next
 

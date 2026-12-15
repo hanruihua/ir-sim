@@ -283,3 +283,15 @@ msgstr "无论使用哪种内核，批量扫描都与逐传感器扫描逐位一
 #: ../../source/usage/configure_sensor.md
 msgid "The NumPy broad phase processes candidates in bounded chunks to avoid memory spikes on large maps. After `obj.set_original_geometry(...)`, scans keep using the currently placed shape until a geometry update, such as `obj.set_state(...)`, applies the replacement."
 msgstr "NumPy 粗筛阶段分块生成并处理候选对，避免大型地图引起内存峰值。调用 `obj.set_original_geometry(...)` 后，扫描仍使用当前已放置的形状，直到 `obj.set_state(...)` 等几何更新操作应用替换形状。"
+
+#: ../../source/usage/configure_sensor.md
+msgid "Detecting objects with the LiDAR"
+msgstr "用激光雷达检测对象"
+
+#: ../../source/usage/configure_sensor.md
+msgid "`obj.get_lidar_detected_objects()` lists the objects that a beam of the last scan ends on, and `obj.lidar_detect_object(other)` tests a single one. The beams stop at the first object in their way, so an object hidden behind another one is not detected. Range noise does not change the result, and both functions work with `lidar2d` and `fmcw_lidar2d` sensors."
+msgstr "`obj.get_lidar_detected_objects()` 列出上一次扫描中有光束落在其上的对象，`obj.lidar_detect_object(other)` 则判断单个对象。光束在遇到的第一个对象处停止，因此被其他对象挡住的对象不会被检测到。距离噪声不影响结果，这两个函数适用于 `lidar2d` 与 `fmcw_lidar2d` 传感器。"
+
+#: ../../source/usage/configure_sensor.md
+msgid "The FOV does not account for occlusion: an object behind another one is still detected. When occlusion matters, give the object a LiDAR and use `get_lidar_detected_objects()` or `lidar_detect_object()`."
+msgstr "FOV 不考虑遮挡：位于其他对象后方的对象仍会被检测到。需要考虑遮挡时，请为对象配置激光雷达并使用 `get_lidar_detected_objects()` 或 `lidar_detect_object()`。"
