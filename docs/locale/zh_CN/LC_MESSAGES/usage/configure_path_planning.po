@@ -23,191 +23,16 @@ msgid "Path planning"
 msgstr "路径规划"
 
 #: ../../source/usage/configure_path_planning.md:3
-msgid ""
-"IR-SIM includes grid- and sampling-based path planners for computing a "
-"collision-free path on an occupancy map. Planners are used "
-"**programmatically**: you build a map from the world, plan a path from the "
-"robot's state to its goal, and (optionally) let the robot follow it with a "
-"`dash` behavior or your own controller."
-msgstr ""
-"IR-SIM 内置了基于栅格和基于采样的路径规划器，用于在占据地图上计算无碰撞路径。"
-"规划器以**编程方式**使用：你从世界构建地图，规划一条从机器人当前状态到目标的"
-"路径，并（可选）让机器人用 `dash` 行为或你自己的控制器去跟随它。"
-
-#: ../../source/usage/configure_path_planning.md:5
-msgid "Overview"
-msgstr "概述"
-
-#: ../../source/usage/configure_path_planning.md:7
-msgid "Every planner follows the same four-step workflow:"
-msgstr "每个规划器都遵循相同的四步流程："
-
-#: ../../source/usage/configure_path_planning.md:9
-msgid ""
-"**Build the map**: `env.get_map(resolution=...)` returns the occupancy grid "
-"the planner searches (`resolution` is the planning cell size in meters)."
-msgstr ""
-"**构建地图** —— `env.get_map(resolution=...)` 返回规划器搜索所用的占据栅格"
-"（`resolution` 是规划单元的尺寸，单位为米）。"
-
-#: ../../source/usage/configure_path_planning.md:10
-msgid ""
-"**Create the planner**: instantiate one planner from "
-"`irsim.lib.path_planners`."
-msgstr "**创建规划器** —— 从 `irsim.lib.path_planners` 实例化一个规划器。"
-
-#: ../../source/usage/configure_path_planning.md:11
-msgid ""
-"**Plan**: `planner.planning(start, goal)` returns a trajectory (list of `[x, "
-"y]` points), or `None` if no path is found."
-msgstr ""
-"**规划** —— `planner.planning(start, goal)` 返回一条轨迹（`[x, y]` 点的列"
-"表），若找不到路径则返回 `None`。"
-
-#: ../../source/usage/configure_path_planning.md:12
-msgid ""
-"**Draw / follow**: `env.draw_trajectory(trajectory)` overlays the path; feed "
-"it to a controller to follow it."
-msgstr ""
-"**绘制 / 跟随** —— `env.draw_trajectory(trajectory)` 叠加显示路径；将其传给控"
-"制器即可跟随。"
-
-#: ../../source/usage/configure_path_planning.md:14
-msgid ""
-"The start and goal come from the scene: `env.get_robot_state()` and "
-"`env.get_robot_info().goal`."
-msgstr ""
-"起点和目标来自场景：`env.get_robot_state()` 与 `env.get_robot_info().goal`。"
-
-#: ../../source/usage/configure_path_planning.md:16
-msgid "Supported algorithms"
-msgstr "支持的算法"
-
-#: ../../source/usage/configure_path_planning.md:0
-#: ../../source/usage/configure_path_planning.md:88
-msgid "Planner"
-msgstr "规划器"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "Import from `irsim.lib.path_planners`"
-msgstr "从 `irsim.lib.path_planners` 导入"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "Type"
-msgstr "类型"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "Use when"
-msgstr "适用场景"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**A\\***"
-msgstr "**A\\***"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`AStarPlanner`"
-msgstr "`AStarPlanner`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "grid, 8-neighbour"
-msgstr "栅格，8 邻域"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "you want a fast, optimal grid path"
-msgstr "需要快速、最优的栅格路径"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**JPS**"
-msgstr "**JPS**"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`JPSPlanner`"
-msgstr "`JPSPlanner`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "grid (optimised A\\*)"
-msgstr "栅格（优化的 A\\*）"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "same paths as A\\*, faster on open grids"
-msgstr "与 A\\* 路径相同，在开阔栅格上更快"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**RRT**"
-msgstr "**RRT**"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`RRT`"
-msgstr "`RRT`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "sampling"
-msgstr "采样"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "non-grid / Shapely obstacles; a feasible (not optimal) path"
-msgstr "非栅格 / Shapely 障碍物；可行（非最优）路径"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**RRT\\***"
-msgstr "**RRT\\***"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`RRTStar`"
-msgstr "`RRTStar`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "shorter, optimised paths via rewiring"
-msgstr "通过重连得到更短的优化路径"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**Informed RRT\\***"
-msgstr "**Informed RRT\\***"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`InformedRRTStar`"
-msgstr "`InformedRRTStar`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "faster convergence to the optimum after a first solution"
-msgstr "得到首个解后更快收敛到最优"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "**PRM**"
-msgstr "**PRM**"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "`PRMPlanner`"
-msgstr "`PRMPlanner`"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "sampling roadmap"
-msgstr "采样路图"
-
-#: ../../source/usage/configure_path_planning.md:0
-msgid "many queries against the same static map"
-msgstr "在同一张静态地图上多次查询"
-
-#: ../../source/usage/configure_path_planning.md:27
-msgid ""
-"Grid planners (A\\*, JPS) and PRM search the grid occupancy from "
-"`obstacle_map`; RRT / RRT\\* / Informed RRT\\* can use the same grid or "
-"Shapely obstacle geometry."
-msgstr ""
-"栅格规划器（A\\*、JPS）和 PRM 在 `obstacle_map` 的栅格占据上搜索；RRT / "
-"RRT\\* / Informed RRT\\* 既可使用同一栅格，也可使用 Shapely 障碍物几何。"
+msgid "A planner computes a path in the x-y plane. `env.draw_trajectory(path)` displays it. To move the robot along the path, pass waypoints to a controller."
+msgstr "规划器计算 x-y 平面内的路径。`env.draw_trajectory(path)` 只绘制路径。要让机器人沿路径移动，需要将路径点交给控制器。"
 
 #: ../../source/usage/configure_path_planning.md:29
 msgid "Quick example"
 msgstr "快速示例"
 
-#: ../../source/usage/configure_path_planning.md:31
-msgid ""
-"Plan an A\\* path on a Perlin-noise grid and draw it. Pass "
-"`show_animation=True` to watch the search expand live."
-msgstr ""
-"在 Perlin 噪声栅格上规划一条 A\\* 路径并绘制出来。传入 `show_animation=True` "
-"即可实时观看搜索扩展过程。"
+#: ../../source/usage/configure_path_planning.md:7
+msgid "Save the YAML as `path_planning.yaml` and run the Python script beside it. Set `show_animation=True` to watch A\\* explore the grid."
+msgstr "将 YAML 保存为 `path_planning.yaml`，在同一目录运行 Python 脚本。设置 `show_animation=True` 可查看 A\\* 搜索栅格的过程。"
 
 #: ../../source/usage/configure_path_planning.md:0
 msgid "Python"
@@ -226,98 +51,146 @@ msgid ""
 "A-star search expanding over an occupancy map before drawing its final path"
 msgstr "A* 搜索在占据地图上扩展，并绘制最终路径"
 
-#: ../../source/usage/configure_path_planning.md:96
-msgid ""
-"Swap `AStarPlanner` for any other planner: only the constructor changes; "
-"`planning()` and `draw_trajectory()` stay the same."
-msgstr ""
-"把 `AStarPlanner` 换成任意其他规划器 —— 只有构造函数不同；`planning()` 和 "
-"`draw_trajectory()` 保持一致。"
+#: ../../source/usage/configure_path_planning.md:67
+msgid "Read the result"
+msgstr "读取规划结果"
 
-#: ../../source/usage/configure_path_planning.md:98
-msgid "Planner constructors"
-msgstr "规划器构造函数"
+#: ../../source/usage/configure_path_planning.md:69
+msgid "A successful search returns a NumPy array of shape `(2, N)`. Each column holds one `[x, y]` point, ordered **from goal to start**. Draw the array directly. For a controller that expects one waypoint per row in travel order, use `waypoints = path[:, ::-1].T`."
+msgstr "搜索成功时返回形状为 `(2, N)` 的 NumPy 数组。每列是一个 `[x, y]` 路径点，按**从终点到起点**的顺序排列。绘图时可以直接使用该数组。如果控制器需要按行进顺序每行传入一个路径点，请用 `waypoints = path[:, ::-1].T`。"
 
-#: ../../source/usage/configure_path_planning.md:100
-msgid ""
-"The first argument is always the map; sampling planners also take the robot "
-"(for collision radius) and tuning parameters."
-msgstr ""
-"第一个参数始终是地图；采样规划器还需要传入机器人（用于碰撞半径）和调参参数。"
+#: ../../source/usage/configure_path_planning.md:71
+msgid "Check the result before indexing it. On failure, JPS and the RRT family return `None`, PRM returns an empty `(2, 0)` array, and A\\* can return the goal alone. A single point can also be valid when the start and goal share a grid cell."
+msgstr "索引前先检查结果。搜索失败时，JPS 和 RRT 系列返回 `None`，PRM 返回形状为 `(2, 0)` 的空数组，A\\* 可能只返回终点。当起点和终点位于同一栅格时，单个点也可能是有效路径。"
 
-#: ../../source/usage/configure_path_planning.md:117
-msgid ""
-"`planning(start, goal, show_animation=False)` returns a list of `[x, y]` "
-"points or `None`. For the sampling planners, `planner.end.cost` and "
-"`len(planner.node_list)` report the path cost and tree size."
-msgstr ""
-"`planning(start, goal, show_animation=False)` 返回 `[x, y]` 点的列表或 "
-"`None`。对于采样规划器，`planner.end.cost` 和 `len(planner.node_list)` 给出路"
-"径代价和树的规模。"
+#: ../../source/usage/configure_path_planning.md:73
+msgid "You can also read the start and goal from `env.get_robot_state()` and `env.get_robot_info().goal`. Select `[:2, 0]` for the x and y coordinates. With `behavior: {name: dash}`, call `env.robot.set_goal(waypoints.tolist())` before the simulation loop to follow the route. Check clearance first because `dash` does not avoid obstacles."
+msgstr "也可通过 `env.get_robot_state()` 和 `env.get_robot_info().goal` 读取起点和目标，用 `[:2, 0]` 取出 x、y 坐标。配置 `behavior: {name: dash}` 后，在仿真循环前调用 `env.robot.set_goal(waypoints.tolist())` 即可依次跟踪路径点。`dash` 不会主动避障，请先检查路径是否留有足够的通行空间。"
 
-#: ../../source/usage/configure_path_planning.md:119
-msgid "Runnable examples"
-msgstr "可运行示例"
+#: ../../source/usage/configure_path_planning.md:16
+msgid "Supported algorithms"
+msgstr "支持的算法"
 
-#: ../../source/usage/configure_path_planning.md:121
-msgid ""
-"Scripts under **`usage/20path_planning`** run every planner on the shared "
-"`path_planning.yaml`:"
-msgstr ""
-"**`usage/20path_planning`** 下的脚本在共享的 `path_planning.yaml` 上运行每个"
-"规划器："
+#: ../../source/usage/configure_path_planning.md:77
+msgid "The [runnable examples](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning) share one scene. To switch planners, change the constructor and keep the same `planning()` and `draw_trajectory()` calls."
+msgstr "[可运行示例](https://github.com/hanruihua/ir-sim/tree/main/usage/20path_planning)共用同一场景。切换规划器时，只需更换构造函数，`planning()` 和 `draw_trajectory()` 的调用方式相同。"
 
+#: ../../source/usage/configure_path_planning.md:0
 #: ../../source/usage/configure_path_planning.md:88
-msgid "Script"
-msgstr "脚本"
+msgid "Planner"
+msgstr "规划器"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Search method"
+msgstr "搜索方法"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Example script"
+msgstr "示例脚本"
+
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`AStarPlanner`"
+msgstr "`AStarPlanner`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "A\\* finds a shortest path on an eight-connected grid"
+msgstr "A\\* 在八连通栅格上搜索最短路径"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_astar.py`"
 msgstr "`path_planning_astar.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "A\\*"
-msgstr "A\\*"
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`JPSPlanner`"
+msgstr "`JPSPlanner`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Jump Point Search skips redundant cells on open, uniform-cost grids"
+msgstr "跳点搜索在开阔、代价一致的栅格中跳过冗余格子"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_jps.py`"
 msgstr "`path_planning_jps.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "Jump Point Search"
-msgstr "跳点搜索（Jump Point Search）"
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`RRT`"
+msgstr "`RRT`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Grow a tree towards random samples to find a feasible path"
+msgstr "向随机采样点扩展搜索树，寻找可行路径"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_rrt.py`"
 msgstr "`path_planning_rrt.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "RRT"
-msgstr "RRT"
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`RRTStar`"
+msgstr "`RRTStar`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Rewire the tree to shorten paths (RRT\\*)"
+msgstr "通过重新连接树节点缩短路径（RRT\\*）"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_rrt_star.py`"
 msgstr "`path_planning_rrt_star.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "RRT\\*"
-msgstr "RRT\\*"
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`InformedRRTStar`"
+msgstr "`InformedRRTStar`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Focus RRT\\* sampling on paths that could improve the current solution"
+msgstr "在有望改进当前路径的区域集中进行 RRT\\* 采样"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_informed_rrt_star.py`"
 msgstr "`path_planning_informed_rrt_star.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "Informed RRT\\*"
-msgstr "Informed RRT\\*"
+#: ../../source/usage/configure_path_planning.md:0
+msgid "`PRMPlanner`"
+msgstr "`PRMPlanner`"
+
+#: ../../source/usage/configure_path_planning.md:59
+msgid "Build and search a roadmap for each query"
+msgstr "每次查询时构建并搜索路线图"
 
 #: ../../source/usage/configure_path_planning.md:88
 msgid "`path_planning_prm.py`"
 msgstr "`path_planning_prm.py`"
 
-#: ../../source/usage/configure_path_planning.md:88
-msgid "PRM"
-msgstr "PRM"
+#: ../../source/usage/configure_path_planning.md:98
+msgid "Planner constructors"
+msgstr "规划器构造函数"
+
+#: ../../source/usage/configure_path_planning.md:90
+msgid "`env.get_map()` combines the [occupancy grid](configure_grid_map.md) with Shapely obstacle geometry. A\\* and JPS check grid cells, so allow extra clearance for the robot's footprint. The RRT family checks the robot's shape at a fixed heading. PRM models the robot as a disc."
+msgstr "`env.get_map()` 将[占用栅格](configure_grid_map.md)与 Shapely 障碍物几何形状合并。A\\* 和 JPS 按栅格检查碰撞，请为机器人轮廓预留空间。RRT 系列以固定朝向检查机器人的形状，PRM 则将机器人视为圆盘。"
+
+#: ../../source/usage/configure_path_planning.md:0
+msgid "Planner parameters and search statistics"
+msgstr "规划参数与搜索统计"
+
+#: ../../source/usage/configure_path_planning.md:111
+msgid "`resolution` requests the cell size in metres (default 0.1). A coarser grid retains occupied cells. A finer request cannot add detail to an existing grid."
+msgstr "`resolution` 指定期望的栅格边长，单位为米，默认为 0.1。粗化栅格时会保留占据信息。请求更细的栅格无法增加原地图的细节。"
+
+#: ../../source/usage/configure_path_planning.md:112
+msgid "For the RRT family, `expand_dis` limits each extension in metres (1.0 for RRT, 1.5 for the star variants). `max_iter` limits search iterations (default 500). After success, `planner.end.cost` is the path cost and `len(planner.node_list)` counts stored nodes."
+msgstr "RRT 系列的 `expand_dis` 限制单次扩展距离，单位为米，RRT 默认为 1.0，两种星号变体默认为 1.5。`max_iter` 限制迭代次数，默认为 500。搜索成功后，`planner.end.cost` 表示路径代价，`len(planner.node_list)` 表示已存储的节点数。"
+
+#: ../../source/usage/configure_path_planning.md:113
+msgid "Set `search_until_max_iter=True` to keep improving the route after finding a path. This defaults to `False` for RRT\\* and `True` for Informed RRT\\*."
+msgstr "设置 `search_until_max_iter=True` 可在找到路径后继续优化。RRT\\* 默认为 `False`，Informed RRT\\* 默认为 `True`。"
+
+#: ../../source/usage/configure_path_planning.md:114
+msgid "For PRM, `robot_radius` sets clearance in metres. `n_sample` sets the sampling target (default 500) and `n_knn` limits connections per node (default 10)."
+msgstr "对于 PRM，`robot_radius` 指定避障半径（米），`n_sample` 指定目标采样数（默认 500），`n_knn` 限制每个节点的连接数（默认 10）。"
+
+#: ../../source/usage/configure_path_planning.md:114
+msgid "Call `planner.planning(start, goal, show_animation=True)` to display the search. Use `False` to skip intermediate frames."
+msgstr "调用 `planner.planning(start, goal, show_animation=True)` 显示搜索过程。传入 `False` 可跳过中间帧。"
 
 #: ../../source/usage/configure_path_planning.md:132
 msgid ""

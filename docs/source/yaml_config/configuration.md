@@ -77,7 +77,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
   <div class="yt-leaf"><a class="yt-key" href="#p-o-description">description</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span><span class="yt-desc">image label</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-o-group">group</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">0</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-o-group-name">group_name</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span></div>
-  <div class="yt-leaf"><a class="yt-key" href="#p-o-unobstructed">unobstructed</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span><span class="yt-desc">ignore collisions</span></div>
+  <div class="yt-leaf"><a class="yt-key" href="#p-o-unobstructed">unobstructed</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span><span class="yt-desc">let others pass</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-o-state-dim">state_dim</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">null</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-o-vel-dim">vel_dim</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">null</span></div>
   <div class="yt-leaf"><a class="yt-key" href="#p-o-fov">fov</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">null</span><span class="yt-desc">field-of-view angle (rad)</span></div>
@@ -528,7 +528,7 @@ world:
   height: 10  # the height of the world
   width: 10   # the width of the world
   step_time: 0.1  # 10Hz calculate each step
-  sample_time: 0.1  # 10 Hz for render and data extraction 
+  sample_time: 0.1  # 10 Hz for rendering and recording
   offset: [0, 0] # the offset of the world on x and y 
   step_mode: 'internal'  # 'internal' or 'external'
   collision_mode: 'stop'  # 'stop', 'unobstructed', 'unobstructed_obstacles', 'contact'
@@ -591,7 +591,7 @@ This section outlines the configuration parameters available for the `world` sec
 | `height`         | `float`           | `10`        | Height of the world (meter)                                                                                |
 | `width`          | `float`           | `10`        | Width of the world (meter)                                                                                 |
 | `step_time`      | `float`           | `0.1`       | Time interval between simulation steps (in seconds)                                                        |
-| `sample_time`    | `float`           | `step_time` | Time interval between samples for rendering and data extraction (in seconds). Defaults to `step_time` if not specified. |
+| `sample_time`    | `float`           | `step_time` | Simulated seconds between rendered or recorded frames. Sensors update every step. |
 | `offset`         | `list` of `float` | `[0, 0]`    | Offset for the world's position in `[x, y]` coordinates                                                    |
 | `step_mode`      | `str`             | `"internal"` | State advancement mode. Support mode: `internal` or `external`                                          |
 | `control_mode`   | `str`             | `"auto"`    | Control mode of the simulation. Support mode: `auto` or `keyboard`                                         |
@@ -622,13 +622,11 @@ This section outlines the configuration parameters available for the `world` sec
 
 (p-w-step-time)=
 **`step_time`** (`float`, default: `0.1`)
-: Determines the time interval between each simulation step. 
-  
-  **Performance Impact**: A smaller `step_time` results in a higher simulation frequency (e.g., `0.1` seconds corresponds to 10 Hz) but needs longer time to run the simulation.
+: Simulated seconds per step. With `step_time: 0.1`, ten calls to `env.step()` advance the clock by one second.
 
 (p-w-sample-time)=
 **`sample_time`** (`float`, default: `step_time`)
-: Defines the time interval for rendering the simulation and extracting data. This controls how frequently visual updates and data recordings occur. If not specified, defaults to the value of `step_time`. The ratio to `step_time` is truncated to a whole number of steps (at least one).
+: Simulated seconds between frames. IR-SIM rounds the ratio `sample_time / step_time` down to a whole number of steps, with a minimum of one. Sensors still update every step.
 
 (p-w-offset)=
 **`offset`** (`list` of `float`, default: `[0, 0]`)
@@ -661,14 +659,14 @@ This section outlines the configuration parameters available for the `world` sec
 : Defines how collisions between objects are handled in the simulation:
 
   **Options:**
-  - `stop`: Stops the movement of objects upon collision. (default)
-  - `unobstructed`: Allows objects to pass through each other without consideration of any collision.
-  - `unobstructed_obstacles`: Only allows obstacles to pass through each other without consideration of any collision. The robots will stop when they are in collision with the obstacles.
-  - `contact`: Objects are not stopped. After every step, overlapping objects are pushed apart along their contact normal as rigid bodies in a physics engine are, using [`mass`](#p-o-mass) and [`friction`](#p-o-friction): a robot pushes a box at its own speed while its traction beats the box's ground friction and stalls against a box too heavy for it, a box hit off-center turns, a released box slides to a stop, and an object without mass (a wall, a static obstacle, or the grid map) stops it while it slides along the surface. See [Physical properties and contact mode](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode).
+  - `stop` (default) stops objects that collide with a blocking object.
+  - `unobstructed` records collisions and lets all objects continue moving.
+  - `unobstructed_obstacles` lets obstacles continue moving. Robots still stop on collisions with blocking objects.
+  - `contact` resolves overlaps and reports contact forces. Robots can push, turn or stall against objects. See [Physical properties and contact mode](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode).
 
 (p-w-physics)=
 **`gravity`**, **`friction`**, **`restitution`**, **`drive_tau`** (`float`, defaults: `9.81`, `0.5`, `0`, `0`)
-: The physics the [`contact`](#p-w-collision-mode) collision mode works with, set once for the whole world. `gravity` is the acceleration that turns a body's `friction * mass` into its ground friction force. `friction`, `restitution` and `drive_tau` are what every object starts from: an object's own [`friction`](#p-o-friction) or [`restitution`](#p-o-restitution), or a `tau` under its [`kinematics`](#object-kinematics), overrides them. The defaults are the material defaults of PhysX and Isaac Lab, and robots track their commands instantly as Isaac's stiff default drives do at this step size, so a scene without these keys behaves like one of theirs; lower `friction` for a slippery floor, or set `drive_tau`, `0.2` s for a small base with a soft velocity loop, to give every robot a drive that follows commands with a lag.
+: `gravity` sets gravitational acceleration in m/s². Ground friction is `friction * mass * gravity`. Increase `restitution` for more bounce or `drive_tau` for a slower response to commands. Objects can override `friction` and `restitution` directly and `drive_tau` through `kinematics.tau`.
 
   ```yaml
   # Example usage
@@ -743,7 +741,7 @@ This section outlines the configuration parameters available for the `world` sec
   - `figure_pixels`: Width and height of the figure in pixels. Default is `[1000, 800]`.
   - `show_title`: Whether to show the plot title. Default is `True`.
   - `title`: Custom title for the plot. If not specified, shows simulation time and status.
-  - `no_axis`: Whether to show the axis. Default is `False`.
+  - `no_axis` hides the axes when `True`. The default is `False`.
   - `tight`: Whether to use tight layout. Default is `True`.
   - `viewpoint`: Controls the center of the camera/viewport. Default is `null`.
     - `null`: Use the initial world bounds (no automatic panning).
@@ -767,7 +765,7 @@ world:
   height: 10                          # Height of the world
   width: 10                           # Width of the world
   step_time: 0.1                      # Time interval between steps (10 Hz)
-  sample_time: 0.1                    # Time interval for rendering and data extraction (10 Hz)
+  sample_time: 0.1                    # Time between rendered or recorded frames (10 Hz)
   offset: [0, 0]                      # Positional offset of the world on the x and y axes
   step_mode: 'internal'               # State advancement mode ('internal' or 'external')
   control_mode: 'keyboard'            # Control mode ('auto' or 'keyboard')
@@ -814,10 +812,10 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
 | `role`           | `str`                                            | inferred from top-level key | Role of the object in the simulation (`"robot"` under `robot`, `"obstacle"` under `obstacle`).                    |
 | `color`          | `str`                                            | inferred from role and kinematics | Visualization color of the object in the simulation. Robots default to green (`#009E73`, or `#117733` for `acker`); obstacles default to black, or orange (`#E69F00`) for a pushable body without kinematics (see [`mass`](#p-o-mass)). `'cycle'` gives each object of a group the next color of the palette cycle. All defaults are parameters of `irsim.config.palette_param`. |
 | `static`         | `bool`                                           | derived          | `False` when kinematics are present; otherwise `True` unless a finite [`mass`](#p-o-mass) makes the object pushable. Set `true` to freeze any object. |
-| `mass`           | `float`                                          | `1.0` with kinematics, `inf` without | Mass in kg for the `contact` collision mode; with `friction` it sets the ground friction force that decides what a robot can push, `inf` never moves. A finite mass on an object without kinematics makes it a pushable body. |
-| `friction`       | `float`                                          | `0.5`            | Ground friction coefficient for the `contact` collision mode: slows a released body to a stop and, with `mass`, decides whether a robot can push it and whether it slides along a wall. |
-| `inertia`        | `float`                                          | from shape and mass | Moment of inertia about the center of mass in kg·m² for the `contact` collision mode, from the shape and mass unless set; an off-center push turns a pushable body through it. |
-| `restitution`    | `float`                                          | `0`              | Bounciness of the material for the `contact` collision mode, `0` (no bounce) to `1` (elastic); only passive bodies bounce. |
+| `mass`           | `float` | `1.0` with kinematics, `inf` without | Mass in kg. Together with friction, it determines how much a robot can push in `contact` mode. Give a passive object a finite mass to make it pushable. |
+| `friction`       | `float` | World setting (`0.5`) | In `contact` mode, controls traction, braking and sliding along a wall. |
+| `inertia`        | `float` | From shape and mass | Moment of inertia about the centroid (kg·m²). Higher values resist rotation from off-center pushes. |
+| `restitution`    | `float` | World setting (`0`) | Bounce in `contact` mode, from `0` (inelastic) to `1` (elastic). Only passive bodies bounce. |
 | `vel_min`        | `list` of `float`                                | `[-1] * action_dim` | Minimum velocity limits for each control dimension. Length matches the kinematics action dimension.                 |
 | `vel_max`        | `list` of `float`                                | `[1] * action_dim`  | Maximum velocity limits for each control dimension. Length matches the kinematics action dimension.                 |
 | `acce`           | `list` of `float`                                | `[inf] * action_dim` | Acceleration limits. Length matches the kinematics action dimension.                                               |
@@ -828,7 +826,7 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
 | `description`    | `str`                                            | `None`           | Image description or label for the object.                                                                         |
 | `group`          | `int`                                            | `0`              | Group identifier for organizational purposes, allowing objects to be grouped.                                      |
 | `group_name`     | `str`                                            | `None`           | Group name used for organization, allowing objects to be managed by group name.                                      |
-| `unobstructed`   | `bool`                                           | `False`          | Indicates if the object ignores collisions.                                                                        |
+| `unobstructed`   | `bool`                                           | `False`          | Other objects ignore it in collision checks.                                                                        |
 | `plot`           | `dict`                                           | `{}`             | Plotting options for object visualization.                                                                         |
 | `state_dim`      | `int`                                            | `None`           | Dimension of the state vector.                                                                                     |
 | `vel_dim`        | `int`                                            | `None`           | Dimension of the velocity vector.                                                                                  |
@@ -913,7 +911,9 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
   **Format by Kinematics:**
   - For `'diff'`: `[v, omega]`, where `v` is linear velocity and `omega` is angular velocity.
   - For `'omni'`: `[forward, lateral]`, body-frame velocities (forward and lateral relative to heading).
-  - For `'acker'`: Typically `[v, phi]`, where `v` is linear velocity and `phi` is steering angle.
+  - For `'omni_angular'`: `[forward, lateral, yaw_rate]` in the body frame.
+  - For `'acker'`: linear speed and either steering angle (`steer`) or steering rate (`angular`).
+  - For a passive body: `[vx, vy, yaw_rate]` in the world frame.
 
   ```yaml
   # Example usage
@@ -1025,7 +1025,7 @@ All `robot` and `obstacle` entities in the simulation are configured as objects 
 - **`diff`**: Differential drive, controlled by linear speed and angular velocity (`[v, omega]`)
 - **`omni`**: Omnidirectional, controlled by body-frame forward and lateral speed (`[forward, lateral]`)
 - **`omni_angular`**: Omnidirectional with angular control, controlled by body-frame speeds and yaw rate (`[forward, lateral, yaw_rate]`)
-- **`acker`**: Ackermann steering, controlled by linear speed and steering angle (`[v, phi]`)
+- **`acker`**: Ackermann steering with linear speed and either steering angle (`steer`) or steering rate (`angular`)
 
 Velocity commands are expressed in the robot's own frame, while `[vx, vy]` describes the rigid-body motion in the world frame. A holonomic planner such as RVO, SFM or ORCA plans in the world frame, so its velocity is converted at that boundary. An external controller that plans in the world frame converts the same way:
 
@@ -1072,8 +1072,8 @@ env.step(env.robot.vel_world2body(world_vel))
     - `noise` (bool): whether to add noise to the velocity commands. Default is `False`.
     - `alpha` (list): noise parameters for velocity commands. Default is `[0.03, 0, 0, 0.03]`.  
     - `mode` (str): steering mode, either `steer` or `angular`. Default is `steer`.
-      - `steer`: the object is controlled by linear and steer angle.
-      - `angular`: the object is controlled by linear and angular velocity. 
+      - `steer` accepts linear speed and steering angle (rad).
+      - `angular` accepts linear speed and the rate of change of the steering angle (rad/s).
 
     ```yaml
     # Example usage
@@ -1081,7 +1081,7 @@ env.step(env.robot.vel_world2body(world_vel))
     ```
   
 
-  - `tau` (`float`, every model, default: the world's `drive_tau`, `0`): drive lag in seconds, used by `collision_mode: 'contact'` only. The robot's velocity then follows its command as a first-order response, as the PD-driven wheels of a base do in Isaac Sim, so a step in the command takes about `3 tau` to complete and a robot cannot reverse within a step; `0` tracks the command instantly, which matches Isaac's stiff default drives at this step size, and `0.2` models a small base with a soft velocity loop. A stalled robot keeps pushing at its full command while its body velocity reads zero. The other collision modes always track commands instantly.
+  - `tau` (seconds) sets the drive response time in `contact` mode. It defaults to the world's `drive_tau` (0). For positive `tau`, the drive closes a fraction `min(1, step_time / tau)` of the gap to the command each step. For example, `tau: 0.2` and `step_time: 0.1` halve the gap each step before traction limits apply. Zero disables lag. A stalled drive can still push while the body is stationary. Other collision modes ignore `tau`.
 
     ```yaml
     # Example usage
@@ -1091,12 +1091,12 @@ env.step(env.robot.vel_world2body(world_vel))
   Any other key under `kinematics` is passed to the handler's constructor. This is how a model registered with `@register_kinematics` receives its own parameters, e.g. `kinematics: {name: 'slip', ratio: 0.5}`.
 
 (p-o-vel-min)=
-**`vel_min`** (`list` of `float`, default: `[-1, -1]`) and **`vel_max`** (`list` of `float`, default: `[1, 1]`)
-: Set the minimum and maximum velocity limits for each control dimension (e.g., linear and angular velocities). These constraints ensure the object's motion stays within feasible and safe bounds. For `diff` and `acker` the second entry is an angular or steering limit; reactive behaviors (`rvo`, `sfm`, `orca`) head for the goal at the first, translational, limit.
+**`vel_min`** and **`vel_max`** (lists of floats, defaults: `[-1] * action_dim` and `[1] * action_dim`)
+: Set lower and upper limits in [command order](#p-o-velocity). For `diff`, the second limit applies to yaw rate. For `acker`, it applies to steering angle or steering rate, depending on `mode`. Reactive behaviors (`rvo`, `sfm`, `orca`) use the translational limits to set the speed towards the goal.
 
 (p-o-acce)=
-**`acce`** (`list` of `float`, default: `[inf, inf]`)
-: Defines acceleration limits as the maximum change in velocity per time step for each control dimension. This parameter simulates the physical limitations of the object's motion capabilities.
+**`acce`** (list of floats, default: `[inf] * action_dim`)
+: Limits how fast each command component can change. The maximum change per step is `acce * step_time` for each component. For example, with `acce: [0.5, 0.1]` and `step_time: 0.1`, a differential-drive robot can change its linear speed by 0.05 m/s and its yaw rate by 0.01 rad/s per step.
 
 (p-o-angle-range)=
 **`angle_range`** (`list` of `float`, default: `[-pi, pi]`)
@@ -1104,7 +1104,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-goal-threshold)=
 **`goal_threshold`** (`float`, default: `0.1`)
-: Determines the proximity threshold to the goal at which the object is considered to have arrived. Once within this distance, arrival behaviors or state changes may be triggered.
+: The object arrives when the error defined by [`arrive_mode`](#p-o-arrive-mode) falls below this threshold. The default checks for a distance under 0.1 m.
 
   ```yaml
   # Example usage
@@ -1326,7 +1326,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-mass)=
 **`mass`** (`float`, default: `1.0` with kinematics, `inf` without)
-: Mass in kilograms, used by the [`contact`](#p-w-collision-mode) collision mode. With [`friction`](#p-o-friction) it gives the object's ground friction force `friction * mass * gravity`: a robot pushes a body while its own value is at least that of the body and everything it pushes ahead, so with equal materials it pushes up to its own mass in boxes and stalls against more, and two passive bodies that collide share the overlap in inverse proportion to their masses, as in an inelastic collision. An object with `inf` mass never moves. Objects without kinematics are immovable by default; giving one a finite mass turns it into a pushable body that does not move on its own. A list gives each object of a `number` group its own mass. Such a body is drawn in orange (`#E69F00`, colour-blind safe and distinct from black in grayscale print) unless `color` is set; objects with kinematics keep their usual color. Static objects ignore their mass. In other collision modes the value is unused, but an obstacle given a mass is still stepped and redrawn as a pushable body.
+: Mass in kilograms. Give an obstacle without kinematics a finite `mass` to make it pushable in [contact mode](#p-w-collision-mode). Static objects and the grid map stay fixed. A finite mass also changes a passive obstacle’s default color to orange (`#E69F00`) outside contact mode. For a group, `mass`, `friction`, `inertia` and `restitution` each accept one value or a list in object order.
 
   ```yaml
   # Example usage
@@ -1340,7 +1340,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-friction)=
 **`friction`** (`float`, default: the world's `friction`, `0.5`)
-: Coulomb friction coefficient with the ground, used by the [`contact`](#p-w-collision-mode) collision mode; the default is the material value physics engines such as PhysX use. A released body decelerates by `friction * gravity`, 9.81 m/s² by default, until it stops, about 5 cm from 1 m/s, and `0` lets it slide forever. With [`mass`](#p-o-mass) it decides whether a robot can push a body, and for a robot it also caps how fast the wheels can change its speed, `friction * gravity` per second, so a robot with `0` cannot move. A body pressed against a wall slides along it only when the push leaves the friction cone of the two surfaces (their mean coefficient); a robot always slides. A list gives each object of a `number` group its own coefficient.
+: Ground friction coefficient in [contact mode](#p-w-collision-mode). A released body slows by `friction * gravity` (4.905 m/s² by default). The same limit applies to drive acceleration and braking. At zero friction a passive body coasts and a robot has no traction. With [`mass`](#p-o-mass), friction also sets the [load a robot can push](../usage/configure_robots_obstacles.md#physical-properties-and-contact-mode).
 
   ```yaml
   # Example usage
@@ -1353,7 +1353,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-inertia)=
 **`inertia`** (`float`, default: from the shape and mass)
-: Moment of inertia about the object's center of mass, the centroid of its shape, in kg·m², used by the [`contact`](#p-w-collision-mode) collision mode to turn a pushable body when a push misses its center: the contact point and normal give a torque that this value resists, as in a physics engine. Unless set it is computed from the shape and [`mass`](#p-o-mass): `m r² / 2` for a circle, `m (l² + w²) / 12` for a rectangle, and the exact polar moment of the area for a polygon; other shapes use a disc of the bounding radius. A robot keeps its heading while it pushes; stopped by a wall or a load it cannot move, an off-center contact deflects it. A spinning body slows under [`friction`](#p-o-friction) like a sliding one. A list gives each object of a `number` group its own value.
+: Moment of inertia about the centroid in kg·m². Higher values reduce rotation from off-center pushes. The default is `mass * radius² / 2` for a disc and `mass * (length² + width²) / 12` for a rectangle. Polygons use the polar moment about their centroid. Other shapes use a disc with the bounding radius.
 
   ```yaml
   # Example usage
@@ -1366,7 +1366,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-restitution)=
 **`restitution`** (`float`, default: the world's `restitution`, `0`)
-: Bounciness of the object's material, used by the [`contact`](#p-w-collision-mode) collision mode: `0` is a perfectly inelastic contact, the default material of physics engines such as Isaac Lab, and `1` an elastic one. Two bodies that collide separate at the mean of their two values times their approach speed, on top of being pushed apart. Only passive bodies bounce, since a robot's drive re-asserts its velocity every step, and only off a contact that could move them, so a box a robot cannot push is not hammered forward. A list gives each object of a `number` group its own value.
+: Bounce coefficient from `0` (inelastic) to `1` (elastic). In [contact mode](#p-w-collision-mode), the solver uses the mean of the two materials' coefficients. Only movable passive bodies bounce. A mean coefficient of `0.5` gives a relative separation speed of half the approach speed.
 
   ```yaml
   # Example usage
@@ -1495,7 +1495,7 @@ env.step(env.robot.vel_world2body(world_vel))
 ```{card} Overview
 :class-card: sd-bg-light sd-rounded-3
 - **`arrive_mode`**: Goal detection (`position`, `state`)
-- **`unobstructed`**: Ignore collisions (`True`/`False`)
+- **`unobstructed`** controls whether this object blocks others (`True`/`False`).
 ```
 
 (p-o-arrive-mode)=
@@ -1504,7 +1504,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
   **Options:**
   - `'position'`: Arrival is based solely on proximity to the goal position (`[x, y]`).
-  - `'state'`: Considers both position and orientation in the arrival check (`[x, y, theta]`). The heading difference is wrapped to `[-pi, pi]`, and a goal given without `theta` is checked by position only.
+  - `'state'` compares `sqrt(dx² + dy² + dtheta²)` with `goal_threshold`. The heading error is wrapped to `[-pi, pi]` radians. A goal without `theta` uses position only.
 
   **Example:**
   ```yaml
@@ -1513,7 +1513,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
 (p-o-unobstructed)=
 **`unobstructed`** (`bool`, default: `False`)
-: When set to `True`, this object is treated as having an unobstructed path, ignoring collisions with other objects and obstacles. This can be useful for testing or for objects that must not be impeded.
+: When `True`, other objects skip this object in collision checks and LiDAR scans. It can still detect collisions with blocking objects. The contact solver skips pairs containing this object.
 
   **Example:**
   ```yaml
