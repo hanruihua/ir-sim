@@ -169,6 +169,9 @@ class EnvPlot:
         if isinstance(self.ax, Axes3D):
             self.ax.set_box_aspect([1, 1, 1])
             self.ax.set_zlim(world.z_range)
+            # Everything lies on the ground plane, where depth cannot order
+            # overlapping artists: keep the layer order of the 2D plot.
+            self.ax.computed_zorder = False
         else:
             self.ax.set_aspect("equal")
 
@@ -262,7 +265,9 @@ class EnvPlot:
             self.update_title()
 
         [obj._init_plot(self.ax, **kwargs) for obj in objects]
-        self.step_objects_plot("all", objects, **kwargs)
+        if not isinstance(self.ax, Axes3D):
+            # 2D artists are created in the body frame and moved to their pose.
+            self.step_objects_plot("all", objects, **kwargs)
 
     def step_objects_plot(
         self, mode: str = "dynamic", objects: list[Any] | None = None, **kwargs: Any
@@ -993,9 +998,14 @@ def draw_patch(
         if builder is None:
             raise ValueError(f"Unsupported shape type: {shape}")
 
-        created_element = ax.add_patch(
-            builder(radius=radius, vertices=vertices, geometry=geometry, **kwargs)
-        )
+        patch = builder(radius=radius, vertices=vertices, geometry=geometry, **kwargs)
+        if isinstance(ax, Axes3D) and not isinstance(patch, Polygon):
+            # A 3D patch is projected from world coordinates and ignores the
+            # pose transform, so the pose moves into its outline. Vertices
+            # already carry it: 3D objects are redrawn from their world outline.
+            frame = patch.get_patch_transform() + _pose_transform(state)
+            patch = PathPatch(frame.transform_path(patch.get_path()))
+        created_element = ax.add_patch(patch)
         set_patch_property(
             created_element,
             ax,
@@ -1187,6 +1197,16 @@ def _draw_line(
     return line
 
 
+def _pose_transform(state: np.ndarray | None) -> mtransforms.Affine2D:
+    """Rotation by theta, then translation by (x, y), of a pose with three rows."""
+    pose = mtransforms.Affine2D()
+    if state is not None and state.shape[0] >= 3:
+        pose.rotate(float(state[2, 0])).translate(
+            float(state[0, 0]), float(state[1, 0])
+        )
+    return pose
+
+
 def set_patch_property(
     element: Any,
     ax: Any,
@@ -1200,14 +1220,14 @@ def set_patch_property(
     - Apply color/facecolor/edgecolor, alpha, zorder, linestyle when supported.
     """
 
-    # Transform by state (x, y, theta)
-    if state is not None and state.shape[0] >= 3:
-        x = float(state[0, 0])
-        y = float(state[1, 0])
-        theta = float(state[2, 0])
-        transform = mtransforms.Affine2D().rotate(theta).translate(x, y) + ax.transData
-        if hasattr(element, "set_transform"):
-            element.set_transform(transform)
+    # Transform by state (x, y, theta). 3D artists keep world coordinates.
+    if (
+        state is not None
+        and state.shape[0] >= 3
+        and not isinstance(ax, Axes3D)
+        and hasattr(element, "set_transform")
+    ):
+        element.set_transform(_pose_transform(state) + ax.transData)
 
     # Apply color first, so explicit face and edge colors take precedence.
     for key in (

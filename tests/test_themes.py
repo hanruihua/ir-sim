@@ -794,3 +794,53 @@ def test_style_choices_name_the_supported_values(tmp_path):
     path = _write(tmp_path, "bad.yaml", "name: bad\nstyles: {arrow_style: bold}")
     with pytest.raises(ValueError, match=r"bad\.yaml.*'classic' and 'modern'"):
         theme.read_theme(path)
+
+
+@pytest.mark.parametrize("selection", ["theme: ocean", "theme: default"])
+def test_3d_bodies_follow_their_pose(tmp_path, env_factory, selection):
+    text = SCENE.replace("theme: ocean", selection).replace(
+        "show_goal: true", "show_goal: true, show_fov: true"
+    )
+    text = text.replace(
+        "state: [2, 4, 0]", "state: [2, 4, 0]\n  fov: 1.5\n  fov_radius: 3"
+    )
+    env = env_factory(_write(tmp_path, "scene.yaml", text), projection="3d")
+    ax = env.robot.ax
+    assert not ax.computed_zorder  # the arrow stays above its body
+
+    def center(patch):
+        outline = np.array(patch._segment3d)[:, :2]
+        return (outline.min(axis=0) + outline.max(axis=0)) / 2
+
+    for _ in range(2):
+        for body in (env.robot, env.obstacle_list[0]):
+            assert center(body.object_patch) == pytest.approx(
+                body.state[:2, 0], abs=1e-6
+            )
+        sector = np.array(env.robot.fov_patch._segment3d)[:, :2]
+        assert np.abs(sector - env.robot.state[:2, 0]).max() <= env.robot.fov_radius
+        assert center(env.robot.goal_patch) == pytest.approx(env.robot.goal[:2, 0])
+        env.step([0.5, 0.2])
+        env.render()
+
+
+def test_ink_centerline_stays_visible(tmp_path, env_factory):
+    text = """
+world: {width: 200, height: 200, plot: {theme: ink}}
+robot:
+  kinematics: {name: diff}
+  state: [50, 100, 0]
+  plot: {show_trajectory: true}
+"""
+    env = env_factory(_write(tmp_path, "scene.yaml", text))
+    for _ in range(150):  # leave the start far behind the body and the wash
+        env.step([1.0, 0.0])
+    env.render()
+    figure = env.robot.ax.figure
+    figure.canvas.draw()
+    line = env.robot.trajectory_line[0]
+    assert line.get_linewidth() * 0.09 < 0.6
+    pixels = np.asarray(figure.canvas.buffer_rgba())[..., :3].min(axis=2)
+    x, y = env.robot.ax.transData.transform(np.column_stack(line.get_data())[0])
+    row, column = int(pixels.shape[0] - y), int(x)
+    assert pixels[row - 2 : row + 3, column - 2 : column + 3].min() < 95

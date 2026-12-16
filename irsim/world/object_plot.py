@@ -13,7 +13,7 @@ import numpy as np
 from matplotlib import image
 from matplotlib.patches import Arrow, Circle, Polygon, Wedge
 from matplotlib.path import Path
-from matplotlib.patheffects import AbstractPathEffect, Stroke
+from matplotlib.patheffects import AbstractPathEffect
 from mpl_toolkits.mplot3d import Axes3D
 
 from irsim.config import palette_param
@@ -66,16 +66,29 @@ class ImageStyle:
 class _InkStroke(AbstractPathEffect):
     """Layer a fading wash behind the recent path and retain its fine centerline."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self._step = Path(np.zeros((2, 2)))  # refilled for every wash step
+
     def draw_path(self, renderer, gc, tpath, affine, rgbFace=None):
         # Only the last 30 steps carry a wash, even with unlimited history.
         tail = tpath.vertices[-31:]
+        steps = len(tail) - 1
         opacity = gc.get_rgb()[3] * 0.18
-        for i in range(1, len(tail)):
-            wash = Stroke(alpha=opacity * i / (len(tail) - 1), capstyle="round")
-            wash.draw_path(renderer, gc, Path(tail[i - 1 : i + 1]), affine, None)
-        Stroke(linewidth=gc.get_linewidth() * 0.09).draw_path(
-            renderer, gc, tpath, affine, rgbFace
-        )
+        # One context and one path serve every step: creating them per step
+        # cost more than drawing the wash.
+        ink = renderer.new_gc()
+        ink.copy_properties(gc)
+        ink.set_capstyle("round")
+        for i in range(1, steps + 1):
+            self._step.vertices[:] = tail[i - 1 : i + 1]
+            ink.set_alpha(opacity * i / steps)
+            renderer.draw_path(ink, self._step, affine, None)
+        ink.copy_properties(gc)
+        # The centerline stays visible when a large world makes the path thin.
+        ink.set_linewidth(max(gc.get_linewidth() * 0.09, 0.6))
+        renderer.draw_path(ink, tpath, affine, rgbFace)
+        ink.restore()
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,6 +436,10 @@ class ObjectPlot:
             kwargs.setdefault("show_arrow", self.owner.kf.show_arrow)
 
         owner = self.owner
+        if isinstance(ax, Axes3D):
+            # 3D artists hold world coordinates, as on every later frame.
+            vertices = None if owner.shape == "map" else owner.vertices
+            return self.draw(ax, owner.state, vertices, **kwargs)
         state = owner.state if owner.shape == "compound" else owner.original_state
         return self.draw(ax, state, owner.original_vertices, initial=True, **kwargs)
 
@@ -1119,10 +1136,16 @@ class ObjectPlot:
         end_degree = 180 * self.owner.fov / (2 * pi)
         shape = "circle" if abs(self.owner.fov - 2 * pi) < 0.01 else "wedge"
 
+        pose = np.zeros((3, 1))
+        if isinstance(ax, Axes3D):
+            # 2D moves the sector when it updates the artist.
+            owner = self.owner
+            pose[:2] = owner.state[:2]
+            pose[2, 0] = owner.state[2, 0] if owner.state_dim >= 3 else 0.0
         self.owner.fov_patch = draw_patch(
             ax,
             shape=shape,
-            state=np.zeros((3, 1)),
+            state=pose,
             radius=self.owner.fov_radius,
             theta1=start_degree,
             theta2=end_degree,
