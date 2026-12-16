@@ -72,6 +72,12 @@ def test_catalog():
             assert data["colors"] or data["styles"]
 
 
+def test_catalog_without_community_directory(catalog):
+    os.rmdir(os.path.join(catalog, "community"))
+    _write(catalog, "built-in/blue.yaml", "name: Blue\ncolors: {robot: navy}")
+    assert irsim.list_themes() == ["Blue"]
+
+
 @pytest.mark.parametrize("name", ["ocean", "modern"])
 def test_export(tmp_path, name):
     path = irsim.export_theme(name, os.path.join(tmp_path, "深海.yaml"))
@@ -90,6 +96,7 @@ def test_export(tmp_path, name):
 @pytest.mark.parametrize(
     "text",
     [
+        "",
         "colors: {typo: red}",
         "colors: {robot: bad-color}",
         "colors: {cycle: []}",
@@ -557,6 +564,19 @@ def test_lidar_and_trajectory(scene, env_factory):
         assert line.get_alpha() == 0.5
 
 
+def test_lidar_plot_uses_latest_scan(scene, env_factory):
+    env = env_factory(scene, headless=True)
+    lidar = env.robot.lidar
+    _, ax = plt.subplots()
+    lidar._init_plot(ax)
+    env.step([0.5, 0.0])
+    lidar.plot_clear()
+    lidar.plot(ax)
+    beams = np.asarray(lidar.laser_LineCollection.get_segments())
+    np.testing.assert_allclose(beams[0, 0], env.robot.position.ravel())
+    np.testing.assert_allclose(lidar._hits.get_xydata(), beams[lidar.valid, 1])
+
+
 def test_preview_shows_once(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     shown = []
@@ -574,7 +594,13 @@ def test_preview_shows_once(tmp_path, monkeypatch):
 def test_preview_to_file(tmp_path, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: pytest.fail("Unexpected preview window"))
     monkeypatch.setattr("matplotlib.pyplot.pause", lambda _: pytest.fail("GUI wait"))
-    output = irsim.preview_theme("ocean", os.path.join(tmp_path, "preview.png"))
+    backend = plt.get_backend()
+    try:
+        plt.switch_backend("svg")
+        output = irsim.preview_theme("ocean", os.path.join(tmp_path, "preview.png"))
+        assert plt.get_backend().lower() == "svg"
+    finally:
+        plt.switch_backend(backend)
     assert isinstance(output, str)
     pixels = image.imread(output)
     assert pixels.shape == (800, 1000, 4)

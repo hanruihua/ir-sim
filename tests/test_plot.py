@@ -509,6 +509,12 @@ class TestDrawPatch:
         )
         assert arr is not None
 
+    def test_invalid_arrow_style(self, ax_2d):
+        with pytest.raises(ValueError, match="requires a radius"):
+            draw_patch(ax_2d, "arrow", arrow_style="modern")
+        with pytest.raises(ValueError, match="Unknown arrow_style"):
+            draw_patch(ax_2d, "arrow", arrow_style="unknown")
+
     def test_draw_line(self, ax_2d):
         """Test drawing line."""
         line_vertices = np.array([[0.0, 1.0], [0.0, 1.0]])
@@ -722,6 +728,14 @@ class TestObjectPlot:
         )
         assert obj.object_patch.get_linewidth() == 2.5
         plt.close(fig)
+
+    def test_invalid_object_color_is_logged_and_raised(self, dummy_logger, monkeypatch):
+        obj = ObjectBase(shape={"name": "circle", "radius": 0.2})
+        _, ax = plt.subplots()
+        monkeypatch.setattr(dummy_logger, "error", Mock())
+        with pytest.raises(ValueError, match="invalid-color"):
+            obj.plot_object(ax, obj_color="invalid-color")
+        assert "invalid-color" in dummy_logger.error.call_args.args[0]
 
     @pytest.mark.parametrize("step", [False, True])
     def test_compound_object_render_matches_collision_geometry(self, step):
