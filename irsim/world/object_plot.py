@@ -108,7 +108,7 @@ class ArrowStyle:
     zorder: int = 3  # Matplotlib layer order.
     length: float = 0.4  # Length in environment data units.
     width: float = 0.6  # Arrow-head width in data units.
-    style: str = "classic"  # Modern arrows scale with the object's radius.
+    style: str = "classic"  # Modern arrows fit inside the body.
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,6 +332,7 @@ class ObjectPlot:
 
     def __init__(self, owner: ObjectBase, *, use_default_color: bool = True) -> None:
         self._owner: ObjectBase = owner
+        self._arrow_center: np.ndarray | None = None
         self._theme = palette_param.current_theme()
         # Explicit colors (including a group cycle) keep goals paired with bodies.
         self._default_role = owner.role if use_default_color else None
@@ -445,19 +446,13 @@ class ObjectPlot:
         owner, options = self.owner, self.options
         visibility = options.visibility
         if visibility.arrow:
-            # 2D moves the arrow from the local centroid on every frame.
-            # A 3D patch keeps its world coordinates.
-            arrow_state = (
-                owner.original_state
-                if initial and not isinstance(ax, Axes3D)
-                else state
-            )
             self.plot_arrow(
                 ax,
-                arrow_state,
+                state,
                 owner.velocity_xy if np.any(state) else np.zeros((2, 1)),
                 0.0 if initial else owner.heading,
                 _options=options,
+                _initial=initial,
             )
 
         if visibility.trajectory:
@@ -604,6 +599,9 @@ class ObjectPlot:
         if not isinstance(element, (Arrow, Polygon)):
             return
 
+        if self._arrow_center is not None:
+            # The anchor follows the body even when velocity points elsewhere.
+            x, y = vertices_transform(self._arrow_center, self.owner.state).ravel()
         arrow_state = np.array([[x], [y], [self.owner.heading]])
         set_patch_property(
             element,
@@ -953,6 +951,22 @@ class ObjectPlot:
         )
         self.owner.plot_text_list.append(self.owner._goal_text)
 
+    def _arrow_geometry(self, style: str) -> tuple[np.ndarray | None, float]:
+        """Fit a modern arrow in a disk inside the body, for any heading."""
+        owner = self.owner
+        if style != "modern":
+            return None, owner.radius
+        if owner.shape == "circle":
+            return owner.original_centroid, owner.radius
+        if owner.shape not in ("polygon", "rectangle", "compound"):
+            return None, owner.radius
+
+        body = owner.original_geometry
+        center = body.centroid
+        if not body.contains(center):
+            center = body.representative_point()
+        return np.array(center.xy), center.distance(body.boundary)
+
     def plot_arrow(
         self,
         ax: Any,
@@ -964,6 +978,7 @@ class ObjectPlot:
         arrow_color: str | None = None,
         arrow_zorder: int = 3,
         _options: ObjectPlotOptions | None = None,
+        _initial: bool = False,
         **kwargs: Any,
     ) -> None:
         """Draw an arrow indicating the object's velocity orientation."""
@@ -979,11 +994,19 @@ class ObjectPlot:
             options = self._resolve_options(overrides)
         else:
             options = _options
-        state = self.owner.state if state is None else state
-        # A modern arrow stays inside the body: a non-circular shape's radius
-        # circumscribes it, so use half of its shorter side instead.
-        side = min(self.owner.length, self.owner.width)
-        radius = min(self.owner.radius, side / 2) if side > 0 else self.owner.radius
+        owner = self.owner
+        state = owner.state if state is None else state
+        self._arrow_center, radius = self._arrow_geometry(options.arrow.style)
+        if _initial and not isinstance(ax, Axes3D):
+            # 2D applies the body offset when updating the artist.
+            state = (
+                owner.original_state if self._arrow_center is None else np.zeros((2, 1))
+            )
+        elif self._arrow_center is not None:
+            # 3D keeps the arrow's world coordinates, including on the first frame.
+            if _initial:
+                state, arrow_theta = owner.state, owner.heading
+            state = vertices_transform(self._arrow_center, state)
 
         self.owner.arrow_patch = draw_patch(
             ax,

@@ -26,6 +26,7 @@ class EnvPlot3D(EnvPlot):
             super()._init_plot(world, objects, **kwargs)
         elif self._frame is not None:
             self.draw_grid_map(None)
+            self._no_axis.discard(self._frame)
             self._frame.remove()
             self._frame = None
 

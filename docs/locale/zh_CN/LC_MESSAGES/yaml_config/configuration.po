@@ -2390,8 +2390,8 @@ msgid "`show_arrow` (bool/`False`): Whether to show the velocity arrow."
 msgstr "`show_arrow`（bool）：是否显示速度箭头，默认 False。"
 
 #: ../../source/yaml_config/configuration.md
-msgid "`arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the object's radius."
-msgstr "`arrow_style` 可覆盖主题的箭头形状。默认的 `classic` 箭头使用 `arrow_length` 和 `arrow_width` 设置长宽，`modern` 箭头则随物体半径等比缩放。"
+msgid "`arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the circle radius or the distance from its anchor to the nearest polygon edge."
+msgstr "`arrow_style` 可覆盖主题的箭头形状。默认的 `classic` 箭头使用 `arrow_length` 和 `arrow_width` 设置长宽。`modern` 箭头按圆的半径或箭头锚点到多边形最近边的距离缩放。"
 
 #: ../../source/yaml_config/configuration.md
 msgid "`arrow_color` (str/`\"#F0E442\"`): Color of the arrow."

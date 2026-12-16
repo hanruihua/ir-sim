@@ -1598,7 +1598,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
   **Velocity Arrow Visualization:**
   - `show_arrow` (bool/`False`): Whether to show the velocity arrow.
-    - `arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the object's radius.
+    - `arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the circle radius or the distance from its anchor to the nearest polygon edge.
     - `arrow_color` (str/`"#F0E442"`): Color of the arrow.
     - `arrow_length` (float/`0.4`): Length of the arrow.
     - `arrow_width` (float/`0.6`): Width of the arrow.

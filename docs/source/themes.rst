@@ -24,7 +24,7 @@ IR-SIM lists and exports theme names in lowercase. You can select a theme using 
 
 Use ``color: cycle`` to give each robot and its goal the same color. Set ``plot.goal_color`` to choose a separate goal color.
 
-The ``modern`` arrow scales with the robot's radius. Set ``robot.plot.arrow_style`` to ``classic`` or ``modern`` to change the shape independently of the theme.
+The ``modern`` arrow fits inside the robot. For polygons, it uses the centroid if it lies inside the body, or another interior point otherwise. Set ``robot.plot.arrow_style`` to ``classic`` or ``modern`` to change the shape independently of the theme.
 
 Make a theme
 ------------

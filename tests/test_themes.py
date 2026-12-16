@@ -4,6 +4,7 @@ import os
 
 import numpy as np
 import pytest
+import shapely
 import yaml
 from matplotlib import image, rc_context
 from matplotlib import pyplot as plt
@@ -190,6 +191,45 @@ def test_modern_arrow_follows_robot(scene, env_factory):
         assert np.linalg.norm(offsets, axis=1).max() < robot.radius
         direction = np.array([np.cos(robot.heading), np.sin(robot.heading)])
         np.testing.assert_allclose(offsets[0], 0.75 * robot.radius * direction)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        {"name": "polygon", "vertices": [[0, 0], [2, 0], [0, 2]]},
+        {
+            "name": "polygon",
+            "vertices": [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3]],
+        },
+        {"name": "circle", "radius": 0.4, "center": [1, 0]},
+    ],
+    ids=["triangle", "concave", "offset-circle"],
+)
+@pytest.mark.parametrize("projection", ["2d", "3d"])
+@pytest.mark.parametrize("kinematics", ["diff", "omni"])
+def test_modern_arrow_inside_body(tmp_path, env_factory, shape, projection, kinematics):
+    data = yaml.safe_load(SCENE)
+    data["robot"]["shape"] = shape
+    data["robot"]["kinematics"]["name"] = kinematics
+    data["robot"]["state"] = [2, 2, 0.4]
+    data["robot"]["plot"]["show_arrow"] = True
+    scene = _write(tmp_path, "polygon.yaml", yaml.safe_dump(data))
+    env = env_factory(scene, theme="modern", projection=projection)
+    robot = env.robot
+    for step in range(3):
+        if step:
+            env.step([0.4, 0.7])
+            env.render()
+        arrow = robot.arrow_patch
+        if projection == "3d":
+            points = np.asarray(arrow._segment3d)[:, :2]
+        else:
+            points = robot.ax.transData.inverted().transform(
+                arrow.get_transform().transform(arrow.get_xy())
+            )
+        polygon = shapely.Polygon(points)
+        assert polygon.area > 0
+        assert robot.geometry.contains(polygon)
 
 
 def test_arrow_style_overrides(scene, tmp_path, env_factory):
@@ -479,7 +519,7 @@ def test_3d_legacy_frame_on_reload(tmp_path, env_factory):
         "width: 10",
         "width: 14, offset: [1, 2], obstacle_map: {name: perlin, resolution: 0.2, seed: 7}",
     )
-    legacy = text.replace("theme: ocean", "")
+    legacy = text.replace("theme: ocean", "no_axis: true")
     scene = _write(tmp_path, "scene.yaml", legacy)
     env = env_factory(scene, projection="3d")
     ax = env.robot.ax
@@ -497,6 +537,7 @@ def test_3d_legacy_frame_on_reload(tmp_path, env_factory):
     _write(tmp_path, "scene.yaml", text)
     env.reload()
     assert fig.axes == [ax]
+    assert frame not in env._env_plot._no_axis
     assert ax.get_xlim() == (1, 15)
     assert len(ax.images) == 1
 
