@@ -4,7 +4,7 @@ Thank you for your interest in improving IR-SIM! Whether you’re fixing a typo,
 
 ---
 
-Share a theme through the [theme issue form](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml) or submit a single YAML file under `irsim/config/themes/community/`. Include your preferred author credit and a short description. See [the community guide](irsim/config/themes/community/README.md) for an example.
+Share a theme through the [theme issue form](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml) or submit a single YAML file under `irsim/config/themes/`. Include your preferred author credit and a short description. See [the theme guide](irsim/config/themes/README.md) for an example.
 
 ## What You Can Contribute
 

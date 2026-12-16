@@ -6,10 +6,10 @@ body:
     id: yaml
     attributes:
       label: Theme YAML
-      description: Include a title, your preferred credit, a short description and your colors or styles. Quote hexadecimal colors.
+      description: Include a lowercase theme name, your preferred credit, a short description and your colors or styles. Quote hexadecimal colors.
       render: yaml
       placeholder: |
-        name: Cobalt
+        name: cobalt
         author: "@your-handle"
         description: High contrast on white
         colors:
@@ -25,7 +25,7 @@ body:
     id: preview
     attributes:
       label: Preview (optional)
-      description: Drop a screenshot here or attach a PNG saved with irsim.preview_theme("Cobalt", "preview.png").
+      description: Drop a screenshot here or attach a PNG saved with irsim.preview_theme("cobalt", "preview.png").
   - type: textarea
     id: source
     attributes:

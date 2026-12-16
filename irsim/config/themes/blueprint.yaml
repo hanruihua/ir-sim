@@ -1,4 +1,4 @@
-name: Blue
+name: blueprint
 description: Blue robots with vermilion LiDAR on white
 colors:
   background: "#FFFFFF"

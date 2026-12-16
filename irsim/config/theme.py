@@ -19,7 +19,7 @@ from matplotlib.colors import is_color_like
 import irsim
 from irsim.config.palette_param import PALETTE_FIELDS, PaletteParam
 from irsim.config.path_param import path_manager
-from irsim.util.util import check_number, file_check, find_duplicates, find_file
+from irsim.util.util import check_number, file_check, find_file
 
 _ROOT = path_manager.root_path + "/config/themes"
 _METADATA = {"name", "author", "description", "base", "source"}
@@ -38,39 +38,25 @@ def _packaged_name(path: str) -> str:
 
 
 def theme_files() -> dict[str, str]:
-    """Return the paths of built-in and community themes keyed by YAML name."""
-    paths = []
-    for group in ("built-in", "community"):
-        folder = f"{_ROOT}/{group}"
-        if not os.path.isdir(folder):
+    """Return the packaged theme paths keyed by their lowercase YAML names."""
+    files = {}
+    for entry in sorted(os.scandir(_ROOT), key=lambda item: item.name):
+        if not entry.name.endswith(".yaml"):
             continue
-        for entry in sorted(os.scandir(folder), key=lambda item: item.name):
-            filename = entry.name
-            if not filename.endswith(".yaml"):
-                continue
-            if entry.is_symlink() or not re.fullmatch(
-                r"[a-z0-9]+(?:-[a-z0-9]+)*\.yaml", filename
-            ):
-                raise ValueError(f"Invalid theme filename: {filename}")
-            paths.append(entry.path)
-
-    duplicates = find_duplicates(os.path.basename(path) for path in paths)
-    if duplicates:
-        raise ValueError(f"Duplicate theme filename: {duplicates[0]}")
-    names = [_packaged_name(path) for path in paths]
-    duplicates = find_duplicates(name.casefold() for name in names)
-    if duplicates:
-        raise ValueError(f"Duplicate theme: {duplicates[0]}")
-    return dict(zip(names, paths, strict=True))
+        if not entry.is_file(follow_symlinks=False) or not re.fullmatch(
+            r"[a-z0-9]+(?:-[a-z0-9]+)*\.yaml", entry.name
+        ):
+            raise ValueError(f"Invalid theme filename: {entry.name}")
+        name = _packaged_name(entry.path)
+        if name in files:
+            raise ValueError(f"Duplicate theme: {name}")
+        files[name] = entry.path
+    return files
 
 
 def list_themes() -> list[str]:
-    """List packaged themes and themes loaded in this Python process."""
+    """List the lowercase names of packaged and locally loaded themes."""
     return sorted([*theme_files(), *_loaded])
-
-
-def _casefolded_paths() -> dict[str, str]:
-    return {name.casefold(): path for name, path in theme_files().items()}
 
 
 def _valid_color(key: str, value: Any) -> bool:
@@ -112,7 +98,7 @@ def read_theme(path: str) -> dict[str, Any]:
             raise ValueError(f"{path}: invalid theme field {key!r}")
     if not data.get("name", "").strip():
         raise ValueError(f"{path}: expected a non-empty theme name")
-    data["name"] = data["name"].strip()
+    data["name"] = data["name"].strip().casefold()
     for section in ("colors", "styles"):
         if not isinstance(data.setdefault(section, {}), dict):
             raise ValueError(f"{path}: expected a '{section}' mapping")
@@ -130,8 +116,8 @@ def _palette(data: dict[str, Any], path: str, files: dict[str, str]) -> PaletteP
     while "base" in data:
         base = data["base"]
         parent = files.get(base.casefold())
-        if not parent or os.path.basename(os.path.dirname(parent)) != "built-in":
-            raise ValueError(f"{path}: base must be a built-in theme, got {base!r}")
+        if not parent:
+            raise ValueError(f"{path}: base must be a packaged theme, got {base!r}")
         if parent in seen:
             raise ValueError(f"Circular theme inheritance: {parent}")
         seen.add(parent)
@@ -149,16 +135,13 @@ def theme_load(filename: str | os.PathLike[str]) -> str:
             resolved the same way as world files.
 
     Returns:
-        str: The ``name`` declared in the YAML file.
+        str: The YAML ``name`` in lowercase.
     """
     path = os.fspath(filename)
     data = read_theme(path)
     name = data["name"]
-    files = _casefolded_paths()
-    key = name.casefold()
-    if key in files or any(
-        registered != name and registered.casefold() == key for registered in _loaded
-    ):
+    files = theme_files()
+    if name in files:
         raise ValueError(f"Duplicate theme: {name}")
     _loaded[name] = _palette(data, path, files)
     return name
@@ -174,10 +157,9 @@ def get_theme(name: str) -> PaletteParam:
         PaletteParam: Drawing defaults for the requested theme.
     """
     key = name.casefold() if isinstance(name, str) else ""
-    for registered, palette in _loaded.items():
-        if registered.casefold() == key:
-            return deepcopy(palette)
-    files = _casefolded_paths()
+    if key in _loaded:
+        return deepcopy(_loaded[key])
+    files = theme_files()
     if key not in files:
         raise ValueError(
             f"Unknown theme {name!r}. Available: {', '.join(list_themes())}"
@@ -191,8 +173,8 @@ def export_theme(theme: str, destination: str | os.PathLike[str]) -> str:
 
     Args:
         theme (str): Name of a packaged or loaded theme.
-        destination (str or os.PathLike): Output file. Its stem becomes the
-            new theme name.
+        destination (str or os.PathLike): Output file. Its lowercase stem
+            becomes the new theme name.
 
     Returns:
         str: Path to the exported file.
@@ -201,7 +183,7 @@ def export_theme(theme: str, destination: str | os.PathLike[str]) -> str:
         FileExistsError: If the destination already exists.
     """
     path = os.fspath(destination)
-    name = os.path.splitext(os.path.basename(path))[0]
+    name = os.path.splitext(os.path.basename(path))[0].casefold()
     palette = get_theme(theme)
     colors = {
         key: value

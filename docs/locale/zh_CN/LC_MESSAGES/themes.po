@@ -21,8 +21,8 @@ msgstr ""
 msgid "Themes"
 msgstr "主题"
 
-msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blue`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
-msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blue`` 使用白色背景，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
+msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
+msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blueprint`` 使用白色背景，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
 
 msgid "For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file."
 msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变仿真轨迹和传感器读数。在三维场景中，``env.reload()`` 会保留原图窗，并按场景文件更新配色和坐标轴范围。"
@@ -30,8 +30,8 @@ msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变�
 msgid "With the default settings, the 3D view keeps the original XY frame and starts both axes at zero by default. Other themes show only the 3D axes and apply the world's XY offset to the view. In both cases, the first frame shows the initial LiDAR scan."
 msgstr "使用默认设置时，三维视图保留原有的 XY 外框，X 轴和 Y 轴默认从零开始。使用其他主题时，视图只显示三维坐标轴，并应用场景的 XY 偏移量。两种情况下，首帧都会显示激光雷达的首次扫描结果。"
 
-msgid "Theme names are case-insensitive. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Use ``irsim.make(\"world.yaml\", theme=\"default\")`` to ignore the theme selected in the world file. Explicit object, plot and sensor settings override the theme."
-msgstr "主题名称不区分大小写。Python 参数 ``theme`` 优先于 ``world.plot.theme``。使用 ``irsim.make(\"world.yaml\", theme=\"default\")`` 可以忽略场景文件中指定的主题。对象、绘图和传感器中显式指定的设置优先于主题。"
+msgid "IR-SIM lists and exports theme names in lowercase. You can select a theme using any capitalization. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Use ``irsim.make(\"world.yaml\", theme=\"default\")`` to ignore the theme selected in the world file. Explicit object, plot and sensor settings override the theme."
+msgstr "主题列表和导出文件中的主题名统一使用小写。选择主题时不区分大小写。Python 参数 ``theme`` 优先于 ``world.plot.theme``。使用 ``irsim.make(\"world.yaml\", theme=\"default\")`` 可以忽略场景文件中指定的主题。对象、绘图和传感器中显式指定的设置优先于主题。"
 
 msgid "Use ``color: cycle`` to give each robot and its goal the same color. Set ``plot.goal_color`` to choose a separate goal color."
 msgstr "使用 ``color: cycle`` 时，每个机器人的目标点与机器人同色。也可以通过 ``plot.goal_color`` 单独指定目标点颜色。"
@@ -42,11 +42,11 @@ msgstr "``modern`` 箭头的大小随机器人半径等比缩放。将 ``robot.p
 msgid "Make a theme"
 msgstr "自定义主题"
 
-msgid "Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably a single word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors."
-msgstr "将 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 与 Python 脚本放在同一目录。用 ``name`` 指定唯一的主题名，建议使用单个词。本地使用时可以省略 ``author``。配色（``colors``）和样式（``styles``）可以单独设置，也可以同时设置。十六进制颜色值需加引号。"
+msgid "Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably one lowercase word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors."
+msgstr "将 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 与 Python 脚本放在同一目录。用 ``name`` 指定唯一的主题名，建议使用一个小写单词。本地使用时可以省略 ``author``。配色（``colors``）和样式（``styles``）可以单独设置，也可以同时设置。十六进制颜色值需加引号。"
 
-msgid "``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name``, here ``Cobalt``. Use that name in Python or set ``theme: Cobalt`` under ``world.plot``."
-msgstr "``irsim.theme_load()`` 按照与场景文件相同的规则解析相对路径。它在当前 Python 进程中注册主题，并返回 YAML 中的 ``name``，本例为 ``Cobalt``。可以在 Python 中用这个名称选择主题，也可以在场景的 ``world.plot`` 下设置 ``theme: Cobalt``。"
+msgid "``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``."
+msgstr "``irsim.theme_load()`` 按照与场景文件相同的规则解析相对路径。它在当前 Python 进程中注册主题，并将 YAML 中的 ``name`` 转为小写后返回，本例为 ``cobalt``。可以在 Python 中用这个名称选择主题，也可以在场景的 ``world.plot`` 下设置 ``theme: cobalt``。"
 
 msgid "You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the scene selects its theme. Loading a file alone leaves the scene's theme choice unchanged."
 msgstr "也可以把 ``theme_load`` 传给 ``irsim.make()``，在场景选择主题前加载文件。加载文件只注册主题，场景仍按 ``theme`` 的设置选用。"
@@ -66,23 +66,26 @@ msgstr "显示开关和尺寸由场景文件控制。例如，只有开启轨迹
 msgid "Preview a theme"
 msgstr "预览主题"
 
-msgid "Save :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` beside :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` and run ``python theme_preview.py``. A single window shows Cobalt in the four gallery scenes. The script leaves no files behind."
-msgstr "将 :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 放在同一目录，运行 ``python theme_preview.py``。一个窗口会同时展示 Cobalt 在四个场景中的效果，脚本不会保存预览文件。"
+msgid "Save :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` beside :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` and run ``python theme_preview.py``. A single window shows cobalt in the four gallery scenes. The script leaves no files behind."
+msgstr "将 :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 放在同一目录，运行 ``python theme_preview.py``。一个窗口会同时展示 cobalt 在四个场景中的效果，脚本不会保存预览文件。"
 
-msgid "To save a PNG without opening a window, pass an output path to ``irsim.preview_theme(\"Cobalt\", \"cobalt.png\")``."
-msgstr "如需直接保存 PNG，可指定输出路径，调用 ``irsim.preview_theme(\"Cobalt\", \"cobalt.png\")``。此时不会打开预览窗口。"
+msgid "To save a PNG without opening a window, pass an output path to ``irsim.preview_theme(\"cobalt\", \"cobalt.png\")``."
+msgstr "如需直接保存 PNG，可指定输出路径，调用 ``irsim.preview_theme(\"cobalt\", \"cobalt.png\")``。此时不会打开预览窗口。"
 
-msgid "Cobalt preview showing navigation, LiDAR, a robot group and a grid map."
-msgstr "Cobalt 主题预览，展示单机器人导航、激光雷达、多机器人配色和栅格地图。"
+msgid "Preview of cobalt showing navigation, LiDAR, a robot group and a grid map."
+msgstr "cobalt 主题预览，展示单机器人导航、激光雷达、多机器人配色和栅格地图。"
 
 msgid "Share a theme"
 msgstr "分享主题"
 
-msgid "When sharing a theme, include ``name``, ``author`` and a short ``description``. Credit any sources you used."
-msgstr "投稿时请填写主题名称（``name``）、作者（``author``）和简介（``description``）。如有参考来源，请一并注明。"
+msgid "Made a theme you like? `Share it on GitHub <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ by pasting your YAML. A screenshot is optional. We credit you in the gallery if we include your theme."
+msgstr "做出了喜欢的主题？把 YAML 粘贴到 `GitHub 投稿表单 <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ 就能分享，也可以附上截图。主题收录后，我们会在画廊中为你署名。"
 
-msgid "Paste your YAML into a `theme issue <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ or submit one ``irsim/config/themes/community/<slug>.yaml`` file in a pull request. Use a unique lowercase filename with hyphens. Once packaged, the theme is available by the same name without calling ``theme_load()``. Pull requests generate previews and accepted themes appear here with author credit."
-msgstr "可将 YAML 粘贴到 `主题 Issue <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ 中，或通过 PR 提交一个 ``irsim/config/themes/community/<slug>.yaml`` 文件。文件名须唯一，使用小写字母、数字和连字符。主题随 IR-SIM 发布后，可直接按原名使用，省去 ``theme_load()`` 这一步。PR 会自动生成预览，收录后在此展示并署名。"
+msgid "Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Credit any sources you used."
+msgstr "请填写小写的主题名（``name``）、希望展示的署名（``author``）和简短说明（``description``）。如有参考来源，请一并注明。"
+
+msgid "You can also open a pull request with a single file under ``irsim/config/themes/``. Use a unique lowercase filename such as ``cobalt.yaml``. The pull request workflow generates a preview automatically."
+msgstr "你也可以通过 PR 在 ``irsim/config/themes/`` 下提交一个文件。请使用唯一的小写文件名，例如 ``cobalt.yaml``。提交 PR 后，工作流会自动生成预览。"
 
 msgid "Gallery"
 msgstr "主题画廊"
@@ -93,14 +96,14 @@ msgstr "每张预览图从左到右、从上到下依次展示单机器人导航
 msgid "Try a theme"
 msgstr "试用主题"
 
-msgid "Run ``python usage/28theme_world/theme_world.py`` from the repository root to try Cobalt. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there."
-msgstr "在仓库根目录运行 ``python usage/28theme_world/theme_world.py`` 即可试用 Cobalt。也可以将 :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`、:download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 保存到同一目录，在该目录运行 ``python theme_world.py``。"
+msgid "Run ``python usage/28theme_world/theme_world.py`` from the repository root to try cobalt. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there."
+msgstr "在仓库根目录运行 ``python usage/28theme_world/theme_world.py`` 即可试用 cobalt。也可以将 :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`、:download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 保存到同一目录，在该目录运行 ``python theme_world.py``。"
 
 msgid "The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes."
 msgstr "机器人用激光雷达扫描三个圆形障碍物和栅格地图中的障碍物。扇形阴影表示机器人的视野。固定随机种子 ``seed``，切换主题时地图保持不变。"
 
-msgid "Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles and occupied cells. To compare with the built-in Modern theme, change ``theme: Cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again."
-msgstr "修改 ``cobalt.yaml`` 中的 ``colors.obstacle``，即可调整圆形障碍物和被占用栅格的颜色。若要与内置主题 Modern 对比，将 ``theme_world.yaml`` 中的 ``theme: Cobalt`` 改为 ``theme: modern``，再运行脚本。"
+msgid "Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles and occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again."
+msgstr "修改 ``cobalt.yaml`` 中的 ``colors.obstacle``，即可调整圆形障碍物和被占用栅格的颜色。若要与内置主题 modern 对比，将 ``theme_world.yaml`` 中的 ``theme: cobalt`` 改为 ``theme: modern``，再运行脚本。"
 
 msgid "Python Script"
 msgstr "Python 脚本"
@@ -114,8 +117,8 @@ msgstr "自定义主题"
 msgid "Demonstration"
 msgstr "演示"
 
-msgid "Cobalt shows a blue robot scanning circles and a grid map with orange LiDAR beams."
-msgstr "在 Cobalt 主题下，蓝色机器人用橙色激光束扫描圆形障碍物和栅格地图。"
+msgid "The cobalt theme shows a blue robot scanning circles and a grid map with orange LiDAR beams."
+msgstr "在 cobalt 主题下，蓝色机器人用橙色激光束扫描圆形障碍物和栅格地图。"
 
-msgid "Modern shows the same route with a teal robot and blue LiDAR beams."
-msgstr "在 Modern 主题下，蓝绿色机器人沿相同路线行驶，激光束为蓝色。"
+msgid "The modern theme shows the same route with a teal robot and blue LiDAR beams."
+msgstr "在 modern 主题下，蓝绿色机器人沿相同路线行驶，激光束为蓝色。"

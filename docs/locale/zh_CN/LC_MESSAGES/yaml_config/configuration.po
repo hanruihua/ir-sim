@@ -3119,5 +3119,5 @@ msgstr "`alpha`（float/`0.9`）：绘制的透明度。"
 msgid "`color` (str/`\"#CC79A7\"`): Color of the markers and lines."
 msgstr "`color`（str/`\"#CC79A7\"`）：标记和线的颜色。"
 
-msgid "`theme` selects a [theme](../themes.rst) by name. Setting `theme: default` has the same effect as omitting `theme`. Load a local file with `irsim.theme_load(\"cobalt.yaml\")` or `irsim.make(..., theme_load=\"cobalt.yaml\")`, then select it with `theme: Cobalt`. Explicit scene settings override the theme's `colors` and `styles`."
-msgstr "`theme` 按名称选择[主题](../themes.rst)。设置 `theme: default` 与省略 `theme` 效果相同。用 `irsim.theme_load(\"cobalt.yaml\")` 或 `irsim.make(..., theme_load=\"cobalt.yaml\")` 加载本地文件，在场景中通过 `theme: Cobalt` 选用。场景中显式指定的设置优先于主题的配色（`colors`）和样式（`styles`）。"
+msgid "`theme` selects a [theme](../themes.rst) by name. Setting `theme: default` has the same effect as omitting `theme`. Load a local file with `irsim.theme_load(\"cobalt.yaml\")` or `irsim.make(..., theme_load=\"cobalt.yaml\")`, then select it with `theme: cobalt`. Explicit scene settings override the theme's `colors` and `styles`."
+msgstr "`theme` 按名称选择[主题](../themes.rst)。设置 `theme: default` 与省略 `theme` 效果相同。用 `irsim.theme_load(\"cobalt.yaml\")` 或 `irsim.make(..., theme_load=\"cobalt.yaml\")` 加载本地文件，在场景中通过 `theme: cobalt` 选用。场景中显式指定的设置优先于主题的配色（`colors`）和样式（`styles`）。"

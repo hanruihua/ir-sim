@@ -743,7 +743,7 @@ This section outlines the configuration parameters available for the `world` sec
   **Visualization Options:**
   - `saved_figure`: Default `dpi` is `100`; default format is `png`; default bbox_inches is `tight`. See [matplotlib.pyplot.savefig](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.savefig.html) for more details.
   - `figure_pixels`: Width and height of the figure in pixels. Default is `[1000, 800]`.
-  - `theme` selects a [theme](../themes.rst) by name. Setting `theme: default` has the same effect as omitting `theme`. Load a local file with `irsim.theme_load("cobalt.yaml")` or `irsim.make(..., theme_load="cobalt.yaml")`, then select it with `theme: Cobalt`. Explicit scene settings override the theme's `colors` and `styles`.
+  - `theme` selects a [theme](../themes.rst) by name. Setting `theme: default` has the same effect as omitting `theme`. Load a local file with `irsim.theme_load("cobalt.yaml")` or `irsim.make(..., theme_load="cobalt.yaml")`, then select it with `theme: cobalt`. Explicit scene settings override the theme's `colors` and `styles`.
   - `show_title`: Whether to show the plot title. Default is `True`.
   - `title`: Custom title for the plot. If not specified, shows simulation time and status.
   - `no_axis` hides the axes when `True`. The default is `False`.

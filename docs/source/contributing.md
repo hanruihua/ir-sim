@@ -6,7 +6,7 @@ New here? Browse issues labelled **[good first issue](https://github.com/hanruih
 
 ---
 
-Share a theme through the [theme issue form](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml) or submit a single YAML file under `irsim/config/themes/community/`. Include your preferred author credit and a short description.
+Share a theme through the [theme issue form](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml) or submit a single YAML file under `irsim/config/themes/`. Include your preferred author credit and a short description.
 
 ## What You Can Contribute
 

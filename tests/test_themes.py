@@ -49,48 +49,44 @@ def scene(tmp_path):
 
 @pytest.fixture
 def catalog(tmp_path, monkeypatch):
-    monkeypatch.setattr(theme, "_ROOT", os.fspath(tmp_path))
-    for group in ("built-in", "community"):
-        os.mkdir(os.path.join(tmp_path, group))
+    monkeypatch.setattr(theme, "_ROOT", os.path.join(tmp_path, "themes"))
+    os.mkdir(theme._ROOT)
     return theme._ROOT
 
 
 def test_catalog():
     files = theme.theme_files()
-    built_in = os.path.join(theme._ROOT, "built-in")
-    assert {
-        name for name, path in files.items() if os.path.dirname(path) == built_in
-    } == {"Blue", "Default", "Modern", "Ocean"}
+    built_in = {"blueprint", "default", "modern", "ocean"}
+    assert built_in <= files.keys()
     assert irsim.list_themes() == sorted(files)
     for name, path in files.items():
         assert theme.get_theme(name).cycle
         data = theme.read_theme(path)
         assert data["name"] == name
         assert data["description"].strip()
-        if os.path.dirname(path) != built_in:
+        if name not in built_in:
             assert data["author"].strip()
             assert data["colors"] or data["styles"]
 
 
-def test_catalog_without_community_directory(catalog):
-    os.rmdir(os.path.join(catalog, "community"))
-    _write(catalog, "built-in/blue.yaml", "name: Blue\ncolors: {robot: navy}")
-    assert irsim.list_themes() == ["Blue"]
+def test_catalog_uses_yaml_name(catalog):
+    _write(catalog, "draft.yaml", "name: Blueprint\ncolors: {robot: navy}")
+    assert irsim.list_themes() == ["blueprint"]
 
 
 @pytest.mark.parametrize("name", ["default", "ocean", "modern"])
 def test_export(tmp_path, name):
-    path = irsim.export_theme(name, os.path.join(tmp_path, "深海.yaml"))
+    path = irsim.export_theme(name, os.path.join(tmp_path, "深海Map.yaml"))
     assert isinstance(path, str)
     with open(path, encoding="utf-8") as stream:
         data = yaml.safe_load(stream)
-    assert data["name"] == "深海"
+    assert data["name"] == "深海map"
     assert set(data) == {"name", "colors", "styles"}
     assert "styles" not in data["colors"]
     assert data["styles"] == theme.get_theme(name).styles
     assert theme.get_theme(irsim.theme_load(path)) == theme.get_theme(name)
     with pytest.raises(FileExistsError):
-        irsim.export_theme("blue", path)
+        irsim.export_theme("blueprint", path)
 
 
 @pytest.mark.parametrize(
@@ -135,26 +131,26 @@ def test_invalid_or_reserved_name(tmp_path, header):
         irsim.theme_load(path)
 
 
-def test_theme_file_lookup(catalog, monkeypatch):
-    _write(catalog, "built-in/blue.yaml", "name: Blue\ncolors: {robot: navy}")
-    _write(catalog, "blue.yaml", "name: Local\ncolors: {robot: gold}")
-    monkeypatch.syspath_prepend(catalog)
+def test_theme_file_lookup(catalog, tmp_path, monkeypatch):
+    _write(catalog, "blueprint.yaml", "name: blueprint\ncolors: {robot: navy}")
+    _write(tmp_path, "blueprint.yaml", "name: Local\ncolors: {robot: gold}")
+    monkeypatch.syspath_prepend(tmp_path)
 
-    assert theme.read_theme("blue.yaml")["name"] == "Local"
-    assert irsim.theme_load("blue.yaml") == "Local"
-    assert theme.get_theme("Blue").robot == "navy"
+    assert theme.read_theme("blueprint.yaml")["name"] == "local"
+    assert irsim.theme_load("blueprint.yaml") == "local"
+    assert theme.get_theme("blueprint").robot == "navy"
     with pytest.raises(FileNotFoundError):
         theme.read_theme("missing.yaml")
 
 
 def test_theme_load_in_make(tmp_path, env_factory):
-    scene = _write(tmp_path, "scene.yaml", SCENE.replace("ocean", "Cobalt"))
-    path = _write(tmp_path, "draft.yaml", "name: Cobalt\ncolors: {robot: navy}")
+    scene = _write(tmp_path, "scene.yaml", SCENE.replace("ocean", "cobalt"))
+    path = _write(tmp_path, "draft.yaml", "name: cobalt\ncolors: {robot: navy}")
     first = env_factory(scene, theme_load=path)
     assert first.robot.color == "navy"
     with pytest.raises(ValueError, match="Unknown theme"):
         theme.get_theme("draft.yaml")
-    _write(tmp_path, "draft.yaml", "name: Cobalt\ncolors: {robot: gold}")
+    _write(tmp_path, "draft.yaml", "name: cobalt\ncolors: {robot: gold}")
     second = env_factory(scene, theme_load=path, theme="modern")
     assert second.robot.color == theme.get_theme("Modern").robot
     assert first.robot.color == "navy"
@@ -163,19 +159,18 @@ def test_theme_load_in_make(tmp_path, env_factory):
 
 
 def test_community_theme(catalog):
-    _write(catalog, "built-in/sea.yaml", "name: Ocean\ncolors: {robot: cyan}")
+    _write(catalog, "sea.yaml", "name: ocean\ncolors: {robot: cyan}")
     _write(
         catalog,
-        "community/mine.yaml",
-        "name: Cobalt\nbase: ocean\ncolors: {arrow: gold}",
+        "mine.yaml",
+        "name: cobalt\nauthor: contributor\nbase: ocean\ncolors: {arrow: gold}",
     )
-    assert irsim.list_themes() == ["Cobalt", "Ocean"]
-    assert theme.get_theme("Cobalt") == PaletteParam(robot="cyan", arrow="gold")
+    assert irsim.list_themes() == ["cobalt", "ocean"]
+    assert theme.get_theme("cobalt") == PaletteParam(robot="cyan", arrow="gold")
     with pytest.raises(ValueError, match="Unknown theme"):
         theme.get_theme("mine")
-    _write(catalog, "community/other.yaml", "name: Other\nbase: Cobalt\ncolors: {}")
-    with pytest.raises(ValueError, match="built-in"):
-        theme.get_theme("other")
+    _write(catalog, "other.yaml", "name: other\nbase: cobalt\ncolors: {}")
+    assert theme.get_theme("other") == theme.get_theme("cobalt")
 
 
 def test_modern_arrow_follows_robot(scene, env_factory):
@@ -269,12 +264,8 @@ def test_scene_overrides_style_only_theme(tmp_path, env_factory, sensor):
 
 
 def test_catalog_errors(catalog):
-    _write(catalog, "built-in/a.yaml", "name: A\nbase: a\ncolors: {}")
-    duplicate = _write(catalog, "community/a.yaml", "name: Other\ncolors: {}")
-    with pytest.raises(ValueError, match="Duplicate theme filename"):
-        irsim.list_themes()
-    os.remove(duplicate)
-    duplicate = _write(catalog, "community/b.yaml", "name: a\ncolors: {}")
+    _write(catalog, "a.yaml", "name: A\nbase: a\ncolors: {}")
+    duplicate = _write(catalog, "b.yaml", "name: a\ncolors: {}")
     with pytest.raises(ValueError, match="Duplicate"):
         irsim.list_themes()
     os.remove(duplicate)
@@ -282,7 +273,7 @@ def test_catalog_errors(catalog):
         theme.get_theme("a")
     with pytest.raises(ValueError, match="Unknown theme"):
         theme.get_theme("missing")
-    _write(catalog, "community/Bad Name.yaml", "colors: {}")
+    _write(catalog, "Bad Name.yaml", "colors: {}")
     with pytest.raises(ValueError, match="filename"):
         irsim.list_themes()
 
@@ -291,13 +282,13 @@ def test_registration_and_overrides(scene, tmp_path, env_factory):
     path = _write(
         tmp_path,
         "mine.yml",
-        "name: Cobalt\nbase: blue\ncolors: {robot: navy, arrow: gold}",
+        "name: Cobalt\nbase: Blueprint\ncolors: {robot: navy, arrow: gold}",
     )
     data = yaml.safe_load(SCENE)
-    assert irsim.theme_load(path) == "Cobalt"
-    assert "Cobalt" in irsim.list_themes()
+    assert irsim.theme_load(path) == "cobalt"
+    assert "cobalt" in irsim.list_themes()
     os.remove(path)
-    data["world"]["plot"]["theme"] = "Cobalt"
+    data["world"]["plot"]["theme"] = "COBALT"
     data["robot"]["plot"].update(goal_color="purple", traj_color="lime")
     data["robot"]["sensors"][0]["plot"] = {"color": "red", "hit_color": None}
     data["obstacle"]["color"] = "green"
@@ -319,8 +310,8 @@ def test_registration_and_overrides(scene, tmp_path, env_factory):
 def test_isolated_factories_and_reload(scene, env_factory):
     original = palette_param.robot
     ocean = env_factory(scene)
-    blue = env_factory(scene, theme="blue")
-    for env, name in [(ocean, "ocean"), (blue, "blue"), (ocean, "ocean")]:
+    blueprint = env_factory(scene, theme="blueprint")
+    for env, name in [(ocean, "ocean"), (blueprint, "blueprint"), (ocean, "ocean")]:
         p = theme.get_theme(name)
         env.step()
         env.render()
@@ -526,7 +517,7 @@ def test_3d_reload_updates_the_same_axes(scene, env_factory, tmp_path):
         stream.write(
             SCENE.replace(
                 "plot: {theme: ocean}",
-                "depth: 5, offset: [1, 2, 3], plot: {theme: blue}",
+                "depth: 5, offset: [1, 2, 3], plot: {theme: blueprint}",
             )
         )
     env.reload()
@@ -537,7 +528,7 @@ def test_3d_reload_updates_the_same_axes(scene, env_factory, tmp_path):
     assert ax.name == "3d"
     assert ax.get_xlim() == (1, 11)
     assert ax.get_zlim() == (3, 8)
-    assert ax.get_facecolor() == to_rgba(theme.get_theme("blue").background)
+    assert ax.get_facecolor() == to_rgba(theme.get_theme("blueprint").background)
     lidar = env.robot.lidar
     assert lidar._hits is None
     assert lidar.laser_LineCollection.axes is ax

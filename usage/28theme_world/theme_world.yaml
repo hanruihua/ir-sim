@@ -7,7 +7,7 @@ world:
     fill: 0.1
     seed: 440  # Keep the same map when comparing themes.
   plot:
-    theme: Cobalt  # Try modern for a built-in theme.
+    theme: cobalt  # Try modern for a built-in theme.
     show_title: false
     no_axis: true
 
