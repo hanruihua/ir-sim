@@ -15,8 +15,17 @@ class EnvPlot3D(EnvPlot):
         ax3d = self.ax if self.world is not None else None
         if ax3d is None:
             self._frame = self.ax
+        # A themed view that is drawn again keeps its layout: tight_layout
+        # places 3D axes differently once they have been rendered.
+        themed = getattr(world, "palette", None) is not None
+        pars = self.fig.subplotpars
+        layout = (
+            {k: getattr(pars, k) for k in ("left", "bottom", "right", "top")}
+            if themed and ax3d is not None and self._frame is None
+            else None
+        )
 
-        if getattr(world, "palette", None) is None:
+        if not themed:
             if self._frame is None:
                 # Restore the 3D colors and move the map back to the XY frame.
                 self._apply_palette(world)
@@ -33,6 +42,8 @@ class EnvPlot3D(EnvPlot):
         self.ax = ax3d if ax3d is not None else self.fig.add_subplot(projection="3d")
         self.fig.sca(self.ax)
         super()._init_plot(world, objects, **kwargs)
+        if layout is not None:
+            self.fig.subplots_adjust(**layout)
 
     @property
     def x_range(self):

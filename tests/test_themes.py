@@ -539,7 +539,7 @@ def test_3d_legacy_frame_on_reload(tmp_path, env_factory):
     assert fig.axes == [ax]
     assert frame not in env._env_plot._no_axis
     assert ax.get_xlim() == (1, 15)
-    assert len(ax.images) == 1
+    assert not ax.images  # an image would flatten and cover the 3D view
 
     _write(tmp_path, "scene.yaml", text.replace("ocean", "default"))
     env.reload()
@@ -660,3 +660,72 @@ def test_preview_to_file(tmp_path, monkeypatch):
     # Sample the border and each interior wall of the occupancy grid.
     for row, col in [(420, 750), (590, 610), (495, 700), (700, 850)]:
         assert np.allclose(pixels[row, col], to_rgba(p.obstacle), atol=0.01)
+
+
+def _contrast(first, second):
+    """WCAG contrast ratio of two opaque colors."""
+
+    def luminance(color):
+        rgb = np.array(to_rgba(color)[:3])
+        rgb = np.where(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+        return rgb @ [0.2126, 0.7152, 0.0722]
+
+    low, high = sorted((luminance(first), luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("name", ["blueprint", "modern", "ocean"])
+def test_obstacles_stand_out(name):
+    """Line obstacles, map cells and arrows on obstacles need 3:1 to be seen."""
+    p = theme.get_theme(name)
+    assert _contrast(p.obstacle, p.background) >= 3
+    assert _contrast(p.arrow, p.obstacle) >= 3
+
+
+def test_direction_arrows_follow_theme(scene, env_factory):
+    env = env_factory(scene)
+    ax = env.robot.ax
+    known = set(ax.collections)
+    path = [np.array([[x], [1.0], [0.0]]) for x in (1.0, 2.0)]
+    env.draw_trajectory(path, show_direction=True)
+    (arrows,) = set(ax.collections) - known
+    assert np.allclose(
+        arrows.get_facecolor()[0], to_rgba(env.env_config.palette.quiver)
+    )
+
+
+def test_fog_follows_theme(tmp_path, env_factory):
+    text = SCENE.replace("plot: {theme: ocean}", "fog_map: true, plot: {theme: ocean}")
+    env = env_factory(_write(tmp_path, "scene.yaml", text))
+    p = env.env_config.palette
+    shade = 0.78 * np.array(to_rgba(p.background)) + 0.22 * np.array(
+        to_rgba(p.foreground)
+    )
+    assert np.allclose(env._world.fog_map.to_rgba()[0, 0, :3], shade[:3])
+    env.reset()
+    assert np.allclose(env._world.fog_map.to_rgba()[0, 0, :3], shade[:3])
+
+    legacy = env_factory(_write(tmp_path, "scene.yaml", text), theme="default")
+    assert np.allclose(legacy._world.fog_map.to_rgba()[0, 0, :3], (0.78, 0.78, 0.80))
+
+
+def test_default_theme_is_the_live_palette(tmp_path, monkeypatch):
+    monkeypatch.setattr(palette_param[0], "robot", "navy")
+    assert theme.get_theme("default").robot == "navy"
+    theme.theme_load(
+        _write(tmp_path, "kid.yaml", "name: kid\nbase: default\ncolors: {arrow: w}\n")
+    )
+    kid = theme.get_theme("kid")
+    assert (kid.robot, kid.arrow) == ("navy", "w")
+    path = irsim.export_theme("default", os.path.join(tmp_path, "mine.yaml"))
+    with open(path, encoding="utf-8") as stream:
+        assert yaml.safe_load(stream)["colors"]["robot"] == "navy"
+
+
+def test_3d_theme_keeps_layout_after_drawing(scene, env_factory):
+    env = env_factory(scene, projection="3d")
+    figure = env.robot.ax.figure
+    before = env.robot.ax.get_position().bounds
+    figure.canvas.draw()
+    env.reset()
+    assert env.robot.ax.get_position().bounds == pytest.approx(before)

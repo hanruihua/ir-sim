@@ -4,6 +4,8 @@ Share a theme through the [issue form](https://github.com/hanruihua/ir-sim/issue
 
 Include a lowercase theme name (`name`), `author` and `description` in your submission.
 
+Keep `obstacle` at a contrast of at least 3:1 against `background`, and `arrow` against `obstacle`. Line obstacles, map cells and arrows on moving obstacles are drawn in these colors.
+
 ```yaml
 name: cobalt
 author: "@your-handle"

@@ -59,6 +59,7 @@ class FogMap(Map):
         self._im = None
         # Cached RGBA buffer for rendering (RGB is constant; only alpha changes).
         self._rgba = None
+        self._color = (0.78, 0.78, 0.80)  # unexplored cells
         # Set when a new cell is revealed; lets _step_plot skip the costly image
         # upload on renders where nothing changed (e.g. revisiting seen area).
         self._dirty = True
@@ -190,7 +191,7 @@ class FogMap(Map):
 
     def to_rgba(
         self,
-        color: tuple[float, float, float] = (0.78, 0.78, 0.80),
+        color: tuple[float, float, float] | None = None,
         alpha: float = 1.0,
     ) -> np.ndarray:
         """RGBA image of the fog for rendering.
@@ -204,6 +205,8 @@ class FogMap(Map):
         filled on the first call, and only the alpha channel is recomputed (the
         only thing that changes as cells are revealed).
         """
+        if color is None:
+            color = self._color
         if self._rgba is None or self._rgba.shape[:2] != self.explored.shape:
             self._rgba = np.empty((*self.explored.shape, 4), dtype=float)
             self._rgba[..., 0] = color[0]
@@ -216,15 +219,20 @@ class FogMap(Map):
     # ------------------------------------------------------------------
     # Plotting (mirrors ObjectBase._init_plot / _step_plot / plot_clear)
     # ------------------------------------------------------------------
-    def _init_plot(self, ax, zorder: int = 2, **kwargs) -> None:
+    def _init_plot(self, ax, zorder: int = 2, color=None, **kwargs) -> None:
         """Create the fog overlay artist on ``ax``, or refresh it if it exists.
 
         Drawn above obstacles (zorder 1) but below robots (zorder 3) so unseen
         areas are hidden while the robot stays visible. The axes is passed in, so
         the map layer stays free of a direct matplotlib import. When called again
         (e.g. on env.reset()) the existing artist is reused and just refreshed,
-        so resets don't stack imshow artists.
+        so resets don't stack imshow artists. ``color`` replaces the grey of
+        the unexplored cells, e.g. to match a theme.
         """
+        if color is not None and tuple(color) != self._color:
+            self._color = tuple(color)
+            self._rgba = None  # refill the constant channels
+            self._dirty = True
         if self._im is None:
             ox, oy = self.world_offset
             self._im = ax.imshow(

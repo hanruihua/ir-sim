@@ -346,6 +346,11 @@ class EnvPlot:
                 self._grid_im.remove()
                 self._grid_im = None
             return
+        if isinstance(self.ax, Axes3D):
+            # An image needs 2D axes: only the XY frame of an unthemed view has one.
+            if self.logger is not None:
+                self.logger.warning("Map will not show in 3D plot")
+            return
 
         # Reuse the existing grid image on repeated _init_plot (e.g. on every
         # env.reset() / reload()) instead of stacking new imshow artists, which
@@ -373,9 +378,6 @@ class EnvPlot:
         # Themed maps sit below trajectories. Restore the original layer on reload.
         self._grid_im.set_zorder(0 if palette is palette_param else -1)
 
-        if isinstance(self.ax, Axes3D) and self.logger is not None:
-            self.logger.warning("Map will not show in 3D plot")
-
     def draw_fog(
         self, fog_map: Any | None = None, zorder: int = 2, **kwargs: Any
     ) -> None:
@@ -392,6 +394,14 @@ class EnvPlot:
         """
         if fog_map is None or isinstance(self.ax, Axes3D):
             return
+        palette = getattr(self, "palette", palette_param)
+        if palette.background or palette.foreground:
+            # Shade the background toward the foreground, like grey on white.
+            rc = plt.rcParams
+            free = mcolors.to_rgb(palette.background or rc["axes.facecolor"])
+            ink = mcolors.to_rgb(palette.foreground or rc["text.color"])
+            fog = tuple(0.78 * f + 0.22 * i for f, i in zip(free, ink, strict=True))
+            kwargs.setdefault("color", fog)
         fog_map._init_plot(self.ax, zorder=zorder, **kwargs)
 
     def step_world_plot(self) -> None:
@@ -450,7 +460,14 @@ class EnvPlot:
                 )
 
             else:
-                self.ax.quiver(path_x_list, path_y_list, u_list, v_list, width=0.003)
+                self.ax.quiver(
+                    path_x_list,
+                    path_y_list,
+                    u_list,
+                    v_list,
+                    width=0.003,
+                    color=self.palette.quiver,
+                )
 
         if refresh:
             self.dyna_line_list.append(line)

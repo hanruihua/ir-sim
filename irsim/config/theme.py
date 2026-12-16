@@ -17,6 +17,7 @@ from imageio.v3 import imread
 from matplotlib.colors import is_color_like
 
 import irsim
+from irsim.config import palette_param
 from irsim.config.palette_param import PALETTE_FIELDS, PaletteParam
 from irsim.config.path_param import path_manager
 from irsim.util.util import check_number, file_check, find_file
@@ -113,6 +114,7 @@ def read_theme(path: str) -> dict[str, Any]:
 def _palette(data: dict[str, Any], path: str, files: dict[str, str]) -> PaletteParam:
     colors, styles = data["colors"], data["styles"]
     seen = {path}
+    root = path
     while "base" in data:
         base = data["base"]
         parent = files.get(base.casefold())
@@ -121,9 +123,15 @@ def _palette(data: dict[str, Any], path: str, files: dict[str, str]) -> PaletteP
         if parent in seen:
             raise ValueError(f"Circular theme inheritance: {parent}")
         seen.add(parent)
+        root = parent
         data = read_theme(parent)
         colors = data["colors"] | colors
         styles = data["styles"] | styles
+    if root == files.get("default"):
+        # ``default`` stands for the live palette, also as a base or an export.
+        live = {name: getattr(palette_param, name) for name in PALETTE_FIELDS}
+        colors = deepcopy(live) | colors
+        styles = colors.pop("styles") | styles
     return PaletteParam(**colors, styles=styles)
 
 
