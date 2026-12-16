@@ -34,7 +34,8 @@ Attributes:
     background: Figure, axes and free grid cells.
     foreground: Labels, ticks and plot titles.
     robot_edge: Outline of robots with the default fill.
-    obstacle_edge: Outline of obstacles with the default fill.
+    obstacle_edge: Outline of obstacles with the default fill, and their heading
+        arrows and goals. Also draws line obstacles and occupied map cells.
     goal: Goal markers for robots with the default color.
     trajectory: Trajectories of objects with the default color.
     lidar_hit: Mark valid 2D LiDAR returns when set.

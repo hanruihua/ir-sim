@@ -1,7 +1,7 @@
 Themes
 ======
 
-Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
+Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for white robots and drafting lines on blue or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
 
 For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
 
@@ -51,7 +51,7 @@ You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the
 
 Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file.
 
-**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``cycle`` sets the color sequence for groups.
+**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups.
 
 **Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Opacity ranges from 0 (transparent) to 1 (opaque).
 
@@ -96,7 +96,7 @@ Run ``python usage/28theme_world/theme_world.py`` from the repository root to tr
 
 The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes.
 
-Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles and occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again.
+Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors.obstacle_edge`` to recolor their outlines and the occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again.
 
 .. tab-set::
 

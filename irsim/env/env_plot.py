@@ -359,8 +359,9 @@ class EnvPlot:
         palette = getattr(self, "palette", palette_param)
         if palette.background or palette is not palette_param:
             free = palette.background or plt.rcParams["axes.facecolor"]
+            # Thin walls need the outline color to show against the background.
             cmap = mcolors.LinearSegmentedColormap.from_list(
-                "occupancy", [free, palette.obstacle]
+                "occupancy", [free, palette.obstacle_edge or palette.obstacle]
             )
         if self._grid_im is None:
             self._grid_im = self.ax.imshow(

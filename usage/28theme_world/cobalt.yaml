@@ -3,8 +3,8 @@ author: "@your-handle"
 
 colors:
   background: "#FFFFFF"
-  obstacle: "#7892BF"
-  obstacle_edge: "#516D94"
+  obstacle: "#A9BEDC"
+  obstacle_edge: "#4C6690"
   robot: "#285490"
   arrow: "#FFFFFF"
   lidar: "#B45529"

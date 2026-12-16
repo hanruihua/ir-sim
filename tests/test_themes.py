@@ -384,9 +384,12 @@ def test_cycle_goals_match_each_robot(scene, env_factory):
         number=3, kinematics={"name": "diff"}, color="cycle", plot={"show_goal": True}
     )
     env.add_objects(robots)
-    for robot, color in zip(robots, theme.get_theme("ocean").cycle[:3], strict=True):
+    p = theme.get_theme("ocean")
+    for robot, color in zip(robots, p.cycle[:3], strict=True):
         assert robot.color == color
-        assert robot.goal_patch.get_facecolor() == to_rgba(color, 0.5)
+        assert robot.goal_patch.get_facecolor() == to_rgba(
+            color, p.styles["goal_alpha"]
+        )
 
 
 def test_default_overrides_yaml_theme(scene, env_factory, monkeypatch):
@@ -659,7 +662,7 @@ def test_preview_to_file(tmp_path, monkeypatch):
     assert pixels[590:610, 120:150, 0].mean() > 0.4  # group trajectory
     # Sample the border and each interior wall of the occupancy grid.
     for row, col in [(420, 750), (590, 610), (495, 700), (700, 850)]:
-        assert np.allclose(pixels[row, col], to_rgba(p.obstacle), atol=0.01)
+        assert np.allclose(pixels[row, col], to_rgba(p.obstacle_edge), atol=0.01)
 
 
 def _contrast(first, second):
@@ -676,10 +679,10 @@ def _contrast(first, second):
 
 @pytest.mark.parametrize("name", ["blueprint", "modern", "ocean"])
 def test_obstacles_stand_out(name):
-    """Line obstacles, map cells and arrows on obstacles need 3:1 to be seen."""
+    """The outline color draws lines and map cells, and arrows on the fill."""
     p = theme.get_theme(name)
-    assert _contrast(p.obstacle, p.background) >= 3
-    assert _contrast(p.arrow, p.obstacle) >= 3
+    assert _contrast(p.obstacle_edge, p.background) >= 3
+    assert _contrast(p.obstacle_edge, p.obstacle) >= 3
 
 
 def test_direction_arrows_follow_theme(scene, env_factory):
@@ -729,3 +732,29 @@ def test_3d_theme_keeps_layout_after_drawing(scene, env_factory):
     figure.canvas.draw()
     env.reset()
     assert env.robot.ax.get_position().bounds == pytest.approx(before)
+
+
+def test_outline_color_draws_lines_arrows_and_goals(tmp_path, env_factory):
+    text = """
+world: {width: 10, height: 10, plot: {theme: ocean}}
+robot:
+  kinematics: {name: diff}
+  plot: {show_arrow: true}
+obstacle:
+  - {shape: {name: circle, radius: 1.0}, state: [5, 4, 0]}
+  - {shape: {name: linestring, vertices: [[1, 8], [4, 9]]}}
+  - {shape: {name: linestring, vertices: [[5, 8], [6, 9]]}, color: red}
+  - kinematics: {name: omni}
+    state: [8, 8, 0]
+    goal: [2, 8, 0]
+    plot: {show_goal: true, show_arrow: true}
+"""
+    env = env_factory(_write(tmp_path, "scene.yaml", text))
+    p = env.env_config.palette
+    disk, line, red, mover = env.obstacle_list
+    assert disk.object_patch.get_facecolor() == to_rgba(p.obstacle)
+    assert to_rgba(line.object_patch.get_color()) == to_rgba(p.obstacle_edge)
+    assert to_rgba(red.object_patch.get_color()) == to_rgba("red")
+    assert mover._object_plot.options.arrow.color == p.obstacle_edge
+    assert mover._object_plot.options.goal.color == p.obstacle_edge
+    assert env.robot._object_plot.options.arrow.color == p.arrow

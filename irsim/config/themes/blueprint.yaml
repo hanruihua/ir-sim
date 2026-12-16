@@ -1,17 +1,25 @@
 name: blueprint
-description: Blue robots with vermilion LiDAR on white
+description: White robots and drafting lines on blueprint blue
 colors:
-  background: "#FFFFFF"
-  foreground: "#222222"
-  robot: "#145B95"
-  robot_acker: "#164773"
-  obstacle: "#8C959F"
-  obstacle_edge: "#57606A"
-  arrow: "#FFFFFF"
-  goal: "#BC4B20"
-  lidar: "#C15323"
-  lidar_hit: "#BC4B20"
-  path: "#145B95"
-  cycle: ["#145B95", "#BC4B20", "#00776E", "#875599", "#AC7400", "#477CA1"]
+  background: "#1D4E89"
+  foreground: "#EAF2FF"
+  robot: "#FFFFFF"
+  robot_acker: "#DCEBFF"
+  obstacle: "#2E64A8"
+  obstacle_edge: "#A9C8F0"
+  arrow: "#1D4E89"
+  fov: "#9FE3FF"
+  fov_edge: "#9FE3FF"
+  goal: "#FFD166"
+  lidar: "#9FE3FF"
+  lidar_hit: "#FFD166"
+  marker: "#FFD166"
+  path: "#9FE3FF"
+  quiver: "#EAF2FF"
+  cycle: ["#FFFFFF", "#FFD166", "#7FE0D4", "#FF9F8A", "#C9B8FF", "#9FE3FF"]
 styles:
   arrow_style: modern
+  goal_alpha: 0.8
+  traj_alpha: 0.35
+  lidar_alpha: 0.35
+  fov_alpha: 0.3

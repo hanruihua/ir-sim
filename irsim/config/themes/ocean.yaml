@@ -5,8 +5,8 @@ colors:
   foreground: "#E6F2FF"
   robot: "#70D6FF"
   robot_acker: "#A0DEFF"
-  obstacle: "#657B83"
-  obstacle_edge: "#93A1A1"
+  obstacle: "#2A4958"
+  obstacle_edge: "#819CAB"
   arrow: "#0B1728"
   goal: "#FF967C"
   lidar: "#80CEC4"
@@ -17,3 +17,4 @@ colors:
   cycle: ["#70D6FF", "#FF967C", "#99F2D9", "#F6CA69", "#D8B5FF"]
 styles:
   arrow_style: modern
+  goal_alpha: 0.8

@@ -150,18 +150,22 @@ class ObjectPlotOptions:
         """Create owner-dependent plotting defaults."""
         palette = theme or palette_param
         edge = palette.robot_edge if default_role == "robot" else None
+        outline = None  # of an obstacle with the default fill
         if (
             default_role == "obstacle"
             and isinstance(color, str)
             and color == palette.obstacle
         ):
-            edge = palette.obstacle_edge
+            edge = outline = palette.obstacle_edge
         goal = palette.goal if default_role == "robot" else None
         trajectory = palette.trajectory if default_role else None
+        # A line has no fill, and a pale fill hides what shares its color:
+        # the outline color draws the line, and the obstacle's arrow and goal.
+        body = edge if edge and shape == "linestring" else color
         return cls(
-            object=PatchStyle(color=color, zorder=object_zorder, edge_color=edge),
-            goal=PatchStyle(color=goal or color, alpha=0.5, zorder=1),
-            arrow=ArrowStyle(color=palette.arrow),
+            object=PatchStyle(color=body, zorder=object_zorder, edge_color=edge),
+            goal=PatchStyle(color=goal or outline or color, alpha=0.5, zorder=1),
+            arrow=ArrowStyle(color=outline or palette.arrow),
             fov=FovStyle(color=palette.fov, edge_color=palette.fov_edge),
             trajectory=LineStyle(color=trajectory or color, width=width),
             text=TextStyle(

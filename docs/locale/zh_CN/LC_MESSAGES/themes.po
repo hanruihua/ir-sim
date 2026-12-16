@@ -21,8 +21,8 @@ msgstr ""
 msgid "Themes"
 msgstr "主题"
 
-msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
-msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blueprint`` 使用白色背景，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
+msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for white robots and drafting lines on blue or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
+msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blueprint`` 在蓝色背景上绘制白色机器人和制图线条，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
 
 msgid "For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file."
 msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变仿真轨迹和传感器读数。在三维场景中，``env.reload()`` 会保留原图窗，并按场景文件更新配色和坐标轴范围。"
@@ -54,8 +54,8 @@ msgstr "也可以把 ``theme_load`` 传给 ``irsim.make()``，在场景选择主
 msgid "Use ``irsim.export_theme(\"modern\", \"starter.yaml\")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file."
 msgstr "使用 ``irsim.export_theme(\"modern\", \"starter.yaml\")`` 保存内置主题的可编辑副本。该函数以字符串形式返回文件路径，不会覆盖已有文件。"
 
-msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``cycle`` sets the color sequence for groups."
-msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。例如，``arrow`` 设置箭头颜色，``robot_edge`` 和 ``obstacle_edge`` 分别设置机器人和障碍物的轮廓颜色，``trajectory`` 设置轨迹颜色。``cycle`` 设置对象组的颜色序列。"
+msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups."
+msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。例如，``arrow`` 设置箭头颜色，``robot_edge`` 和 ``obstacle_edge`` 分别设置机器人和障碍物的轮廓颜色，``trajectory`` 设置轨迹颜色。``obstacle_edge`` 还用于绘制线状障碍物、被占用栅格和动态障碍物的箭头。``cycle`` 设置对象组的颜色序列。"
 
 msgid "**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Opacity ranges from 0 (transparent) to 1 (opaque)."
 msgstr "**样式** （``styles``）支持上例中的七个字段。``arrow_style`` 可选 ``classic`` 或 ``modern``。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。``traj_style`` 可选实线（``-``）、虚线（``--``）、点划线（``-.``）或点线（``:``）。不透明度范围为 0（完全透明）到 1（完全不透明）。"
@@ -102,8 +102,8 @@ msgstr "在仓库根目录运行 ``python usage/28theme_world/theme_world.py`` �
 msgid "The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes."
 msgstr "机器人用激光雷达扫描三个圆形障碍物和栅格地图中的障碍物。扇形阴影表示机器人的视野。固定随机种子 ``seed``，切换主题时地图保持不变。"
 
-msgid "Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles and occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again."
-msgstr "修改 ``cobalt.yaml`` 中的 ``colors.obstacle``，即可调整圆形障碍物和被占用栅格的颜色。若要与内置主题 modern 对比，将 ``theme_world.yaml`` 中的 ``theme: cobalt`` 改为 ``theme: modern``，再运行脚本。"
+msgid "Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors.obstacle_edge`` to recolor their outlines and the occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again."
+msgstr "修改 ``cobalt.yaml`` 中的 ``colors.obstacle``，即可调整圆形障碍物的颜色；修改 ``colors.obstacle_edge``，即可调整其轮廓和被占用栅格的颜色。若要与内置主题 modern 对比，将 ``theme_world.yaml`` 中的 ``theme: cobalt`` 改为 ``theme: modern``，再运行脚本。"
 
 msgid "Python Script"
 msgstr "Python 脚本"
