@@ -1,11 +1,11 @@
 Themes
 ======
 
-Choose ``modern`` for teal robots with white arrows on light gray, ``blue`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Omit the theme to keep the original IR-SIM defaults or your ``palette_param`` settings.
+Choose ``modern`` for teal robots with white arrows on light gray, ``blue`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
 
 For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
 
-Without a theme, the 3D view keeps the original XY frame and starts both axes at zero by default. A theme shows only the 3D axes and applies the world's XY offset to the view. In both cases, the first frame shows the initial LiDAR scan.
+With the default settings, the 3D view keeps the original XY frame and starts both axes at zero by default. Other themes show only the 3D axes and apply the world's XY offset to the view. In both cases, the first frame shows the initial LiDAR scan.
 
 .. code-block:: python
 
@@ -20,7 +20,7 @@ Without a theme, the 3D view keeps the original XY frame and starts both axes at
      plot:
        theme: modern
 
-Theme names are case-insensitive. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Explicit object, plot and sensor settings override the theme.
+Theme names are case-insensitive. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Use ``irsim.make("world.yaml", theme="default")`` to ignore the theme selected in the world file. Explicit object, plot and sensor settings override the theme.
 
 Use ``color: cycle`` to give each robot and its goal the same color. Set ``plot.goal_color`` to choose a separate goal color.
 

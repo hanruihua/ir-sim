@@ -60,7 +60,7 @@ def test_catalog():
     built_in = os.path.join(theme._ROOT, "built-in")
     assert {
         name for name, path in files.items() if os.path.dirname(path) == built_in
-    } == {"Blue", "Modern", "Ocean"}
+    } == {"Blue", "Default", "Modern", "Ocean"}
     assert irsim.list_themes() == sorted(files)
     for name, path in files.items():
         assert theme.get_theme(name).cycle
@@ -78,7 +78,7 @@ def test_catalog_without_community_directory(catalog):
     assert irsim.list_themes() == ["Blue"]
 
 
-@pytest.mark.parametrize("name", ["ocean", "modern"])
+@pytest.mark.parametrize("name", ["default", "ocean", "modern"])
 def test_export(tmp_path, name):
     path = irsim.export_theme(name, os.path.join(tmp_path, "深海.yaml"))
     assert isinstance(path, str)
@@ -358,9 +358,20 @@ def test_cycle_goals_match_each_robot(scene, env_factory):
         assert robot.goal_patch.get_facecolor() == to_rgba(color, 0.5)
 
 
-def test_unthemed_draw_defaults(scene, env_factory):
+def test_default_overrides_yaml_theme(scene, env_factory, monkeypatch):
+    monkeypatch.setattr(palette_param[0], "robot", "navy")
+    env = env_factory(scene, theme="DEFAULT")
+    assert env.robot.color == "navy"
+    assert env.env_config.palette is None
+    palette_param.robot = "gold"
+    env.reload()
+    assert env.robot.color == "gold"
+
+
+@pytest.mark.parametrize("selection", ["", "theme: default"])
+def test_unthemed_draw_defaults(scene, env_factory, selection):
     with open(scene, "w") as stream:
-        stream.write(SCENE.replace("theme: ocean", ""))
+        stream.write(SCENE.replace("theme: ocean", selection))
     env = env_factory(scene)
     ax = env.robot.ax
     ax.set_facecolor("ivory")
@@ -498,7 +509,7 @@ def test_3d_legacy_frame_on_reload(tmp_path, env_factory):
     assert ax.get_xlim() == (1, 15)
     assert len(ax.images) == 1
 
-    _write(tmp_path, "scene.yaml", legacy)
+    _write(tmp_path, "scene.yaml", text.replace("ocean", "default"))
     env.reload()
     assert len(fig.axes) == 2
     assert fig.gca() is env.robot.ax is ax

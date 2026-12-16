@@ -106,6 +106,8 @@ class EnvConfig:
 
         plot = self.parse["world"].get("plot") or {}
         theme = self._theme if self._theme is not None else plot.get("theme")
+        if isinstance(theme, str) and theme.casefold() == "default":
+            theme = None  # Keep the live palette and original rendering behavior.
         self.palette = get_theme(theme) if theme is not None else None
         if self._step_mode is not None:
             self._kwargs_parse["world"]["step_mode"] = self._step_mode
