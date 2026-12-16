@@ -3,6 +3,7 @@ import math
 from collections import deque
 from dataclasses import dataclass
 from math import cos, pi, sin
+from types import EllipsisType
 from typing import Any, ClassVar
 
 import numpy as np
@@ -399,6 +400,7 @@ class ObjectBase:
 
         # --- 11-12. Runtime flags and plot state ---
         self._init_runtime_state(unobstructed, kwargs)
+        self._object_plot = ObjectPlot(self, use_default_color=color is None)
 
         # --- 13. Validate kwargs ---
         check_unknown_kwargs(kwargs, self._VALID_PARAMS, context=f" in '{role}' config")
@@ -494,7 +496,9 @@ class ObjectBase:
 
     def _default_color(self) -> str:
         """The default color of this object's kinematics model for its role."""
-        return self.kf.default_color(self.role, pushable=self.pushable)
+        if self.passive:
+            return self.kf.default_color(self.role, pushable=self.pushable)
+        return self.kf.default_color(self.role)
 
     def _init_goal(
         self, goal: list | None, goal_threshold: float, arrive_mode: str
@@ -651,7 +655,6 @@ class ObjectBase:
         self._custom_goal_text: str | None = None
         self.collision_obj = []
         self.plot_trail_list = []
-        self._object_plot = ObjectPlot(self)
 
     def __str__(self) -> str:
         return f"ObjectBase: {self._id}"
@@ -1532,7 +1535,7 @@ class ObjectBase:
         vertices: np.ndarray | None = None,
         goal_color: str | None = None,
         goal_zorder: int | None = 1,
-        goal_alpha: float | None = 0.5,
+        goal_alpha: float | EllipsisType | None = ...,
         **kwargs: Any,
     ) -> None:
         """Draw this object's goal."""

@@ -1,0 +1,21 @@
+name: Modern
+description: Teal robots with inset white arrows and amber goals on light gray
+colors:
+  background: "#F4F7FA"
+  foreground: "#243746"
+  robot: "#07847F"
+  robot_acker: "#05625F"
+  obstacle: "#CBD6E0"
+  obstacle_edge: "#8296A8"
+  arrow: "#FFFFFF"
+  goal: "#E07816"
+  lidar: "#2786A6"
+  lidar_hit: "#086583"
+  path: "#07847F"
+  cycle: ["#07847F", "#5069BD", "#C55D23", "#8B58A1", "#3877A0", "#B44968"]
+styles:
+  arrow_style: modern
+  obj_linewidth: 0.8
+  traj_alpha: 0.4
+  lidar_alpha: 0.25
+  fov_alpha: 0.18

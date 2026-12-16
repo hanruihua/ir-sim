@@ -146,8 +146,8 @@ irsim/                  # Main package
 ├── util/               # Utility functions
 └── config/             # Configuration parameters
 
-tests/                  # Pytest test suite (18 test files)
-usage/                  # Example YAML configs and scripts (27 examples)
+tests/                  # Pytest test suite (19 test files)
+usage/                  # Example YAML configs and scripts (28 examples)
 docs/                   # Sphinx documentation (multilingual: en, zh_CN)
 ```
 

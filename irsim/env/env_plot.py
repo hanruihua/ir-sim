@@ -38,7 +38,7 @@ from shapely.geometry.polygon import orient
 
 from irsim.config import palette_param
 from irsim.config.path_param import path_manager as pm
-from irsim.util.util import points_to_xy_list, traj_to_xy_list
+from irsim.util.util import points_to_xy_list, traj_to_xy_list, vertices_transform
 
 _FMT_COLOR = re.compile(r"C\d+|[bgrcmykw]")
 
@@ -155,6 +155,7 @@ class EnvPlot:
             self.world.fog_map.plot_clear()
 
         world.plot_parse.update(kwargs)
+        self._apply_palette(world)
         self.world = world
         self.saved_ani_kwargs: dict[str, Any] = {}
         # Frozen crop box for animation frames (computed lazily on first save).
@@ -165,11 +166,12 @@ class EnvPlot:
 
         if isinstance(self.ax, Axes3D):
             self.ax.set_box_aspect([1, 1, 1])
+            self.ax.set_zlim(world.z_range)
         else:
             self.ax.set_aspect("equal")
 
-        self.ax.set_xlim(self.world.x_range)
-        self.ax.set_ylim(self.world.y_range)
+        self.ax.set_xlim(self.x_range)
+        self.ax.set_ylim(self.y_range)
         # Centre the camera before the first frame is drawn: the limits above
         # frame the whole world, so a follow viewpoint would otherwise show one
         # frame at the world centre and only jump to its target on the next step.
@@ -183,9 +185,40 @@ class EnvPlot:
         self.draw_fog(world.fog_map)
 
         if world.plot_parse.get("no_axis", False):
-            plt.axis("off")
+            self.ax.set_axis_off()
+        else:
+            self.ax.set_axis_on()
         if world.plot_parse.get("tight", True):
             self.fig.tight_layout()
+
+    def _apply_palette(self, world: Any) -> None:
+        """Style this figure only, restoring Matplotlib defaults on reload."""
+        self.palette = getattr(world, "palette", None) or palette_param
+        background = self.palette.background
+        foreground = self.palette.foreground
+        if not (background or foreground or getattr(self.world, "palette", None)):
+            return
+        rc = plt.rcParams
+        self.fig.set_facecolor(background or rc["figure.facecolor"])
+        self.ax.set_facecolor(background or rc["axes.facecolor"])
+        title_color = rc["axes.titlecolor"]
+        if title_color == "auto":
+            title_color = rc["text.color"]
+        self.ax.title.set_color(foreground or title_color)
+        self._style_axes(foreground)
+
+    def _style_axes(self, foreground: str | None) -> None:
+        rc = plt.rcParams
+        self.ax.spines[:].set_color(foreground or rc["axes.edgecolor"])
+        for name in "xyz" if isinstance(self.ax, Axes3D) else "xy":
+            axis = getattr(self.ax, name + "axis")
+            axis.label.set_color(foreground or rc["axes.labelcolor"])
+            tick = "ytick" if name == "y" else "xtick"
+            color = foreground or rc[f"{tick}.color"]
+            label = foreground or rc[f"{tick}.labelcolor"]
+            axis.set_tick_params(
+                color=color, labelcolor=color if label == "inherit" else label
+            )
 
     def step(
         self, mode: str = "dynamic", objects: list[Any] | None = None, **kwargs: Any
@@ -232,22 +265,26 @@ class EnvPlot:
         """
         Update the plot for the objects by transform based on the object's original geometry.
         """
-        if objects is None:
-            objects = []
+        # Sensors on static objects still need to refresh in a moving scene.
+        for obj in self._objects_for_mode(mode, objects, include_sensors=True):
+            obj._step_plot(**kwargs)
+
+    def _objects_for_mode(
+        self, mode: str, objects: list[Any] | None, *, include_sensors: bool = False
+    ) -> Iterable[Any]:
+        objects = objects or []
+        if mode == "all":
+            return objects
+        if mode == "static":
+            return (obj for obj in objects if obj.static)
         if mode == "dynamic":
-            # A sensor on a static object still watches a changing scene, so
-            # the object is refreshed whenever it carries sensors.
-            [
-                obj._step_plot(**kwargs)
+            return (
+                obj
                 for obj in objects
-                if not obj.static or obj.sensors
-            ]
-        elif mode == "static":
-            [obj._step_plot(**kwargs) for obj in objects if obj.static]
-        elif mode == "all":
-            [obj._step_plot(**kwargs) for obj in objects]
-        else:
-            self.logger.error("Error: Invalid draw mode")
+                if not obj.static or (include_sensors and obj.sensors)
+            )
+        self.logger.error(f"Error: Invalid draw mode {mode}")
+        return []
 
     def draw_components(
         self, mode: str = "all", objects: list[Any] | None = None, **kwargs: Any
@@ -260,21 +297,8 @@ class EnvPlot:
             objects (list): List of objects to draw.
             kwargs: Additional plotting options.
         """
-        if objects is None:
-            objects = []
-        if mode == "static":
-            for obj in objects:
-                if obj.static:
-                    obj.plot(self.ax, **kwargs)
-        elif mode == "dynamic":
-            for obj in objects:
-                if not obj.static:
-                    obj.plot(self.ax, **kwargs)
-        elif mode == "all":
-            for obj in objects:
-                obj.plot(self.ax, **kwargs)
-        else:
-            self.logger.error("Error: Invalid draw mode")
+        for obj in self._objects_for_mode(mode, objects):
+            obj.plot(self.ax, **kwargs)
 
     def clear_components(
         self, mode: str = "all", objects: list[Any] | None = None
@@ -286,27 +310,10 @@ class EnvPlot:
             mode (str): 'static', 'dynamic', or 'all' to specify which objects to clear.
             objects (list): List of objects to clear.
         """
-        if objects is None:
-            objects = []
-
-        if mode == "dynamic":
-            for obj in objects:
-                if not obj.static:
-                    obj.plot_clear()
+        for obj in self._objects_for_mode(mode, objects):
+            obj.plot_clear(all=mode == "all")
+        if mode in ("dynamic", "all"):
             self._clear_dynamic_artists()
-
-        elif mode == "static":
-            for obj in objects:
-                if obj.static:
-                    obj.plot_clear()
-
-        elif mode == "all":
-            for obj in objects:
-                obj.plot_clear(all=True)
-            self._clear_dynamic_artists()
-
-        else:
-            self.logger.error("Error: Invalid clear mode")
 
     def _clear_dynamic_artists(self) -> None:
         """Remove the per-step lines, points, and quivers, then forget them."""
@@ -338,18 +345,27 @@ class EnvPlot:
         # Reuse the existing grid image on repeated _init_plot (e.g. on every
         # env.reset() / reload()) instead of stacking new imshow artists, which
         # leaks memory and slows interactive redraws.
+        cmap = "Greys"
+        palette = getattr(self, "palette", palette_param)
+        if palette.background:
+            cmap = mcolors.LinearSegmentedColormap.from_list(
+                "occupancy", [palette.background, palette.obstacle]
+            )
         if self._grid_im is None:
             self._grid_im = self.ax.imshow(
                 grid_map.T,
-                cmap="Greys",
+                cmap=cmap,
                 origin="lower",
                 extent=self.x_range + self.y_range,
-                zorder=0,
             )
         else:
+            self._grid_im.set_cmap(cmap)
             self._grid_im.set_data(grid_map.T)
             # extent may change if a reload swaps in a differently sized world
             self._grid_im.set_extent(self.x_range + self.y_range)
+
+        # Themed maps sit below trajectories. Restore the original layer on reload.
+        self._grid_im.set_zorder(0 if palette is palette_param else -1)
 
         if isinstance(self.ax, Axes3D) and self.logger is not None:
             self.logger.warning("Map will not show in 3D plot")
@@ -399,7 +415,7 @@ class EnvPlot:
             traj (list or np.ndarray): List of points or array of points [x, y, theta].
             traj_type (str): Matplotlib format string for the line (e.g. '-',
                 'r--'). Unless it names a color, or ``color`` is passed, the
-                line uses ``palette_param.path``.
+                line uses ``self.palette.path``.
                 See https://matplotlib.org/3.1.1/api/_as_gen/matplotlib.pyplot.plot.html for details.
             label (str): Label for the trajectory.
             show_direction (bool): Whether to show the direction of the trajectory.
@@ -408,7 +424,7 @@ class EnvPlot:
         """
         path_x_list, path_y_list = traj_to_xy_list(traj)
 
-        kwargs = _with_default_color(traj_type, kwargs, palette_param.path)
+        kwargs = _with_default_color(traj_type, kwargs, self.palette.path)
         line = self.ax.plot(path_x_list, path_y_list, traj_type, label=label, **kwargs)
 
         if show_direction:
@@ -459,7 +475,7 @@ class EnvPlot:
         x_coordinates, y_coordinates = points_to_xy_list(points)
 
         if c is None:
-            c = palette_param.marker
+            c = self.palette.marker
         points_plot = self.ax.scatter(x_coordinates, y_coordinates, s, c, **kwargs)
 
         if refresh:
@@ -484,7 +500,7 @@ class EnvPlot:
             return
 
         if color is None:
-            color = palette_param.quiver
+            color = self.palette.quiver
 
         ax_point = self.ax.scatter(point[0], point[1], color=color)
 
@@ -529,7 +545,7 @@ class EnvPlot:
             vertices (np.ndarray): 2xN array of vertices.
             refresh (bool): Whether to refresh the plot.
             color (str): Matplotlib format string for the outline; unless it
-                names a color, ``palette_param.path``
+                names a color, ``self.palette.path``
                 is used.
         """
         temp_vertex = np.c_[vertices, vertices[0:2, 0]]
@@ -537,7 +553,7 @@ class EnvPlot:
             temp_vertex[0, :],
             temp_vertex[1, :],
             color,
-            **_with_default_color(color, {}, palette_param.path),
+            **_with_default_color(color, {}, self.palette.path),
         )
 
         if refresh:
@@ -545,13 +561,12 @@ class EnvPlot:
 
     def update_title(self) -> None:
         """Update the figure title with current time/status or a custom title."""
-        if self.title is not None:
-            self.ax.set_title(self.title, pad=3)
-        else:
-            self.ax.set_title(
-                f"Simulation Time: {self.world.time:.2f}s, Status: {self.world.status}",
-                pad=3,
+        title = self.title
+        if title is None:
+            title = (
+                f"Simulation Time: {self.world.time:.2f}s, Status: {self.world.status}"
             )
+        self.ax.set_title(title, pad=3, color=self.ax.title.get_color())
 
     def save_figure(
         self,
@@ -902,7 +917,7 @@ def draw_patch(
     - compound: use a local-frame Shapely Polygon or MultiPolygon as ``geometry``
     - ellipse: use ``width``/``height`` with ``state`` transform
     - wedge: use ``radius`` and either ``theta1``/``theta2`` (deg) or ``fov`` (rad); transformed by ``state``
-    - arrow: use ``state`` for position/orientation or provide ``theta``; supports ``arrow_length`` and ``arrow_width``
+    - arrow: use ``state`` for position/orientation or provide ``theta``. Classic arrows use ``arrow_length`` and ``arrow_width``, modern arrows use ``radius``.
     - line|linestring: use ``vertices`` (2xN) in world coordinates; ``state`` is not
       applied to them
 
@@ -919,7 +934,7 @@ def draw_patch(
 
     Styling:
 
-    - color/edgecolor/facecolor, alpha, zorder, linestyle are respected when applicable.
+    - color/edgecolor/facecolor, alpha, zorder, linestyle and linewidth are respected when applicable.
 
     Returns the created matplotlib artist (patch, line, or list from ax.plot).
     """
@@ -939,7 +954,7 @@ def draw_patch(
     if shape == "arrow":
         # The arrow is built in world coordinates and has its own color and
         # zorder fallbacks, so it is styled without a state transform.
-        created_element = ax.add_patch(_arrow_patch(state, kwargs))
+        created_element = ax.add_patch(_arrow_patch(state, radius, kwargs))
         set_patch_property(
             created_element,
             ax,
@@ -967,6 +982,7 @@ def draw_patch(
             alpha=alpha,
             zorder=zorder,
             linestyle=linestyle,
+            linewidth=kwargs.get("linewidth"),
             fill=fill,
         )
 
@@ -1078,16 +1094,29 @@ _PATCH_BUILDERS = {
 }
 
 
-def _arrow_patch(state: np.ndarray, kwargs: dict[str, Any]) -> Arrow:
+def _arrow_patch(
+    state: np.ndarray, radius: float | None, kwargs: dict[str, Any]
+) -> Arrow | Polygon:
     """Build a heading arrow in world coordinates, from the pose in ``state``."""
+    style = kwargs.pop("arrow_style", "classic")
+    theta = kwargs.pop("theta", float(state[2, 0]) if state.shape[0] >= 3 else 0.0)
+    x, y = state[:2, 0]
+    if style == "modern":
+        if radius is None:
+            raise ValueError("A modern arrow requires a radius")
+        vertices = radius * np.array(
+            [[0.75, 0], [-0.45, 0.48], [-0.20, 0], [-0.45, -0.48]]
+        )
+        pose = np.array([[x], [y], [theta]])
+        return Polygon(vertices_transform(vertices.T, pose).T, linewidth=0)
+    if style != "classic":
+        raise ValueError(f"Unknown arrow_style: {style!r}")
+
     arrow_length = kwargs.pop("arrow_length", 0.4)
     arrow_width = kwargs.pop("arrow_width", 0.6)
-    # Orientation: use provided theta or state[2]
-    theta = kwargs.pop("theta", float(state[2, 0]) if state.shape[0] >= 3 else 0.0)
-
     return Arrow(
-        float(state[0, 0]),
-        float(state[1, 0]),
+        float(x),
+        float(y),
         float(arrow_length * cos(theta)),
         float(arrow_length * sin(theta)),
         width=arrow_width,
@@ -1117,28 +1146,21 @@ def _draw_line(
         if zs is None:
             # One height per vertex: a shorter default breaks the draw.
             zs = np.zeros(vertices.shape[1])
-        line3d = art3d.Line3D(vertices[0, :], vertices[1, :], zs=zs)
-        if color is not None:
-            line3d.set_color(color)
-        if alpha is not None:
-            line3d.set_alpha(alpha)
-        if zorder is not None:
-            line3d.set_zorder(zorder)
-        ax.add_line(line3d)
-        return line3d
-
-    line2d = Line2D(vertices[0, :], vertices[1, :])
-    if linestyle is not None:
-        line2d.set_linestyle(linestyle)
-    if color is not None:
-        line2d.set_color(color)
-    if alpha is not None:
-        line2d.set_alpha(alpha)
-    if zorder is not None:
-        line2d.set_zorder(zorder)
-    ax.add_line(line2d)
-
-    return line2d
+        line = art3d.Line3D(vertices[0, :], vertices[1, :], zs=zs)
+    else:
+        line = Line2D(vertices[0, :], vertices[1, :])
+        if linestyle is not None:
+            line.set_linestyle(linestyle)
+    set_patch_property(
+        line,
+        ax,
+        color=color,
+        alpha=alpha,
+        zorder=zorder,
+        linewidth=kwargs.get("linewidth"),
+    )
+    ax.add_line(line)
+    return line
 
 
 def set_patch_property(
@@ -1163,29 +1185,19 @@ def set_patch_property(
         if hasattr(element, "set_transform"):
             element.set_transform(transform)
 
-    # Styling
-    color = kwargs.get("color")
-    facecolor = kwargs.get("facecolor")
-    edgecolor = kwargs.get("edgecolor")
-    alpha = kwargs.get("alpha")
-    zorder = kwargs.get("zorder")
-    linestyle = kwargs.get("linestyle")
-    linewidth = kwargs.get("linewidth")
-    fill = kwargs.get("fill")
-
-    if color is not None and hasattr(element, "set_color"):
-        element.set_color(color)
-    if facecolor is not None and hasattr(element, "set_facecolor"):
-        element.set_facecolor(facecolor)
-    if edgecolor is not None and hasattr(element, "set_edgecolor"):
-        element.set_edgecolor(edgecolor)
-    if alpha is not None and hasattr(element, "set_alpha"):
-        element.set_alpha(alpha)
-    if zorder is not None and hasattr(element, "set_zorder"):
-        element.set_zorder(zorder)
-    if linestyle is not None and hasattr(element, "set_linestyle"):
-        element.set_linestyle(linestyle)
-    if linewidth is not None and hasattr(element, "set_linewidth"):
-        element.set_linewidth(linewidth)
-    if fill is not None and hasattr(element, "set_fill"):
-        element.set_fill(fill)
+    # Apply color first, so explicit face and edge colors take precedence.
+    for key in (
+        "color",
+        "facecolor",
+        "edgecolor",
+        "alpha",
+        "zorder",
+        "linestyle",
+        "linewidth",
+        "fill",
+    ):
+        value = kwargs.get(key)
+        if value is not None:
+            setter = getattr(element, f"set_{key}", None)
+            if setter is not None:
+                setter(value)

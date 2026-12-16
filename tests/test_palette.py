@@ -131,6 +131,20 @@ class TestPaletteConsumers:
         assert ObjectBase(color="red").color == "red"
         assert ObjectBase().color == "gray"
 
+    def test_custom_handler_with_role_only_color(
+        self, monkeypatch, env_factory, tmp_path
+    ):
+        class CustomDiff(DifferentialKinematics):
+            @classmethod
+            def default_color(cls, role):
+                return "navy" if role == "robot" else "gray"
+
+        monkeypatch.setitem(_kinematics_registry, "custom_diff", CustomDiff)
+        env = env_factory(_yaml(tmp_path, ROBOT_WORLD), headless=True)
+        model = {"name": "custom_diff"}
+        assert env.create_robot(kinematics=model).color == "navy"
+        assert env.create_obstacle(kinematics=model).color == "gray"
+
     def test_handler_class_color_overrides_the_palette(self, fresh_palette):
         @register_kinematics("palette_test_diff")
         class YellowDiff(DifferentialKinematics):

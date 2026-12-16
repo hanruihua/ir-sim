@@ -1,0 +1,15 @@
+name: Blue
+description: Blue robots with vermilion LiDAR on white
+colors:
+  background: "#FFFFFF"
+  foreground: "#222222"
+  robot: "#145B95"
+  robot_acker: "#164773"
+  obstacle: "#DAE0E5"
+  obstacle_edge: "#8794A1"
+  arrow: "#FFFFFF"
+  goal: "#BC4B20"
+  lidar: "#C15323"
+  lidar_hit: "#BC4B20"
+  path: "#145B95"
+  cycle: ["#145B95", "#BC4B20", "#00776E", "#875599", "#AC7400", "#477CA1"]

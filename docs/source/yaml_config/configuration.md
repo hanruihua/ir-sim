@@ -43,6 +43,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
   <div class="yt-body">
     <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">saved_figure</a><span class="yt-type yt-t-dict"><b class="yt-pill">dict</b></span><span class="yt-def">{dpi:100, bbox_inches:'tight'}</span></div>
     <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">figure_pixels</a><span class="yt-type yt-t-list"><b class="yt-pill">list</b></span><span class="yt-def">[1000, 800]</span><span class="yt-desc">figure size in px</span></div>
+    <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">theme</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span></div>
     <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">show_title</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">true</span></div>
     <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">title</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span><span class="yt-desc">custom title</span></div>
     <div class="yt-leaf"><a class="yt-key" href="#p-w-plot">no_axis</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span></div>
@@ -291,6 +292,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
           <div class="yt-body">
             <div class="yt-leaf"><a class="yt-key" href="#p-o-sensors">alpha</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.3</span><span class="yt-desc">plot transparency</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-sensors">color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"#CC3311"</span></div>
+            <div class="yt-leaf"><a class="yt-key" href="#p-o-sensors">hit_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span></div>
           </div>
           </details>
         </div>
@@ -351,6 +353,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
       <div class="yt-utabpanels">
         <div class="yt-utabpanel">
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">object's color</span><span class="yt-desc">outline / fill colour</span></div>
+          <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_edge_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">null</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_alpha</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span><span class="yt-desc">transparency 0–1</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_linestyle</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"-"</span><span class="yt-desc">outline line style</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_linewidth</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span></div>
@@ -381,6 +384,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
           <input type="checkbox" class="yt-gate" id="yt-g-arrow">
           <div class="yt-leaf yt-gate-row"><a class="yt-key" href="#p-o-plot">show_arrow</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def yt-def-off">false</span><span class="yt-def yt-def-on">true</span><span class="yt-desc">master switch: enables the keys below</span><label class="yt-switch" for="yt-g-arrow" title="preview enabled state"></label></div>
           <div class="yt-gated">
+            <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_style</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"classic"</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"#F0E442"</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_length</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.4</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_width</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.6</span></div>
@@ -407,7 +411,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_freq</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">2</span><span class="yt-desc">plot every N steps</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_type</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">object's shape</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_edgecolor</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">object's color</span></div>
-            <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_linewidth</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.8</span></div>
+            <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_linewidth</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">Matplotlib default</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_alpha</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.7</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_fill</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">false</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">trail_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">object's color</span></div>
@@ -739,6 +743,7 @@ This section outlines the configuration parameters available for the `world` sec
   **Visualization Options:**
   - `saved_figure`: Default `dpi` is `100`; default format is `png`; default bbox_inches is `tight`. See [matplotlib.pyplot.savefig](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.savefig.html) for more details.
   - `figure_pixels`: Width and height of the figure in pixels. Default is `[1000, 800]`.
+  - `theme` selects a [theme](../themes.rst) by its YAML `name`. Load a local file with `irsim.theme_load("cobalt.yaml")` or `irsim.make(..., theme_load="cobalt.yaml")`, then select it with `theme: Cobalt`. Explicit scene settings override the theme's `colors` and `styles`.
   - `show_title`: Whether to show the plot title. Default is `True`.
   - `title`: Custom title for the plot. If not specified, shows simulation time and status.
   - `no_axis` hides the axes when `True`. The default is `False`.
@@ -1407,8 +1412,9 @@ env.step(env.robot.vel_world2body(world_vel))
     - `has_velocity` (bool/`False`): Whether measures the lidar point velocity.
 
     Visualization options go under the sensor's **`plot:`** sub-dict (flat top-level keys are still accepted for backward compatibility):
-    - `alpha` (float/`0.3`): Transparency for plotting.
+    - `alpha` sets beam opacity. It defaults to the theme's `styles.lidar_alpha` or `0.3`.
     - `color` (str/`"#CC3311"`): Color of the sensor.
+    - `hit_color` sets the marker color for valid 2D returns. It defaults to the theme's `lidar_hit`. Set it to `null` to show only the beams.
 
     **Example:**
     ```yaml
@@ -1569,12 +1575,13 @@ env.step(env.robot.vel_world2body(world_vel))
   - `obj_linestyle` (str/`'-'`): Line style for object outline (e.g., '-', '--', ':', '-.').
   - `obj_zorder` (int): Z-order (drawing layer) for object elements. Default is 3 for robot patches, 1 for obstacle patches, and 2 for description images.
   - `obj_color` (str): Color of the object. Default is the object's color property.
+  - `obj_edge_color` sets the outline color of a filled shape. Objects with the default fill use the theme's `robot_edge` or `obstacle_edge` when available.
   - `obj_alpha` (float/`1.0`): Transparency of the object (0.0 to 1.0).
   - `obj_linewidth` (float/`1.0`): Width of the object outline in Matplotlib points.
 
   **Goal Visualization:**
   - `show_goal` (bool/`False`): Whether to show the goal position.
-    - `goal_color` (str): Color of the goal marker. Default is the object's color.
+    - `goal_color` sets the goal marker color. Robots use the theme's `goal` color when available. An explicit object `color`, including `cycle`, also colors its goal unless you set `goal_color`.
     - `goal_alpha` (float/`0.5`): Transparency of the goal marker (0.0 to 1.0).
     - `goal_zorder` (int/`1`): Z-order of the goal marker.
   - `show_goal_text` (bool/`False`): Whether to show the goal text.
@@ -1591,6 +1598,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
   **Velocity Arrow Visualization:**
   - `show_arrow` (bool/`False`): Whether to show the velocity arrow.
+    - `arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the object's radius.
     - `arrow_color` (str/`"#F0E442"`): Color of the arrow.
     - `arrow_length` (float/`0.4`): Length of the arrow.
     - `arrow_width` (float/`0.6`): Width of the arrow.
@@ -1599,7 +1607,7 @@ env.step(env.robot.vel_world2body(world_vel))
 
   **Trajectory Path Visualization:**
   - `show_trajectory` (bool/`False`): Whether to show the trajectory line.
-    - `traj_color` (str): Color of the trajectory. Default is the object's color.
+    - `traj_color` sets the trajectory color. It follows the object's color unless the theme supplies `colors.trajectory` for objects with the default fill.
     - `traj_style` (str): Line style of the trajectory (e.g., '-', '--', ':', '-.'). Default is "-".
     - `traj_width` (float/object width): Width of the trajectory line. Default is the object's width.
     - `traj_alpha` (float/`0.5`): Transparency of the trajectory (0.0 to 1.0).
@@ -1611,7 +1619,7 @@ env.step(env.robot.vel_world2body(world_vel))
     - `trail_freq` (int/`2`): Frequency of trail display (every N steps).
     - `trail_type` (str): Type of trail shape. Default is the object's shape.
     - `trail_edgecolor` (str): Edge color of the trail. Default is the object's color.
-    - `trail_linewidth` (float/`0.8`): Width of the trail outline.
+    - `trail_linewidth` (float, optional) sets the trail outline width in points. If omitted, Matplotlib uses its default line width for the shape.
     - `trail_alpha` (float/`0.7`): Transparency of the trail (0.0 to 1.0).
     - `trail_fill` (bool/`False`): Whether to fill the trail shape.
     - `trail_color` (str): Fill color of the trail. Default is the object's color.

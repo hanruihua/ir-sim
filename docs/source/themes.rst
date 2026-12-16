@@ -1,0 +1,134 @@
+Themes
+======
+
+Choose ``modern`` for teal robots with white arrows on light gray, ``blue`` for a white background or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Omit the theme to keep the original IR-SIM defaults or your ``palette_param`` settings.
+
+For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
+
+Without a theme, the 3D view keeps the original XY frame and starts both axes at zero by default. A theme shows only the 3D axes and applies the world's XY offset to the view. In both cases, the first frame shows the initial LiDAR scan.
+
+.. code-block:: python
+
+   import irsim
+
+   print(irsim.list_themes())
+   env = irsim.make("world.yaml", theme="modern")
+
+.. code-block:: yaml
+
+   world:
+     plot:
+       theme: modern
+
+Theme names are case-insensitive. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Explicit object, plot and sensor settings override the theme.
+
+Use ``color: cycle`` to give each robot and its goal the same color. Set ``plot.goal_color`` to choose a separate goal color.
+
+The ``modern`` arrow scales with the robot's radius. Set ``robot.plot.arrow_style`` to ``classic`` or ``modern`` to change the shape independently of the theme.
+
+Make a theme
+------------
+
+Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably a single word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors.
+
+.. literalinclude:: ../../usage/28theme_world/cobalt.yaml
+   :language: yaml
+
+``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name``, here ``Cobalt``. Use that name in Python or set ``theme: Cobalt`` under ``world.plot``.
+
+.. code-block:: python
+
+   import irsim
+
+   irsim.theme_load("cobalt.yaml")
+   env = irsim.make("world.yaml", theme="Cobalt")
+
+You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the scene selects its theme. Loading a file alone leaves the scene's theme choice unchanged.
+
+.. code-block:: python
+
+   env = irsim.make("theme_world.yaml", theme_load="cobalt.yaml")
+
+Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file.
+
+**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``cycle`` sets the color sequence for groups.
+
+**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Opacity ranges from 0 (transparent) to 1 (opaque).
+
+Keep visibility and dimensions in the scene file. For example, ``traj_alpha`` affects only visible trajectories. A ``lidar2d`` sensor can override ``lidar_alpha`` with ``plot.alpha`` or hide return dots with ``plot.hit_color: null``.
+
+Preview a theme
+---------------
+
+Save :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` beside :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` and run ``python theme_preview.py``. A single window shows Cobalt in the four gallery scenes. The script leaves no files behind.
+
+.. literalinclude:: ../../usage/28theme_world/theme_preview.py
+   :language: python
+
+To save a PNG without opening a window, pass an output path to ``irsim.preview_theme("Cobalt", "cobalt.png")``.
+
+.. image:: _static/themes/preview_cobalt.png
+   :alt: Cobalt preview showing navigation, LiDAR, a robot group and a grid map.
+   :width: 720px
+
+Share a theme
+-------------
+
+When sharing a theme, include ``name``, ``author`` and a short ``description``. Credit any sources you used.
+
+Paste your YAML into a `theme issue <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ or submit one ``irsim/config/themes/community/<slug>.yaml`` file in a pull request. Use a unique lowercase filename with hyphens. Once packaged, the theme is available by the same name without calling ``theme_load()``. Pull requests generate previews and accepted themes appear here with author credit.
+
+Gallery
+-------
+
+Each preview shows navigation, LiDAR, a multi-robot color cycle and a grid map in reading order.
+
+.. include:: _static/themes/gallery.inc
+
+Try a theme
+-----------
+
+Run ``python usage/28theme_world/theme_world.py`` from the repository root to try Cobalt. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there.
+
+The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes.
+
+Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles and occupied cells. To compare with the built-in Modern theme, change ``theme: Cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again.
+
+.. tab-set::
+
+   .. tab-item:: Python Script
+
+      .. literalinclude:: ../../usage/28theme_world/theme_world.py
+         :language: python
+
+   .. tab-item:: YAML Configuration
+
+      .. literalinclude:: ../../usage/28theme_world/theme_world.yaml
+         :language: yaml
+         :emphasize-lines: 10
+
+   .. tab-item:: Custom Theme
+
+      .. literalinclude:: ../../usage/28theme_world/cobalt.yaml
+         :language: yaml
+
+   .. tab-item:: Demonstration
+      :selected:
+
+      .. grid:: 1 1 2 2
+
+         .. grid-item::
+            :class: sd-text-center
+
+            ``theme: Cobalt``
+
+            .. image:: _static/themes/animation_cobalt.gif
+               :alt: Cobalt shows a blue robot scanning circles and a grid map with orange LiDAR beams.
+
+         .. grid-item::
+            :class: sd-text-center
+
+            ``theme: modern``
+
+            .. image:: _static/themes/animation_modern.gif
+               :alt: Modern shows the same route with a teal robot and blue LiDAR beams.

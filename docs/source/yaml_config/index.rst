@@ -1,5 +1,5 @@
-YAML Configuration Syntax
-=============================
+Configuration
+=============
 
 Every IR-SIM scenario is a single YAML file with up to four top-level blocks:
 
@@ -29,7 +29,4 @@ The full reference below documents every key, with its default, and includes an 
    :maxdepth: 2
 
    configuration
-   
-
-
-
+   ../themes

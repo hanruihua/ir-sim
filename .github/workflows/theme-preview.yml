@@ -1,0 +1,39 @@
+name: Theme previews
+
+on:
+  pull_request:
+    paths:
+      - "irsim/config/themes/**"
+      - "irsim/config/theme*.py"
+      - "irsim/config/palette_param.py"
+      - "docs/source/theme_gallery.py"
+      - "usage/28theme_world/**"
+      - "tests/test_themes.py"
+      - ".github/workflows/theme-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --group test
+      - run: uv run pytest -o addopts="" -q tests/test_themes.py tests/test_palette.py
+      - run: uv run python docs/source/theme_gallery.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: theme-previews
+          path: |
+            docs/source/_static/themes/*.png
+            docs/source/_static/themes/*.yaml
+          if-no-files-found: error

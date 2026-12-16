@@ -19,8 +19,8 @@ msgstr ""
 "Generated-By: Babel 2.17.0\n"
 
 #: ../../source/yaml_config/index.rst:2
-msgid "YAML Configuration Syntax"
-msgstr "YAML 配置语法"
+msgid "Configuration"
+msgstr "配置"
 
 #: ../../source/yaml_config/index.rst:4
 msgid ""

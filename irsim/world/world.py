@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
 import numpy as np
 
+from irsim.config.palette_param import PaletteParam
 from irsim.util.util import check_choice, check_number, check_unknown_kwargs
 from irsim.world.map import (
     FogMap,
@@ -179,6 +180,7 @@ class World:
 
         # visualization
         self.plot_parse = plot
+        self.palette: PaletteParam | None = None
 
         self.status = status
 

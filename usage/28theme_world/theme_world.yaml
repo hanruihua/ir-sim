@@ -1,0 +1,29 @@
+world:
+  step_time: 0.1
+  obstacle_map:
+    name: perlin
+    resolution: 0.05
+    complexity: 0.02
+    fill: 0.1
+    seed: 440  # Keep the same map when comparing themes.
+  plot:
+    theme: Cobalt  # Try modern for a built-in theme.
+    show_title: false
+    no_axis: true
+
+robot:
+  kinematics: {name: diff}
+  shape: {name: circle, radius: 0.28}
+  state: [1, 1, 0]
+  goal: [9, 9, 0]
+  behavior: {name: dash}
+  fov: 1.57
+  fov_radius: 2
+  plot: {show_goal: true, show_trajectory: true, show_fov: true}
+  sensors:
+    - {name: lidar2d, number: 64, range_max: 3, angle_range: 6.283}
+
+obstacle:
+  number: 3
+  shape: {name: circle, radius: 0.55}
+  state: [[2, 5, 0], [5, 8, 0], [7, 3, 0]]

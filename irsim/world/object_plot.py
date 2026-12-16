@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from math import cos, pi, sin
+from types import EllipsisType
 from typing import TYPE_CHECKING, Any
 
 import matplotlib.transforms as mtransforms
 import numpy as np
 from matplotlib import image
-from matplotlib.patches import Arrow, Circle, Wedge
+from matplotlib.patches import Arrow, Circle, Polygon, Wedge
 from mpl_toolkits.mplot3d import Axes3D
 
 from irsim.config import palette_param
@@ -20,7 +21,7 @@ from irsim.env.env_plot import (
     linewidth_from_data_units,
     set_patch_property,
 )
-from irsim.util.util import file_check
+from irsim.util.util import file_check, vertices_transform
 
 if TYPE_CHECKING:
     from irsim.world.object_base import ObjectBase
@@ -50,6 +51,7 @@ class PatchStyle:
     zorder: int = 1  # Layer order; larger values render above.
     linestyle: str = "-"  # Patch boundary style.
     line_width: float = 1.0  # Boundary width in Matplotlib points.
+    edge_color: Any = None  # Optional outline color.
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +90,7 @@ class TrailStyle:
 
     shape: str = "circle"  # Geometry used for each snapshot.
     edge_color: Any = "k"  # Matplotlib-compatible boundary color.
-    line_width: float = 0.8  # Boundary width passed to Matplotlib.
+    line_width: float | None = 0.8  # Boundary width in Matplotlib points.
     alpha: float = 0.7  # Snapshot opacity.
     fill: bool = False  # Fill the snapshot interior when true.
     color: Any = "k"  # Matplotlib-compatible interior color.
@@ -106,6 +108,7 @@ class ArrowStyle:
     zorder: int = 3  # Matplotlib layer order.
     length: float = 0.4  # Length in environment data units.
     width: float = 0.6  # Arrow-head width in data units.
+    style: str = "classic"  # Modern arrows scale with the object's radius.
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,16 +144,33 @@ class ObjectPlotOptions:
         radius: float,
         shape: str,
         object_zorder: int,
+        theme: palette_param.PaletteParam | None = None,
+        default_role: str | None = None,
     ) -> ObjectPlotOptions:
         """Create owner-dependent plotting defaults."""
+        palette = theme or palette_param
+        edge = palette.robot_edge if default_role == "robot" else None
+        if (
+            default_role == "obstacle"
+            and isinstance(color, str)
+            and color == palette.obstacle
+        ):
+            edge = palette.obstacle_edge
+        goal = palette.goal if default_role == "robot" else None
+        trajectory = palette.trajectory if default_role else None
         return cls(
-            object=PatchStyle(color=color, zorder=object_zorder),
-            goal=PatchStyle(color=color, alpha=0.5, zorder=1),
-            trajectory=LineStyle(color=color, width=width),
-            text=TextStyle(position=(-radius - 0.1, radius + 0.1)),
+            object=PatchStyle(color=color, zorder=object_zorder, edge_color=edge),
+            goal=PatchStyle(color=goal or color, alpha=0.5, zorder=1),
+            arrow=ArrowStyle(color=palette.arrow),
+            fov=FovStyle(color=palette.fov, edge_color=palette.fov_edge),
+            trajectory=LineStyle(color=trajectory or color, width=width),
+            text=TextStyle(
+                color=palette.foreground or "k", position=(-radius - 0.1, radius + 0.1)
+            ),
             trail=TrailStyle(
                 shape=shape,
                 edge_color=color,
+                line_width=None,  # Unconfigured scenes use Matplotlib's patch width.
                 color=color,
             ),
         )
@@ -178,6 +198,7 @@ class ObjectPlotOptions:
             {
                 "obj_color": "color",
                 "obj_alpha": "alpha",
+                "obj_edge_color": "edge_color",
                 "obj_zorder": "zorder",
                 "obj_linestyle": "linestyle",
                 "obj_linewidth": "line_width",
@@ -242,6 +263,7 @@ class ObjectPlotOptions:
             values,
             {
                 "arrow_color": "color",
+                "arrow_style": "style",
                 "arrow_alpha": "alpha",
                 "arrow_zorder": "zorder",
                 "arrow_length": "length",
@@ -308,8 +330,11 @@ class ObjectPlot:
     existing plotting API while moving rendering behavior out of the model.
     """
 
-    def __init__(self, owner: ObjectBase) -> None:
+    def __init__(self, owner: ObjectBase, *, use_default_color: bool = True) -> None:
         self._owner: ObjectBase = owner
+        self._theme = palette_param.current_theme()
+        # Explicit colors (including a group cycle) keep goals paired with bodies.
+        self._default_role = owner.role if use_default_color else None
         self.options = self._resolve_options()
 
     @property
@@ -332,14 +357,18 @@ class ObjectPlot:
     ) -> ObjectPlotOptions:
         """Resolve live owner defaults, stored configuration, and call overrides."""
         owner = self.owner
-        options = ObjectPlotOptions.defaults(
+        plot = (self._theme or palette_param).styles | owner.plot_kwargs
+        if overrides:
+            plot.update(overrides)
+        return ObjectPlotOptions.defaults(
             color=owner.color,
             width=owner.width,
             radius=owner.radius,
             shape=owner.shape,
+            theme=self._theme,
+            default_role=self._default_role,
             object_zorder=3 if owner.role == "robot" else 1,
-        ).with_overrides(owner.plot_kwargs)
-        return options.with_overrides(overrides) if overrides else options
+        ).with_overrides(plot)
 
     def plot(
         self,
@@ -362,24 +391,9 @@ class ObjectPlot:
         ):
             kwargs.setdefault("show_arrow", self.owner.kf.show_arrow)
 
-        if self.owner.shape == "compound":
-            return self.draw(
-                ax,
-                self.owner.state
-                if isinstance(ax, Axes3D)
-                else self.owner.original_state,
-                None,
-                initial=True,
-                **kwargs,
-            )
-
-        return self.draw(
-            ax,
-            self.owner.original_state,
-            self.owner.original_vertices,
-            initial=True,
-            **kwargs,
-        )
+        owner = self.owner
+        state = owner.state if owner.shape == "compound" else owner.original_state
+        return self.draw(ax, state, owner.original_vertices, initial=True, **kwargs)
 
     def draw(
         self,
@@ -417,14 +431,32 @@ class ObjectPlot:
         if visibility.text:
             self.plot_text(ax, state, _options=options)
 
+        self._draw_motion(ax, state, initial)
+        if visibility.sensor:
+            for sensor in owner.sensors:
+                sensor.plot(ax, state, **owner.plot_kwargs)
+        if visibility.fov:
+            self.plot_fov(ax, _options=options)
+
+        return owner.plot_attr_list
+
+    def _draw_motion(self, ax: Any, state: np.ndarray, initial: bool) -> None:
+        """Draw the heading arrow, trajectory and trail in layer order."""
+        owner, options = self.owner, self.options
+        visibility = options.visibility
         if visibility.arrow:
-            current_velocity = owner.velocity_xy if np.any(state) else np.zeros((2, 1))
-            arrow_theta = 0.0 if initial else owner.heading
+            # 2D moves the arrow from the local centroid on every frame.
+            # A 3D patch keeps its world coordinates.
+            arrow_state = (
+                owner.original_state
+                if initial and not isinstance(ax, Axes3D)
+                else state
+            )
             self.plot_arrow(
                 ax,
-                state,
-                current_velocity,
-                arrow_theta,
+                arrow_state,
+                owner.velocity_xy if np.any(state) else np.zeros((2, 1)),
+                0.0 if initial else owner.heading,
                 _options=options,
             )
 
@@ -438,16 +470,6 @@ class ObjectPlot:
             and owner._world_param.count > 0
         ):
             self.plot_trail(ax, state, owner.vertices, _options=options)
-
-        if visibility.sensor:
-            sensor_options = {**owner.plot_kwargs, **kwargs}
-            for sensor in owner.sensors:
-                sensor.plot(ax, state, **sensor_options)
-
-        if visibility.fov:
-            self.plot_fov(ax, _options=options)
-
-        return owner.plot_attr_list
 
     def step(self, **kwargs: Any) -> None:
         """Update existing artists from the owner's current state."""
@@ -493,6 +515,7 @@ class ObjectPlot:
             self.owner.ax,
             state=self.owner.state,
             color=style.color,
+            edgecolor=style.edge_color,
             alpha=style.alpha,
             zorder=style.zorder,
             linestyle=style.linestyle,
@@ -510,17 +533,19 @@ class ObjectPlot:
         if element is None:
             return
 
-        cos_heading = np.cos(heading)
-        sin_heading = np.sin(heading)
-        rotation = np.array([[cos_heading, -sin_heading], [sin_heading, cos_heading]])
-        vertices = rotation @ self.owner.vertices + np.array([[x], [y]])
-        element.set_data(vertices[0, :], vertices[1, :])
-
-        element.set_linestyle(style.linestyle)
-        element.set_color(style.color)
-        element.set_alpha(style.alpha)
-        element.set_zorder(style.zorder)
-        element.set_linewidth(style.line_width)
+        pose = np.array([[x], [y], [heading]])
+        vertices = vertices_transform(self.owner.vertices, pose)
+        if vertices is not None:
+            element.set_data(*vertices)
+        set_patch_property(
+            element,
+            element.axes,
+            color=style.color,
+            alpha=style.alpha,
+            zorder=style.zorder,
+            linestyle=style.linestyle,
+            linewidth=style.line_width,
+        )
 
     def _update_object_image(self, heading: float) -> None:
         element = self._artist("object_img")
@@ -576,7 +601,7 @@ class ObjectPlot:
         style: ArrowStyle,
     ) -> None:
         element = self._artist("arrow_patch")
-        if not isinstance(element, Arrow):
+        if not isinstance(element, (Arrow, Polygon)):
             return
 
         arrow_state = np.array([[x], [y], [self.owner.heading]])
@@ -701,53 +726,41 @@ class ObjectPlot:
         **kwargs: Any,
     ) -> None:
         """Draw the object's geometry or configured description image."""
-        options = self._resolve_options(kwargs) if _options is None else _options
-        state = self.owner.state if state is None else state
-        vertices = self.owner.vertices if vertices is None else vertices
-
+        owner = self.owner
+        state = owner.state if state is None else state
+        vertices = owner.vertices if vertices is None else vertices
         if (
-            self.owner.shape == "compound"
-            or self.owner.description is None
-            or isinstance(ax, Axes3D)
+            owner.description is not None
+            and owner.shape != "compound"
+            and not isinstance(ax, Axes3D)
         ):
-            try:
-                if self.owner.shape != "map":
-                    self.owner.object_patch = draw_patch(
-                        ax,
-                        shape=self.owner.shape,
-                        state=state,
-                        radius=self.owner.radius,
-                        center=(
-                            self.owner.original_centroid
-                            if self.owner.shape == "circle"
-                            else None
-                        ),
-                        vertices=vertices,
-                        geometry=(
-                            self.owner.original_geometry
-                            if self.owner.shape == "compound"
-                            else None
-                        ),
-                        color=options.object.color,
-                        alpha=options.object.alpha,
-                        linestyle=options.object.linestyle,
-                        zorder=options.object.zorder,
-                    )
-                    self.owner.object_patch.set_linewidth(options.object.line_width)
-                    self.owner.plot_patch_list.append(self.owner.object_patch)
-            except Exception as exc:
-                self.owner.logger.error(
-                    f"Error occurred while plotting object: {exc!s}"
-                )
-                raise
-        else:
-            self.plot_object_image(
+            self.plot_object_image(ax, state, vertices, owner.description, **kwargs)
+        elif owner.shape != "map":
+            options = _options or self._resolve_options(kwargs)
+            self._draw_body(ax, state, vertices, options.object)
+
+    def _draw_body(self, ax, state, vertices, style: PatchStyle) -> None:
+        owner = self.owner
+        try:
+            owner.object_patch = draw_patch(
                 ax,
-                state,
-                vertices,
-                self.owner.description,
-                **kwargs,
+                shape=owner.shape,
+                state=state,
+                radius=owner.radius,
+                center=owner.original_centroid if owner.shape == "circle" else None,
+                vertices=vertices,
+                geometry=owner.original_geometry if owner.shape == "compound" else None,
+                color=style.color,
+                edgecolor=style.edge_color,
+                alpha=style.alpha,
+                linestyle=style.linestyle,
+                linewidth=style.line_width,
+                zorder=style.zorder,
             )
+            owner.plot_patch_list.append(owner.object_patch)
+        except Exception as exc:
+            owner.logger.error(f"Error occurred while plotting object: {exc!s}")
+            raise
 
     def plot_object_image(
         self,
@@ -839,7 +852,7 @@ class ObjectPlot:
         vertices: np.ndarray | None = None,
         goal_color: str | None = None,
         goal_zorder: int | None = 1,
-        goal_alpha: float | None = 0.5,
+        goal_alpha: float | EllipsisType | None = ...,
         _options: ObjectPlotOptions | None = None,
         **kwargs: Any,
     ) -> None:
@@ -848,11 +861,11 @@ class ObjectPlot:
             return
 
         if _options is None:
-            overrides = {
-                **kwargs,
-                "goal_zorder": goal_zorder,
-                "goal_alpha": goal_alpha,
-            }
+            overrides = {**kwargs, "goal_zorder": goal_zorder}
+            if goal_alpha is not ...:
+                overrides["goal_alpha"] = goal_alpha
+            elif self._theme is None:
+                overrides["goal_alpha"] = 0.5
             if goal_color is not None:
                 overrides["goal_color"] = goal_color
             options = self._resolve_options(overrides)
@@ -972,6 +985,8 @@ class ObjectPlot:
             ax,
             shape="arrow",
             state=state,
+            radius=self.owner.radius,
+            arrow_style=options.arrow.style,
             color=options.arrow.color,
             alpha=options.arrow.alpha,
             zorder=options.arrow.zorder,

@@ -723,7 +723,8 @@ class TestObjectPlot:
         assert obj.object_patch.get_linewidth() == 2.5
         plt.close(fig)
 
-    def test_compound_object_render_matches_collision_geometry(self):
+    @pytest.mark.parametrize("step", [False, True])
+    def test_compound_object_render_matches_collision_geometry(self, step):
         obj = ObjectBase(
             shape={
                 "name": "compound",
@@ -742,7 +743,8 @@ class TestObjectPlot:
 
         fig, ax = plt.subplots()
         obj._init_plot(ax)
-        obj._step_plot()
+        if step:
+            obj._step_plot()
 
         display_vertices = obj.object_patch.get_transform().transform(
             obj.object_patch.get_path().vertices
@@ -981,6 +983,7 @@ class TestObjectPlot:
         assert options.trajectory.alpha == 0.5
         assert options.text.alpha == 1.0
         assert options.trail.alpha == 0.7
+        assert options.trail.line_width == 0.8
         assert options.arrow.alpha == 1.0
         assert options.fov.alpha == 0.5
 

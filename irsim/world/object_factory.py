@@ -35,6 +35,15 @@ class ObjectFactory:
     def __init__(self, world: Any = None) -> None:
         self.world = world
 
+    @property
+    def palette(self) -> palette_param.PaletteParam | None:
+        """Return the world's palette, or None to use the global defaults."""
+        return getattr(self.world, "palette", None)
+
+    def _construct(self, cls: type[ObjectBase], **kwargs: Any) -> ObjectBase:
+        with palette_param.using(self.palette):
+            return cls(**kwargs)
+
     def create_from_parse(
         self,
         parse: list[dict[str, Any]] | dict[str, Any],
@@ -92,7 +101,8 @@ class ObjectFactory:
         if points is None or points.size == 0:
             return []
         return [
-            ObstacleMap(
+            self._construct(
+                ObstacleMap,
                 shape={"name": "map", "points": points, "reso": reso},
                 grid_map=grid_map,
                 grid_reso=reso,
@@ -125,128 +135,81 @@ class ObjectFactory:
         Returns:
             list: List of created objects.
         """
-        if distribution is None:
-            distribution = {"name": "manual"}
-        if state is None:
-            state = [1, 1, 0]
-
-        if not distribution.get("3d", False):
-            state_list, goal_list = self.generate_state_list(
-                number, distribution, state, goal
-            )
-        else:
+        if distribution and distribution.get("3d"):
             raise NotImplementedError(
                 "3D state generation is not yet implemented. "
                 "Please set '3d: false' in the distribution configuration."
             )
 
+        states, goals = self.generate_state_list(number, distribution, state, goal)
+        sensors = convert_list_length_dict(kwargs.pop("sensors", None) or [], number)
+        values = {
+            k: convert_list_length(v, number, per_object=k in _PER_OBJECT_NUMBERS)
+            for k, v in kwargs.items()
+        }
+        create = {"robot": self.create_robot, "obstacle": self.create_obstacle}.get(
+            obj_type
+        )
+        if create is None:
+            return []
+
         object_list = []
-
         for i in range(number):
-            obj_dict = {
-                k: convert_list_length(v, number, per_object=k in _PER_OBJECT_NUMBERS)[
-                    i
-                ]
-                for k, v in kwargs.items()
-                if k != "sensors"
-            }
-            obj_dict["state"] = state_list[i]
-            obj_dict["goal"] = goal_list[i]
-            if obj_dict.get("color") == "cycle":
-                # one palette color per object, in order, wrapping around
-                obj_dict["color"] = palette_param.cycle_color(i)
-            sensors: list[Any] = kwargs.get("sensors") or []
-            obj_dict["sensors"] = convert_list_length_dict(sensors, number)[i]
-
-            if obj_type == "robot":
-                object_list.append(self.create_robot(**obj_dict))
-            elif obj_type == "obstacle":
-                object_list.append(self.create_obstacle(**obj_dict))
+            options = {k: v[i] for k, v in values.items()}
+            if options.get("color") == "cycle":
+                options["color"] = (self.palette or palette_param).cycle_color(i)
+            object_list.append(
+                create(state=states[i], goal=goals[i], sensors=sensors[i], **options)
+            )
 
         return object_list
 
     def create_robot(
         self, kinematics: dict[str, Any] | None = None, **kwargs: Any
-    ) -> Any:
-        """
-        Create a robot based on kinematics.
-
-        Uses the kinematics registry to look up handler-class metadata
-        (default color, state_dim, description) and creates an ``ObjectBase``
-        directly. A ``static`` kinematics name produces an ``ObjectStatic``.
-        No kinematics produces an ``ObjectBase`` without a handler, which
-        decides for itself whether it is static or pushable (a finite
-        ``mass``) by the ``contact`` collision mode.
+    ) -> ObjectBase:
+        """Create a robot, using the model's description image when available.
 
         Args:
-            kinematics (dict): Kinematics configuration.
+            kinematics (dict, optional): Kinematics configuration.
             **kwargs: Additional parameters for robot creation.
 
         Returns:
-            ObjectBase: An instance of a robot.
+            ObjectBase: The robot instance.
         """
-        if kinematics is None:
-            kinematics = {}
-        kinematics_name = kinematics.get("name")
-
-        if kinematics_name == "static":
-            return ObjectStatic(kinematics=kinematics, role="robot", **kwargs)
-        if kinematics_name is None:
-            return ObjectBase(kinematics=None, role="robot", **kwargs)
-
-        handler_cls = KinematicsFactory.get_handler_class(kinematics_name)
-        if handler_cls is None:
-            raise NotImplementedError(
-                f"Robot kinematics {kinematics_name} not implemented"
-            )
-
-        kwargs.setdefault("color", handler_cls.default_color("robot"))
-        kwargs.setdefault("state_dim", handler_cls.state_dim)
-        if handler_cls.description is not None:
-            kwargs.setdefault("description", handler_cls.description)
-
-        return ObjectBase(kinematics=kinematics, role="robot", **kwargs)
+        return self._create_by_kinematics("robot", kinematics, **kwargs)
 
     def create_obstacle(
         self, kinematics: dict[str, Any] | None = None, **kwargs: Any
-    ) -> Any:
-        """
-        Create an obstacle based on kinematics.
-
-        Uses the kinematics registry to look up handler-class metadata
-        (default color, state_dim) and creates an ``ObjectBase`` directly.
-        A ``static`` kinematics name produces an ``ObjectStatic``. No
-        kinematics produces an ``ObjectBase`` without a handler, which decides
-        for itself whether it is static or pushable (a finite ``mass``) by
-        the ``contact`` collision mode, and picks its own default color
-        accordingly.
+    ) -> ObjectBase:
+        """Create an obstacle with the requested kinematics or a passive body.
 
         Args:
-            kinematics (dict): Kinematics configuration.
+            kinematics (dict, optional): Kinematics configuration.
             **kwargs: Additional parameters for obstacle creation.
 
         Returns:
-            ObjectBase: An instance of an obstacle.
+            ObjectBase: The obstacle instance.
         """
-        if kinematics is None:
-            kinematics = {}
-        kinematics_name = kinematics.get("name")
+        return self._create_by_kinematics("obstacle", kinematics, **kwargs)
 
-        if kinematics_name == "static":
-            return ObjectStatic(kinematics=kinematics, role="obstacle", **kwargs)
-        if kinematics_name is None:
-            return ObjectBase(kinematics=None, role="obstacle", **kwargs)
-
-        handler_cls = KinematicsFactory.get_handler_class(kinematics_name)
-        if handler_cls is None:
-            raise NotImplementedError(
-                f"Obstacle kinematics {kinematics_name} not implemented"
-            )
-
-        kwargs.setdefault("color", handler_cls.default_color("obstacle"))
-        kwargs.setdefault("state_dim", handler_cls.state_dim)
-
-        return ObjectBase(kinematics=kinematics, role="obstacle", **kwargs)
+    def _create_by_kinematics(
+        self, role: str, kinematics: dict[str, Any] | None, **kwargs: Any
+    ) -> ObjectBase:
+        """Apply model defaults and let ObjectBase resolve color after mass."""
+        name = (kinematics or {}).get("name")
+        cls = ObjectStatic if name == "static" else ObjectBase
+        if name is None:
+            kinematics = None
+        elif name != "static":
+            handler = KinematicsFactory.get_handler_class(name)
+            if handler is None:
+                raise NotImplementedError(
+                    f"{role.capitalize()} kinematics {name} not implemented"
+                )
+            kwargs.setdefault("state_dim", handler.state_dim)
+            if role == "robot" and handler.description is not None:
+                kwargs.setdefault("description", handler.description)
+        return self._construct(cls, kinematics=kinematics, role=role, **kwargs)
 
     def generate_state_list(
         self,
@@ -328,9 +291,9 @@ class ObjectFactory:
         if goal is None:
             goal = [1, 9, 0]
 
-        width = self.world.width if self.world is not None else 10.0
-        height = self.world.height if self.world is not None else 10.0
-        offset = self.world.offset if self.world is not None else [0.0, 0.0]
+        width = getattr(self.world, "width", 10.0)
+        height = getattr(self.world, "height", 10.0)
+        offset = getattr(self.world, "offset", [0.0, 0.0])
         margin = 0.5
 
         if distribution["name"] == "manual":

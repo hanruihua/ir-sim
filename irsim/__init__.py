@@ -6,6 +6,7 @@ from typing import Any, Literal, Optional
 from irsim.env import EnvBase, EnvBase3D
 
 from . import msg
+from .config.theme import export_theme, list_themes, preview_theme, theme_load
 from .version import __version__
 
 
@@ -52,6 +53,9 @@ class _EnvFactory:
             raise ValueError(
                 f"Unknown projection {projection!r}. Allowed: {', '.join(self._registry)}"
             ) from e
+        theme_file = options.pop("theme_load", None)
+        if theme_file is not None:
+            theme_load(theme_file)
         return ctor(resolved_world, **options)
 
 
@@ -62,6 +66,8 @@ def make(
     world_name: str | None = None,
     projection: str | None = None,
     step_mode: Literal["internal", "external"] | None = None,
+    theme: str | None = None,
+    theme_load: str | os.PathLike[str] | None = None,
     **kwargs: Any,
 ) -> EnvBase:
     """
@@ -82,6 +88,9 @@ def make(
             integrate object states. ``external`` expects callers to update
             object states before each :py:meth:`.EnvBase.step` call. If None,
             the YAML value is used (defaulting to ``internal``).
+        theme (str, optional): Override ``world.plot.theme`` with a theme name.
+        theme_load (str or os.PathLike, optional): Load a theme YAML file
+            before resolving the theme name.
         **kwargs: Additional keyword arguments passed to :py:class:`.EnvBase`
             or :py:class:`.EnvBase3D`. Common options include:
 
@@ -109,4 +118,8 @@ def make(
     """
     if step_mode is not None:
         kwargs["step_mode"] = step_mode
+    if theme is not None:
+        kwargs["theme"] = theme
+    if theme_load is not None:
+        kwargs["theme_load"] = theme_load
     return _env_factory.create(world_name=world_name, projection=projection, **kwargs)

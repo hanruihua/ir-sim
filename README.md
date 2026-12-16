@@ -39,7 +39,7 @@
 
 - Simulate robot platforms with diverse kinematics, sensors, and behaviors  ([support](#support)). 
 - Quickly configure and customize scenarios using straightforward YAML files. No complex coding required.
-- Visualize simulation results with a lightweight Matplotlib-based renderer for rapid debugging.
+- Visualize simulations with a lightweight Matplotlib renderer and [customizable color themes](docs/source/themes.rst).
 - Support collision detection and customizable behavior policies for each object.
 - Suitable for multi-agent and robot-learning research ([Projects](#projects-using-ir-sim)).
 

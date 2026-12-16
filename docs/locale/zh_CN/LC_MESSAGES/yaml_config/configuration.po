@@ -2038,12 +2038,15 @@ msgid ""
 msgstr "可视化选项位于传感器的 **`plot:`** 子字典下（为向后兼容，仍接受扁平的顶层键）："
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1258
-msgid "`alpha` (float/`0.3`): Transparency for plotting."
-msgstr "`alpha`（float）：绘图透明度，默认 `0.3`。"
+msgid "`alpha` sets beam opacity. It defaults to the theme's `styles.lidar_alpha` or `0.3`."
+msgstr "`alpha` 设置激光束的不透明度，默认使用主题的 `styles.lidar_alpha`，未设置时为 `0.3`。"
 
 #: ../../source/yaml_config/configuration.md
 msgid "`color` (str/`\"#CC3311\"`): Color of the sensor."
 msgstr "`color`（str/`\"#CC3311\"`）：传感器颜色。"
+
+msgid "`hit_color` sets the marker color for valid 2D returns. It defaults to the theme's `lidar_hit`. Set it to `null` to show only the beams."
+msgstr "`hit_color` 设置二维激光雷达有效回波点的颜色，默认使用主题的 `lidar_hit`。设为 `null` 时只显示射线。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1278
 msgid ""
@@ -2299,6 +2302,9 @@ msgid ""
 "property."
 msgstr "`obj_color`（str）：对象颜色，默认沿用 `color`。"
 
+msgid "`obj_edge_color` sets the outline color of a filled shape. Objects with the default fill use the theme's `robot_edge` or `obstacle_edge` when available."
+msgstr "`obj_edge_color` 设置填充图形的轮廓颜色。使用默认填充色的对象会采用主题中指定的 `robot_edge` 或 `obstacle_edge`。"
+
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1405
 msgid "`obj_alpha` (float/`1.0`): Transparency of the object (0.0 to 1.0)."
 msgstr "`obj_alpha`（float）：对象透明度（0.0-1.0），默认 1.0。"
@@ -2318,10 +2324,8 @@ msgid "`show_goal` (bool/`False`): Whether to show the goal position."
 msgstr "`show_goal`（bool）：是否显示目标位置，默认 False。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1410
-msgid ""
-"`goal_color` (str): Color of the goal marker. Default is the object's "
-"color."
-msgstr "`goal_color`（str）：目标标记颜色，默认与对象一致。"
+msgid "`goal_color` sets the goal marker color. Robots use the theme's `goal` color when available. An explicit object `color`, including `cycle`, also colors its goal unless you set `goal_color`."
+msgstr "`goal_color` 设置目标点颜色。若主题提供了 `goal`，机器人默认使用该颜色。显式指定对象的 `color`（包括 `cycle`）时，目标点随对象同色，除非单独设置了 `goal_color`。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1411
 msgid "`goal_alpha` (float/`0.5`): Transparency of the goal marker (0.0 to 1.0)."
@@ -2386,6 +2390,10 @@ msgid "`show_arrow` (bool/`False`): Whether to show the velocity arrow."
 msgstr "`show_arrow`（bool）：是否显示速度箭头，默认 False。"
 
 #: ../../source/yaml_config/configuration.md
+msgid "`arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the object's radius."
+msgstr "`arrow_style` 可覆盖主题的箭头形状。默认的 `classic` 箭头使用 `arrow_length` 和 `arrow_width` 设置长宽，`modern` 箭头则随物体半径等比缩放。"
+
+#: ../../source/yaml_config/configuration.md
 msgid "`arrow_color` (str/`\"#F0E442\"`): Color of the arrow."
 msgstr "`arrow_color`（str/`\"#F0E442\"`）：箭头颜色。"
 
@@ -2414,10 +2422,8 @@ msgid "`show_trajectory` (bool/`False`): Whether to show the trajectory line."
 msgstr "`show_trajectory`（bool）：是否显示路径线，默认 False。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1435
-msgid ""
-"`traj_color` (str): Color of the trajectory. Default is the object's "
-"color."
-msgstr "`traj_color`（str）：路径颜色，默认继承对象颜色。"
+msgid "`traj_color` sets the trajectory color. It follows the object's color unless the theme supplies `colors.trajectory` for objects with the default fill."
+msgstr "`traj_color` 设置轨迹颜色。轨迹默认与对象同色。对于使用默认填充色的对象，主题可通过 `colors.trajectory` 指定轨迹颜色。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1436
 msgid ""
@@ -2468,8 +2474,8 @@ msgid ""
 msgstr "`trail_edgecolor`（str）：轨迹边缘颜色，默认为对象颜色。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1447
-msgid "`trail_linewidth` (float/`0.8`): Width of the trail outline."
-msgstr "`trail_linewidth`（float）：轨迹线宽，默认 0.8。"
+msgid "`trail_linewidth` (float, optional) sets the trail outline width in points. If omitted, Matplotlib uses its default line width for the shape."
+msgstr "`trail_linewidth`（float，可选）设置历史轮廓的线宽，单位为磅。省略时使用 Matplotlib 为该形状设置的默认线宽。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1448
 msgid "`trail_alpha` (float/`0.7`): Transparency of the trail (0.0 to 1.0)."
@@ -3112,3 +3118,6 @@ msgstr "`alpha`（float/`0.9`）：绘制的透明度。"
 #: ../../source/yaml_config/configuration.md:1437
 msgid "`color` (str/`\"#CC79A7\"`): Color of the markers and lines."
 msgstr "`color`（str/`\"#CC79A7\"`）：标记和线的颜色。"
+
+msgid "`theme` selects a [theme](../themes.rst) by its YAML `name`. Load a local file with `irsim.theme_load(\"cobalt.yaml\")` or `irsim.make(..., theme_load=\"cobalt.yaml\")`, then select it with `theme: Cobalt`. Explicit scene settings override the theme's `colors` and `styles`."
+msgstr "`theme` 按 YAML 中的 `name` 选择[主题](../themes.rst)。用 `irsim.theme_load(\"cobalt.yaml\")` 或 `irsim.make(..., theme_load=\"cobalt.yaml\")` 加载本地文件，在场景中通过 `theme: Cobalt` 选用。场景中显式指定的设置优先于主题的配色（`colors`）和样式（`styles`）。"

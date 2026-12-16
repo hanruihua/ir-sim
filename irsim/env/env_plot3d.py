@@ -2,7 +2,6 @@ from typing import Any
 
 import numpy as np
 
-from irsim.config import palette_param
 from irsim.util.util import points_to_xy_list, traj_to_xy_list
 
 from .env_plot import EnvPlot
@@ -11,30 +10,41 @@ from .env_plot import EnvPlot
 class EnvPlot3D(EnvPlot):
     """Matplotlib 3D renderer for IR-SIM worlds and objects."""
 
-    def __init__(
-        self,
-        world: Any,
-        objects: list[Any] | None = None,
-        **kwargs: Any,
-    ) -> None:
-        """Create a 3D plot for the environment.
+    def _init_plot(self, world: Any, objects: list[Any], **kwargs: Any) -> None:
+        """Keep the original XY frame for scenes without a theme."""
+        ax3d = self.ax if self.world is not None else None
+        if ax3d is None:
+            self._frame = self.ax
 
-        Args:
-            world: World-like object that provides ranges and grid map.
-            objects (list | None): Objects to initialize on the plot.
-            saved_figure (dict | None): Savefig keyword arguments.
-            figure_pixels (list[int] | None): Figure size in pixels [w, h].
-            show_title (bool): Whether to show the title.
-            **kwargs: Additional drawing options passed downstream.
-        """
-        if objects is None:
-            objects = []
+        if getattr(world, "palette", None) is None:
+            if self._frame is None:
+                # Restore the 3D colors and move the map back to the XY frame.
+                self._apply_palette(world)
+                self.draw_grid_map(None)
+                self._frame = self.fig.add_subplot(zorder=-1)
+            self.ax = self._frame
+            super()._init_plot(world, objects, **kwargs)
+        elif self._frame is not None:
+            self.draw_grid_map(None)
+            self._frame.remove()
+            self._frame = None
 
-        super().__init__(world, objects, **kwargs)
+        self.ax = ax3d if ax3d is not None else self.fig.add_subplot(projection="3d")
+        self.fig.sca(self.ax)
+        super()._init_plot(world, objects, **kwargs)
 
-        self.ax = self.fig.add_subplot(projection="3d")
-        self._init_plot(world, objects, **kwargs)
-        self.ax.set_zlim(world.z_range)
+    @property
+    def x_range(self):
+        """The original 3D view starts at zero even for an offset world."""
+        if self._frame is not None and hasattr(self.world, "width"):
+            return [0, self.world.width]
+        return super().x_range
+
+    @property
+    def y_range(self):
+        if self._frame is not None and hasattr(self.world, "height"):
+            return [0, self.world.height]
+        return super().y_range
 
     def draw_points(
         self,
@@ -63,7 +73,7 @@ class EnvPlot3D(EnvPlot):
         )
 
         if c is None:
-            c = palette_param.marker
+            c = self.palette.marker
 
         points = self.ax.scatter(
             x_coordinates, y_coordinates, z_coordinates, "z", s, c, **kwargs
@@ -90,7 +100,7 @@ class EnvPlot3D(EnvPlot):
             point[0],
             point[1],
             point[2],
-            color=kwargs.get("point_color", palette_param.marker),
+            color=kwargs.get("point_color", self.palette.marker),
             label="Points",
         )
 
@@ -103,7 +113,7 @@ class EnvPlot3D(EnvPlot):
             point[5],  # vector components (direction)
             length=0.2,
             normalize=True,
-            color=kwargs.get("quiver_color", palette_param.quiver),
+            color=kwargs.get("quiver_color", self.palette.quiver),
             label="Direction",
         )
 
