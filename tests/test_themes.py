@@ -57,7 +57,7 @@ def catalog(tmp_path, monkeypatch):
 
 def test_catalog():
     files = theme.theme_files()
-    built_in = {"blueprint", "default", "modern", "ocean"}
+    built_in = {"blueprint", "default", "ink", "modern", "ocean"}
     assert built_in <= files.keys()
     assert irsim.list_themes() == sorted(files)
     for name, path in files.items():
@@ -75,7 +75,7 @@ def test_catalog_uses_yaml_name(catalog):
     assert irsim.list_themes() == ["blueprint"]
 
 
-@pytest.mark.parametrize("name", ["default", "ocean", "modern"])
+@pytest.mark.parametrize("name", ["default", "ocean", "modern", "ink"])
 def test_export(tmp_path, name):
     path = irsim.export_theme(name, os.path.join(tmp_path, "深海Map.yaml"))
     assert isinstance(path, str)
@@ -610,6 +610,34 @@ def test_lidar_and_trajectory(scene, env_factory):
         assert line.get_alpha() == 0.5
 
 
+@pytest.mark.parametrize("projection", ["2d", "3d"])
+def test_ink_trajectory(scene, env_factory, projection, tmp_path):
+    env = env_factory(scene, theme="ink", projection=projection)
+    env.path_param.fig_path = os.fspath(tmp_path)
+    for _ in range(5):
+        env.step([0.5, 0.2])
+    env.render(keep_traj_length=3)
+    line = env.robot.trajectory_line[0]
+    assert line.get_path_effects()
+    points = line.get_data_3d() if projection == "3d" else line.get_data()
+    assert len(points[0]) == 3
+    env.save_figure("ink.png", bbox_inches=None)
+    env.render(traj_style="--", traj_alpha=0.3)
+    line = env.robot.trajectory_line[0]
+    assert not line.get_path_effects()
+    assert line.get_linestyle() == "--"
+    assert line.get_alpha() == 0.3
+
+
+def test_ink_fades_to_a_fine_line(tmp_path):
+    output = irsim.preview_theme("ink", os.path.join(tmp_path, "ink.png"))
+    pixels = image.imread(output)
+    # The first scene has a dark centerline and a wash that deepens near the robot.
+    assert pixels[315:319, 80, 0].min() < 0.3
+    assert pixels[307, 80, 0] > 0.98
+    assert pixels[255, 220, 0] < pixels[290, 160, 0] < 0.98
+
+
 def test_lidar_plot_uses_latest_scan(scene, env_factory):
     env = env_factory(scene, headless=True)
     lidar = env.robot.lidar
@@ -677,7 +705,7 @@ def _contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
-@pytest.mark.parametrize("name", ["blueprint", "modern", "ocean"])
+@pytest.mark.parametrize("name", ["blueprint", "ink", "modern", "ocean"])
 def test_obstacles_stand_out(name):
     """The outline color draws lines and map cells, and arrows on the fill."""
     p = theme.get_theme(name)

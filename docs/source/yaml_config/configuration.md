@@ -1608,7 +1608,7 @@ env.step(env.robot.vel_world2body(world_vel))
   **Trajectory Path Visualization:**
   - `show_trajectory` (bool/`False`): Whether to show the trajectory line.
     - `traj_color` sets the trajectory color. It follows the object's color unless the theme supplies `colors.trajectory` for objects with the default fill.
-    - `traj_style` (str): Line style of the trajectory (e.g., '-', '--', ':', '-.'). Default is "-".
+    - `traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a fading wash over the last 30 steps. `traj_width` controls the width of the wash.
     - `traj_width` (float/object width): Width of the trajectory line. Default is the object's width.
     - `traj_alpha` (float/`0.5`): Transparency of the trajectory (0.0 to 1.0).
     - `traj_zorder` (int/`0`): Z-order for trajectory elements.

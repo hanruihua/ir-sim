@@ -2426,10 +2426,8 @@ msgid "`traj_color` sets the trajectory color. It follows the object's color unl
 msgstr "`traj_color` 设置轨迹颜色。轨迹默认与对象同色。对于使用默认填充色的对象，主题可通过 `colors.trajectory` 指定轨迹颜色。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1436
-msgid ""
-"`traj_style` (str): Line style of the trajectory (e.g., '-', '--', ':', "
-"'-.'). Default is \"-\"."
-msgstr "`traj_style`（str）：路径线型（如 '-', '--', ':', '-.'），默认 \"-\"。"
+msgid "`traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a fading wash over the last 30 steps. `traj_width` controls the width of the wash."
+msgstr "`traj_style` 设置轨迹线型（`-`、`--`、`:` 或 `-.`），默认为 `-`。设为 `ink` 时，细线记录运动路径，最近 30 步会叠加由浓到淡的墨迹。`traj_width` 控制墨迹宽度。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1437
 msgid ""

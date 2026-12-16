@@ -27,7 +27,7 @@ _METADATA = {"name", "author", "description", "base", "source"}
 _COLOR_FIELDS = PALETTE_FIELDS - {"styles"}
 _STYLE_CHOICES = {
     "arrow_style": ("classic", "modern"),
-    "traj_style": ("-", "--", "-.", ":", "solid", "dashed", "dashdot", "dotted"),
+    "traj_style": ("-", "--", "-.", ":", "solid", "dashed", "dashdot", "dotted", "ink"),
 }
 _ALPHA_FIELDS = {"goal_alpha", "traj_alpha", "lidar_alpha", "fov_alpha"}
 _loaded: dict[str, PaletteParam] = {}

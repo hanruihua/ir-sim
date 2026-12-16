@@ -12,6 +12,8 @@ import matplotlib.transforms as mtransforms
 import numpy as np
 from matplotlib import image
 from matplotlib.patches import Arrow, Circle, Polygon, Wedge
+from matplotlib.path import Path
+from matplotlib.patheffects import AbstractPathEffect, Stroke
 from mpl_toolkits.mplot3d import Axes3D
 
 from irsim.config import palette_param
@@ -61,6 +63,21 @@ class ImageStyle:
     zorder: int = 2  # Preserve the legacy image layer default.
 
 
+class _InkStroke(AbstractPathEffect):
+    """Layer a fading wash behind the recent path and retain its fine centerline."""
+
+    def draw_path(self, renderer, gc, tpath, affine, rgbFace=None):
+        # Only the last 30 steps carry a wash, even with unlimited history.
+        tail = tpath.vertices[-31:]
+        opacity = gc.get_rgb()[3] * 0.18
+        for i in range(1, len(tail)):
+            wash = Stroke(alpha=opacity * i / (len(tail) - 1), capstyle="round")
+            wash.draw_path(renderer, gc, Path(tail[i - 1 : i + 1]), affine, None)
+        Stroke(linewidth=gc.get_linewidth() * 0.09).draw_path(
+            renderer, gc, tpath, affine, rgbFace
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class LineStyle:
     """Style and history length for a trajectory line."""
@@ -71,6 +88,15 @@ class LineStyle:
     alpha: float = 0.5  # Line opacity.
     zorder: int = 0  # Matplotlib layer order.
     keep_length: int = 0  # Recent states retained; 0 keeps all.
+
+    def apply_style(self, line) -> None:
+        """Set the trajectory stroke on a new or reused line."""
+        ink = self.style == "ink"
+        line.set_linestyle("-" if ink else self.style)
+        effects = line.get_path_effects()
+        has_ink = bool(effects) and isinstance(effects[0], _InkStroke)
+        if ink != has_ink:
+            line.set_path_effects([_InkStroke()] if ink else [])
 
 
 @dataclass(frozen=True, slots=True)
@@ -658,7 +684,7 @@ class ObjectPlot:
             line.set_linewidth(linewidth_from_data_units(style.width, ax, "y"))
 
         line.set_color(style.color)
-        line.set_linestyle(style.style)
+        style.apply_style(line)
         line.set_alpha(style.alpha)
         line.set_zorder(style.zorder)
 
@@ -838,13 +864,13 @@ class ObjectPlot:
             x_list,
             y_list,
             color=options.trajectory.color,
-            linestyle=options.trajectory.style,
             linewidth=linewidth,
             solid_joinstyle="round",
             solid_capstyle=solid_capstyle,
             alpha=options.trajectory.alpha,
             zorder=options.trajectory.zorder,
         )
+        options.trajectory.apply_style(self.owner.trajectory_line[0])
         self.owner.plot_line_list.append(self.owner.trajectory_line)
 
     def plot_goal(

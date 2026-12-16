@@ -1,7 +1,7 @@
 Themes
 ======
 
-Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for blue ink on pale blue paper or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
+Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for blue ink on pale blue paper, ``ocean`` for a dark background or ``ink`` for fading brush strokes. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
 
 For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
 
@@ -53,7 +53,7 @@ Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of
 
 **Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups.
 
-**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Opacity ranges from 0 (transparent) to 1 (opaque).
+**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Use ``traj_style: ink`` with ``show_trajectory: true`` to draw a fine line with a fading wash over the last 30 steps. Opacity ranges from 0 (transparent) to 1 (opaque).
 
 Keep visibility and dimensions in the scene file. For example, ``traj_alpha`` affects only visible trajectories. A ``lidar2d`` sensor can override ``lidar_alpha`` with ``plot.alpha`` or hide return dots with ``plot.hit_color: null``.
 
