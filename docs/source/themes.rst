@@ -1,7 +1,7 @@
 Themes
 ======
 
-Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for white robots and drafting lines on blue or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
+Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for blue ink on pale blue paper or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
 
 For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
 

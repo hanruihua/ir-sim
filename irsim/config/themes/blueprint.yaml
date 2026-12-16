@@ -1,25 +1,26 @@
 name: blueprint
-description: White robots and drafting lines on blueprint blue
+description: Blue ink on pale blue drafting paper
 colors:
-  background: "#1D4E89"
-  foreground: "#EAF2FF"
-  robot: "#FFFFFF"
-  robot_acker: "#DCEBFF"
-  obstacle: "#2E64A8"
-  obstacle_edge: "#A9C8F0"
-  arrow: "#1D4E89"
-  fov: "#9FE3FF"
-  fov_edge: "#9FE3FF"
-  goal: "#FFD166"
-  lidar: "#9FE3FF"
-  lidar_hit: "#FFD166"
-  marker: "#FFD166"
-  path: "#9FE3FF"
-  quiver: "#EAF2FF"
-  cycle: ["#FFFFFF", "#FFD166", "#7FE0D4", "#FF9F8A", "#C9B8FF", "#9FE3FF"]
+  background: "#EDF3FA"
+  foreground: "#1B3A5C"
+  robot: "#1D4E89"
+  robot_acker: "#163B68"
+  obstacle: "#D2DFEF"
+  obstacle_edge: "#55779F"
+  arrow: "#FFFFFF"
+  fov: "#5B9BD5"
+  fov_edge: "#1D4E89"
+  goal: "#DD7A1F"
+  lidar: "#3F86C6"
+  lidar_hit: "#1D4E89"
+  marker: "#DD7A1F"
+  path: "#1D4E89"
+  quiver: "#1B3A5C"
+  cycle: ["#1D4E89", "#DD7A1F", "#2A9D8F", "#8E5BA8", "#B8901C", "#5B8DB8"]
 styles:
   arrow_style: modern
-  goal_alpha: 0.8
-  traj_alpha: 0.35
-  lidar_alpha: 0.35
-  fov_alpha: 0.3
+  obj_linewidth: 0.9
+  goal_alpha: 0.7
+  traj_alpha: 0.4
+  lidar_alpha: 0.3
+  fov_alpha: 0.2

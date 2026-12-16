@@ -21,8 +21,8 @@ msgstr ""
 msgid "Themes"
 msgstr "主题"
 
-msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for white robots and drafting lines on blue or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
-msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blueprint`` 在蓝色背景上绘制白色机器人和制图线条，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
+msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``blueprint`` for blue ink on pale blue paper or ``ocean`` for a dark background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
+msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``blueprint`` 在浅蓝色图纸上用蓝色线条绘制，``ocean`` 使用深色背景。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
 
 msgid "For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file."
 msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变仿真轨迹和传感器读数。在三维场景中，``env.reload()`` 会保留原图窗，并按场景文件更新配色和坐标轴范围。"
