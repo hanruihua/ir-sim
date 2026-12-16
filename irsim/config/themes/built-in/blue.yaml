@@ -13,3 +13,5 @@ colors:
   lidar_hit: "#BC4B20"
   path: "#145B95"
   cycle: ["#145B95", "#BC4B20", "#00776E", "#875599", "#AC7400", "#477CA1"]
+styles:
+  arrow_style: modern

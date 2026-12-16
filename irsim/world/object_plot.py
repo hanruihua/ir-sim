@@ -980,12 +980,16 @@ class ObjectPlot:
         else:
             options = _options
         state = self.owner.state if state is None else state
+        # A modern arrow stays inside the body: a non-circular shape's radius
+        # circumscribes it, so use half of its shorter side instead.
+        side = min(self.owner.length, self.owner.width)
+        radius = min(self.owner.radius, side / 2) if side > 0 else self.owner.radius
 
         self.owner.arrow_patch = draw_patch(
             ax,
             shape="arrow",
             state=state,
-            radius=self.owner.radius,
+            radius=radius,
             arrow_style=options.arrow.style,
             color=options.arrow.color,
             alpha=options.arrow.alpha,

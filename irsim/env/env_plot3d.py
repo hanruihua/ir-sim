@@ -176,10 +176,13 @@ class EnvPlot3D(EnvPlot):
         if not self.show_title:
             return
 
+        # The figure title follows the theme's foreground like the 2D title.
+        color = self.ax.title.get_color()
         if self.title is not None:
-            self.fig.suptitle(self.title, fontsize=12)
+            self.fig.suptitle(self.title, fontsize=12, color=color)
         else:
             self.fig.suptitle(
                 f"Simulation Time: {self.world.time:.2f}s, Status: {self.world.status}",
                 fontsize=12,
+                color=color,
             )

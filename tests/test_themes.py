@@ -608,7 +608,8 @@ def test_preview_to_file(tmp_path, monkeypatch):
     # The margins around the scene should be free of titles and axes.
     assert np.allclose(pixels[:18, :500], to_rgba(p.background), atol=0.01)
     assert np.allclose(pixels[:400, :20], to_rgba(p.background), atol=0.01)
-    assert np.allclose(pixels[230, 245], to_rgba(p.robot), atol=0.01)
+    # Sample the robot body beside its inset arrow.
+    assert np.allclose(pixels[240, 267], to_rgba(p.robot), atol=0.01)
     assert pixels[82, 424, 0] > 0.4  # coral goal
     assert pixels[320, 80, 2] > 0.4  # trajectory
     assert pixels[150:200, 665:675, 1].max() > 0.8  # LiDAR returns

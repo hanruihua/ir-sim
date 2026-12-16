@@ -15,3 +15,5 @@ colors:
   path: "#70D6FF"
   quiver: "#E6F2FF"
   cycle: ["#70D6FF", "#FF967C", "#99F2D9", "#F6CA69", "#D8B5FF"]
+styles:
+  arrow_style: modern

@@ -127,6 +127,8 @@ class EnvPlot:
         self._grid_im: Any = None
         # Set in _init_plot; pre-set so the first call has a defined previous world.
         self.world: Any = None
+        # Axes hidden by ``no_axis``, shown again when a reload drops the option.
+        self._no_axis: set[Any] = set()
 
         # Initialize the plot with world data
         self._init_plot(world, objects, **kwargs)
@@ -186,8 +188,11 @@ class EnvPlot:
 
         if world.plot_parse.get("no_axis", False):
             self.ax.set_axis_off()
-        else:
+            self._no_axis.add(self.ax)
+        elif self.ax in self._no_axis:
+            # Undo only what ``no_axis`` hid, not a manual ``ax.axis("off")``.
             self.ax.set_axis_on()
+            self._no_axis.discard(self.ax)
         if world.plot_parse.get("tight", True):
             self.fig.tight_layout()
 
@@ -347,9 +352,10 @@ class EnvPlot:
         # leaks memory and slows interactive redraws.
         cmap = "Greys"
         palette = getattr(self, "palette", palette_param)
-        if palette.background:
+        if palette.background or palette is not palette_param:
+            free = palette.background or plt.rcParams["axes.facecolor"]
             cmap = mcolors.LinearSegmentedColormap.from_list(
-                "occupancy", [palette.background, palette.obstacle]
+                "occupancy", [free, palette.obstacle]
             )
         if self._grid_im is None:
             self._grid_im = self.ax.imshow(
