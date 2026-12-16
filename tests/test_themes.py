@@ -786,3 +786,11 @@ obstacle:
     assert mover._object_plot.options.arrow.color == p.obstacle_edge
     assert mover._object_plot.options.goal.color == p.obstacle_edge
     assert env.robot._object_plot.options.arrow.color == p.arrow
+
+
+def test_style_choices_name_the_supported_values(tmp_path):
+    path = _write(tmp_path, "loud.yaml", "name: loud\nstyles: {arrow_style: Modern}")
+    assert theme.read_theme(path)["styles"] == {"arrow_style": "modern"}
+    path = _write(tmp_path, "bad.yaml", "name: bad\nstyles: {arrow_style: bold}")
+    with pytest.raises(ValueError, match=r"bad\.yaml.*'classic' and 'modern'"):
+        theme.read_theme(path)

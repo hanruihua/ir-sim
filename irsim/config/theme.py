@@ -20,7 +20,7 @@ import irsim
 from irsim.config import palette_param
 from irsim.config.palette_param import PALETTE_FIELDS, PaletteParam
 from irsim.config.path_param import path_manager
-from irsim.util.util import check_number, file_check, find_file
+from irsim.util.util import check_choice, check_number, file_check, find_file
 
 _ROOT = path_manager.root_path + "/config/themes"
 _METADATA = {"name", "author", "description", "base", "source"}
@@ -70,12 +70,17 @@ def _valid_color(key: str, value: Any) -> bool:
     )
 
 
-def _check_style(key: str, value: Any, path: str) -> None:
+def _check_style(key: str, value: Any, path: str) -> Any:
+    """Validate a style with the checks of world and object settings."""
+    name = f"styles.{key}"
     if type(value) in (int, float) and (key in _ALPHA_FIELDS or key == "obj_linewidth"):
         high = 1 if key in _ALPHA_FIELDS else None
-        check_number(value, f"styles.{key}", low=0, high=high, context=path)
-    elif value not in _STYLE_CHOICES.get(key, ()):
-        raise ValueError(f"{path}: invalid styles.{key}: {value!r}")
+        check_number(value, name, low=0, high=high, context=path)
+        return value
+    if isinstance(value, str) and key in _STYLE_CHOICES:
+        # Names the supported values and accepts any letter case.
+        return check_choice(value, name, _STYLE_CHOICES[key], context=path)
+    raise ValueError(f"{path}: invalid {name}: {value!r}")
 
 
 def read_theme(path: str) -> dict[str, Any]:
@@ -107,7 +112,7 @@ def read_theme(path: str) -> dict[str, Any]:
         if not _valid_color(key, value):
             raise ValueError(f"{path}: invalid colors.{key}: {value!r}")
     for key, value in data["styles"].items():
-        _check_style(key, value, path)
+        data["styles"][key] = _check_style(key, value, path)
     return data
 
 
