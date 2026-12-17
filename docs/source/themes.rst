@@ -34,7 +34,7 @@ Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your
 .. literalinclude:: ../../usage/28theme_world/cobalt.yaml
    :language: yaml
 
-Use the optional ``base`` field to inherit colors and styles from a built-in theme. Your file overrides individual settings and registers under its own ``name``.
+Only specify the colors and styles you want to change. When an environment starts or reloads, any settings you omit use the ``default`` theme's current values from ``palette_param``.
 
 ``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``.
 

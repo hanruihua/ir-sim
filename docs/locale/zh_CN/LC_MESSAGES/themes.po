@@ -45,8 +45,8 @@ msgstr "自定义主题"
 msgid "Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably one lowercase word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors."
 msgstr "将 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 与 Python 脚本放在同一目录。用 ``name`` 指定唯一的主题名，建议使用一个小写单词。本地使用时可以省略 ``author``。配色（``colors``）和样式（``styles``）可以单独设置，也可以同时设置。十六进制颜色值需加引号。"
 
-msgid "Use the optional ``base`` field to inherit colors and styles from a built-in theme. Your file overrides individual settings and registers under its own ``name``."
-msgstr "可选字段 ``base`` 用于继承内置主题的配色和样式。文件中的设置会逐项覆盖继承的值，主题仍按自己的 ``name`` 注册。"
+msgid "Only specify the colors and styles you want to change. When an environment starts or reloads, any settings you omit use the ``default`` theme's current values from ``palette_param``."
+msgstr "只需写出想修改的配色和样式。环境创建或重新加载时，未指定的设置会沿用 ``default`` 主题在 ``palette_param`` 中的当前值。"
 
 msgid "``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``."
 msgstr "``irsim.theme_load()`` 按照与场景文件相同的规则解析相对路径。它在当前 Python 进程中注册主题，并将 YAML 中的 ``name`` 转为小写后返回，本例为 ``cobalt``。可以在 Python 中用这个名称选择主题，也可以在场景的 ``world.plot`` 下设置 ``theme: cobalt``。"

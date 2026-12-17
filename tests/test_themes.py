@@ -117,8 +117,8 @@ def test_export(tmp_path, name):
         "styles: {traj_width: 0.1}",
         "styles: {arrow: gold}",
         "styles: []",
-        "colors: {}\nbase: ../other.yaml",
-        "colors: {}\nbase: missing",
+        "base: default",
+        "colors: {}\nbase: modern",
         "colors: {}\nfoo: bar",
         "colors: red",
     ],
@@ -163,19 +163,19 @@ def test_theme_load_in_make(tmp_path, env_factory):
     assert first.robot.color == "gold"
 
 
-def test_community_theme(catalog):
+def test_community_theme(catalog, monkeypatch):
     _write(catalog, "sea.yaml", "name: ocean\ncolors: {robot: cyan}")
     _write(
         catalog,
         "mine.yaml",
-        "name: cobalt\nauthor: contributor\nbase: ocean\ncolors: {arrow: gold}",
+        "name: cobalt\nauthor: contributor\ncolors: {arrow: gold}",
     )
     assert irsim.list_themes() == ["cobalt", "ocean"]
-    assert theme.get_theme("cobalt") == PaletteParam(robot="cyan", arrow="gold")
+    monkeypatch.setattr(palette_param[0], "robot", "navy")
+    assert theme.get_theme("cobalt") == PaletteParam(robot="navy", arrow="gold")
+    assert theme.get_theme("ocean").robot == "cyan"
     with pytest.raises(ValueError, match="Unknown theme"):
         theme.get_theme("mine")
-    _write(catalog, "other.yaml", "name: other\nbase: cobalt\ncolors: {}")
-    assert theme.get_theme("other") == theme.get_theme("cobalt")
 
 
 def test_modern_arrow_follows_robot(scene, env_factory):
@@ -240,12 +240,12 @@ def test_arrow_style_overrides(scene, tmp_path, env_factory):
     path = _write(
         tmp_path,
         "mine.yaml",
-        "name: Gold\nbase: modern\ncolors: {arrow: gold}\nstyles: {traj_alpha: 0.2}",
+        "name: Gold\ncolors: {arrow: gold}\nstyles: {arrow_style: modern, traj_alpha: 0.2}",
     )
     palette = theme.get_theme(irsim.theme_load(path))
     assert palette.styles["arrow_style"] == "modern"
     assert palette.styles["traj_alpha"] == 0.2
-    assert palette.robot == theme.get_theme("modern").robot
+    assert palette.robot == theme.get_theme("default").robot
     with open(scene, "w") as stream:
         stream.write(SCENE.replace("show_goal: true", "arrow_style: classic"))
     robot = env_factory(scene, theme="Gold").robot
@@ -308,13 +308,11 @@ def test_scene_overrides_style_only_theme(tmp_path, env_factory, sensor):
 
 
 def test_catalog_errors(catalog):
-    _write(catalog, "a.yaml", "name: A\nbase: a\ncolors: {}")
+    _write(catalog, "a.yaml", "name: A\ncolors: {}")
     duplicate = _write(catalog, "b.yaml", "name: a\ncolors: {}")
     with pytest.raises(ValueError, match="Duplicate"):
         irsim.list_themes()
     os.remove(duplicate)
-    with pytest.raises(ValueError, match="Circular"):
-        theme.get_theme("a")
     with pytest.raises(ValueError, match="Unknown theme"):
         theme.get_theme("missing")
     _write(catalog, "Bad Name.yaml", "colors: {}")
@@ -326,7 +324,7 @@ def test_registration_and_overrides(scene, tmp_path, env_factory):
     path = _write(
         tmp_path,
         "mine.yml",
-        "name: Cobalt\nbase: Modern\ncolors: {robot: navy, arrow: gold}",
+        "name: Cobalt\ncolors: {robot: navy, arrow: gold, lidar_hit: gold}",
     )
     data = yaml.safe_load(SCENE)
     assert irsim.theme_load(path) == "cobalt"
@@ -671,7 +669,7 @@ def test_ink_fades_to_a_fine_line(tmp_path):
     path = _write(
         tmp_path,
         "full.yaml",
-        "name: full\nbase: inkwash\nstyles: {keep_traj_length: 0}",
+        "name: full\nstyles: {traj_style: ink, traj_alpha: 0.95, keep_traj_length: 0}",
     )
     output = irsim.preview_theme(
         irsim.theme_load(path), os.path.join(tmp_path, "inkwash.png")
@@ -787,13 +785,21 @@ def test_fog_follows_theme(tmp_path, env_factory):
 
 
 def test_default_theme_is_the_live_palette(tmp_path, monkeypatch):
-    monkeypatch.setattr(palette_param[0], "robot", "navy")
-    assert theme.get_theme("default").robot == "navy"
-    theme.theme_load(
-        _write(tmp_path, "kid.yaml", "name: kid\nbase: default\ncolors: {arrow: w}\n")
+    path = _write(
+        tmp_path,
+        "accent.yaml",
+        "name: accent\ncolors: {arrow: w}\nstyles: {goal_alpha: 0.8}",
     )
-    kid = theme.get_theme("kid")
-    assert (kid.robot, kid.arrow) == ("navy", "w")
+    name = irsim.theme_load(path)
+    monkeypatch.setattr(palette_param[0], "robot", "navy")
+    monkeypatch.setattr(
+        palette_param[0], "styles", {"goal_alpha": 0.1, "traj_alpha": 0.2}
+    )
+    assert theme.get_theme("default").robot == "navy"
+    custom = theme.get_theme(name)
+    assert (custom.robot, custom.arrow) == ("navy", "w")
+    assert custom.styles == {"goal_alpha": 0.8, "traj_alpha": 0.2}
+    assert palette_param.styles["goal_alpha"] == 0.1
     path = irsim.export_theme("default", os.path.join(tmp_path, "mine.yaml"))
     with open(path, encoding="utf-8") as stream:
         assert yaml.safe_load(stream)["colors"]["robot"] == "navy"

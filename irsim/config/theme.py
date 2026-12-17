@@ -22,7 +22,7 @@ from irsim.config.path_param import path_manager
 from irsim.util.util import check_choice, check_number, file_check, find_file
 
 _ROOT = path_manager.root_path + "/config/themes"
-_METADATA = {"name", "author", "description", "base", "source"}
+_METADATA = {"name", "author", "description", "source"}
 _COLOR_FIELDS = PALETTE_FIELDS - {"styles"}
 _STYLE_CHOICES = {
     "arrow_style": ("classic", "modern"),
@@ -30,7 +30,7 @@ _STYLE_CHOICES = {
     "traj_style": ("-", "--", "-.", ":", "solid", "dashed", "dashdot", "dotted", "ink"),
 }
 _ALPHA_FIELDS = {"goal_alpha", "traj_alpha", "lidar_alpha", "fov_alpha"}
-_loaded: dict[str, PaletteParam] = {}
+_loaded: dict[str, dict[str, Any]] = {}
 
 
 @cache
@@ -99,13 +99,15 @@ def read_theme(path: str) -> dict[str, Any]:
         raise FileNotFoundError(path)
     with open(file_path, encoding="utf-8") as stream:
         data = yaml.safe_load(stream)
-    if not isinstance(data, dict) or not data.keys() & {"colors", "styles", "base"}:
-        raise ValueError(f"{path}: expected colors, styles or a base theme")
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a theme mapping")
     for key in data.keys() - {"colors", "styles"}:
         if key not in _METADATA or not isinstance(data[key], str):
             raise ValueError(f"{path}: invalid theme field {key!r}")
     if not data.get("name", "").strip():
         raise ValueError(f"{path}: expected a non-empty theme name")
+    if not data.keys() & {"colors", "styles"}:
+        raise ValueError(f"{path}: expected colors or styles")
     data["name"] = data["name"].strip().casefold()
     for section in ("colors", "styles"):
         if not isinstance(data.setdefault(section, {}), dict):
@@ -118,30 +120,6 @@ def read_theme(path: str) -> dict[str, Any]:
     return data
 
 
-def _palette(data: dict[str, Any], path: str, files: dict[str, str]) -> PaletteParam:
-    colors, styles = data["colors"], data["styles"]
-    seen = {path}
-    root = path
-    while "base" in data:
-        base = data["base"]
-        parent = files.get(base.casefold())
-        if not parent:
-            raise ValueError(f"{path}: base must be a packaged theme, got {base!r}")
-        if parent in seen:
-            raise ValueError(f"Circular theme inheritance: {parent}")
-        seen.add(parent)
-        root = parent
-        data = read_theme(parent)
-        colors = data["colors"] | colors
-        styles = data["styles"] | styles
-    if root == files.get("default"):
-        # ``default`` stands for the live palette, also as a base or an export.
-        live = {name: getattr(palette_param, name) for name in PALETTE_FIELDS}
-        colors = deepcopy(live) | colors
-        styles = colors.pop("styles") | styles
-    return PaletteParam(**colors, styles=styles)
-
-
 def theme_load(filename: str | os.PathLike[str]) -> str:
     """Register a local theme for use with ``irsim.make()``.
 
@@ -152,13 +130,11 @@ def theme_load(filename: str | os.PathLike[str]) -> str:
     Returns:
         str: The YAML ``name`` in lowercase.
     """
-    path = os.fspath(filename)
-    data = read_theme(path)
+    data = read_theme(os.fspath(filename))
     name = data["name"]
-    files = theme_files()
-    if name in files:
+    if name in theme_files():
         raise ValueError(f"Duplicate theme: {name}")
-    _loaded[name] = _palette(data, path, files)
+    _loaded[name] = data
     return name
 
 
@@ -172,15 +148,20 @@ def get_theme(name: str) -> PaletteParam:
         PaletteParam: Drawing defaults for the requested theme.
     """
     key = name.casefold() if isinstance(name, str) else ""
-    if key in _loaded:
-        return deepcopy(_loaded[key])
-    files = theme_files()
-    if key not in files:
-        raise ValueError(
-            f"Unknown theme {name!r}. Available: {', '.join(list_themes())}"
-        )
-    path = files[key]
-    return _palette(read_theme(path), path, files)
+    data = _loaded.get(key)
+    if data is None:
+        path = theme_files().get(key)
+        if path is None:
+            raise ValueError(
+                f"Unknown theme {name!r}. Available: {', '.join(list_themes())}"
+            )
+        data = read_theme(path)
+
+    colors = {field: getattr(palette_param, field) for field in _COLOR_FIELDS}
+    return PaletteParam(
+        **deepcopy(colors | data["colors"]),
+        styles=palette_param.styles | data["styles"],
+    )
 
 
 def export_theme(theme: str, destination: str | os.PathLike[str]) -> str:
