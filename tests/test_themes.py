@@ -57,7 +57,7 @@ def catalog(tmp_path, monkeypatch):
 
 def test_catalog():
     files = theme.theme_files()
-    built_in = {"blueprint", "default", "ink", "modern", "ocean"}
+    built_in = {"default", "ink", "modern", "ocean"}
     assert built_in <= files.keys()
     assert irsim.list_themes() == sorted(files)
     for name, path in files.items():
@@ -87,7 +87,7 @@ def test_export(tmp_path, name):
     assert data["styles"] == theme.get_theme(name).styles
     assert theme.get_theme(irsim.theme_load(path)) == theme.get_theme(name)
     with pytest.raises(FileExistsError):
-        irsim.export_theme("blueprint", path)
+        irsim.export_theme("modern", path)
 
 
 @pytest.mark.parametrize(
@@ -322,7 +322,7 @@ def test_registration_and_overrides(scene, tmp_path, env_factory):
     path = _write(
         tmp_path,
         "mine.yml",
-        "name: Cobalt\nbase: Blueprint\ncolors: {robot: navy, arrow: gold}",
+        "name: Cobalt\nbase: Modern\ncolors: {robot: navy, arrow: gold}",
     )
     data = yaml.safe_load(SCENE)
     assert irsim.theme_load(path) == "cobalt"
@@ -350,8 +350,8 @@ def test_registration_and_overrides(scene, tmp_path, env_factory):
 def test_isolated_factories_and_reload(scene, env_factory):
     original = palette_param.robot
     ocean = env_factory(scene)
-    blueprint = env_factory(scene, theme="blueprint")
-    for env, name in [(ocean, "ocean"), (blueprint, "blueprint"), (ocean, "ocean")]:
+    modern = env_factory(scene, theme="modern")
+    for env, name in [(ocean, "ocean"), (modern, "modern"), (ocean, "ocean")]:
         p = theme.get_theme(name)
         env.step()
         env.render()
@@ -561,7 +561,7 @@ def test_3d_reload_updates_the_same_axes(scene, env_factory, tmp_path):
         stream.write(
             SCENE.replace(
                 "plot: {theme: ocean}",
-                "depth: 5, offset: [1, 2, 3], plot: {theme: blueprint}",
+                "depth: 5, offset: [1, 2, 3], plot: {theme: modern}",
             )
         )
     env.reload()
@@ -572,7 +572,7 @@ def test_3d_reload_updates_the_same_axes(scene, env_factory, tmp_path):
     assert ax.name == "3d"
     assert ax.get_xlim() == (1, 11)
     assert ax.get_zlim() == (3, 8)
-    assert ax.get_facecolor() == to_rgba(theme.get_theme("blueprint").background)
+    assert ax.get_facecolor() == to_rgba(theme.get_theme("modern").background)
     lidar = env.robot.lidar
     assert lidar._hits is None
     assert lidar.laser_LineCollection.axes is ax
@@ -705,7 +705,7 @@ def _contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
-@pytest.mark.parametrize("name", ["blueprint", "ink", "modern", "ocean"])
+@pytest.mark.parametrize("name", ["ink", "modern", "ocean"])
 def test_obstacles_stand_out(name):
     """The outline color draws lines and map cells, and arrows on the fill."""
     p = theme.get_theme(name)
