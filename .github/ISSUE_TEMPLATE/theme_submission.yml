@@ -9,11 +9,13 @@ body:
       description: Include a lowercase theme name, your preferred credit, a short description and your colors or styles. Quote hexadecimal colors.
       render: yaml
       placeholder: |
-        name: cobalt
+        name: indigo
         author: "@your-handle"
         description: High contrast on white
         colors:
           background: "#FFFFFF"
+          obstacle: "#A9BEDC"
+          obstacle_edge: "#4C6690"
           robot: "#285490"
           arrow: "#FFFFFF"
         styles:
@@ -25,7 +27,7 @@ body:
     id: preview
     attributes:
       label: Preview (optional)
-      description: Drop a screenshot here or attach a PNG saved with irsim.preview_theme("cobalt", "preview.png").
+      description: Drop a screenshot here or attach a PNG saved with irsim.preview_theme("indigo", "preview.png").
   - type: textarea
     id: source
     attributes:

@@ -45,6 +45,9 @@ msgstr "自定义主题"
 msgid "Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably one lowercase word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors."
 msgstr "将 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 与 Python 脚本放在同一目录。用 ``name`` 指定唯一的主题名，建议使用一个小写单词。本地使用时可以省略 ``author``。配色（``colors``）和样式（``styles``）可以单独设置，也可以同时设置。十六进制颜色值需加引号。"
 
+msgid "Use the optional ``base`` field to inherit colors and styles from a built-in theme. Your file overrides individual settings and registers under its own ``name``."
+msgstr "可选字段 ``base`` 用于继承内置主题的配色和样式。文件中的设置会逐项覆盖继承的值，主题仍按自己的 ``name`` 注册。"
+
 msgid "``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``."
 msgstr "``irsim.theme_load()`` 按照与场景文件相同的规则解析相对路径。它在当前 Python 进程中注册主题，并将 YAML 中的 ``name`` 转为小写后返回，本例为 ``cobalt``。可以在 Python 中用这个名称选择主题，也可以在场景的 ``world.plot`` 下设置 ``theme: cobalt``。"
 
@@ -54,11 +57,11 @@ msgstr "也可以把 ``theme_load`` 传给 ``irsim.make()``，在场景选择主
 msgid "Use ``irsim.export_theme(\"modern\", \"starter.yaml\")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file."
 msgstr "使用 ``irsim.export_theme(\"modern\", \"starter.yaml\")`` 保存内置主题的可编辑副本。该函数以字符串形式返回文件路径，不会覆盖已有文件。"
 
-msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups."
-msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。例如，``arrow`` 设置箭头颜色，``robot_edge`` 和 ``obstacle_edge`` 分别设置机器人和障碍物的轮廓颜色，``trajectory`` 设置轨迹颜色。``obstacle_edge`` 还用于绘制线状障碍物、被占用栅格和动态障碍物的箭头。``cycle`` 设置对象组的颜色序列。"
+msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For objects with the default fill, ``robot_edge`` and ``obstacle_edge`` set outlines and ``trajectory`` sets the trajectory color. ``obstacle_edge`` also colors line obstacles, occupied map cells and the arrows and goals of moving obstacles with the default fill. An explicit object ``color``, including ``cycle``, also colors its goal and trajectory unless you set ``plot.goal_color`` or ``plot.traj_color``."
+msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。对于使用默认填充色的对象，``robot_edge`` 和 ``obstacle_edge`` 设置轮廓颜色，``trajectory`` 设置轨迹颜色。``obstacle_edge`` 还用于绘制线状障碍物、被占用栅格，以及使用默认填充色的动态障碍物的箭头和目标。显式指定对象的 ``color``（包括 ``cycle``）后，目标与轨迹也会使用该颜色，除非单独设置 ``plot.goal_color`` 或 ``plot.traj_color``。"
 
-msgid "**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Opacity ranges from 0 (transparent) to 1 (opaque)."
-msgstr "**样式** （``styles``）控制箭头、轮廓、轨迹和不透明度。``arrow_style`` 可选 ``classic`` 或 ``modern``。将 ``outline_style`` 设为 ``ink``，机器人、障碍物和目标的轮廓会轻微晕开。设为 ``classic`` 则边缘清晰。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。不透明度范围为 0（完全透明）到 1（完全不透明）。"
+msgid "**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``goal_alpha``, ``traj_alpha``, ``lidar_alpha`` and ``fov_alpha`` between 0 (transparent) and 1 (opaque)."
+msgstr "**样式** （``styles``）控制箭头、轮廓、轨迹和不透明度。``arrow_style`` 可选 ``classic`` 或 ``modern``。将 ``outline_style`` 设为 ``ink``，机器人、障碍物和目标的轮廓会轻微晕开。设为 ``classic`` 则边缘清晰。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。``goal_alpha``、``traj_alpha``、``lidar_alpha`` 和 ``fov_alpha`` 的取值范围为 0（完全透明）到 1（完全不透明）。"
 
 msgid "With ``show_trajectory: true``, the ``inkwash`` theme displays the last 15 points. Set ``keep_traj_length`` in the theme’s ``styles`` or override it in the object’s ``plot``. Use ``0`` for the full path. Choose a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line for ``traj_style``, or use ``ink`` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer."
 msgstr "开启 ``show_trajectory: true`` 后，``inkwash`` 主题默认显示最近 15 个轨迹点。可在主题的 ``styles`` 中设置 ``keep_traj_length``，也可在对象的 ``plot`` 中覆盖它。设为 ``0`` 可显示完整路径。``traj_style`` 可选实线（``-``）、虚线（``--``）、点划线（``-.``）或点线（``:``）。设为 ``ink`` 时，墨迹沿细线向轨迹尾端逐渐收细、变淡，最多覆盖最近 30 步。"
@@ -87,8 +90,8 @@ msgstr "做出了喜欢的主题？把 YAML 粘贴到 `GitHub 投稿表单 <http
 msgid "Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Credit any sources you used."
 msgstr "请填写小写的主题名（``name``）、希望展示的署名（``author``）和简短说明（``description``）。如有参考来源，请一并注明。"
 
-msgid "You can also open a pull request with a single file under ``irsim/config/themes/``. Use a unique lowercase filename such as ``cobalt.yaml``. The pull request workflow generates a preview automatically."
-msgstr "你也可以通过 PR 在 ``irsim/config/themes/`` 下提交一个文件。请使用唯一的小写文件名，例如 ``cobalt.yaml``。提交 PR 后，工作流会自动生成预览。"
+msgid "You can also submit a single file under ``irsim/config/themes/`` in a pull request. Use a unique filename such as ``indigo.yaml`` with lowercase letters, digits and optional hyphens between words. Choose a name other than ``cobalt`` so the gallery can load the local example. The pull request workflow generates a preview automatically."
+msgstr "你也可以通过 PR 在 ``irsim/config/themes/`` 下提交一个文件。文件名应唯一，例如 ``indigo.yaml``，可使用小写英文字母、数字和单词之间的连字符。请避开本地示例使用的主题名 ``cobalt``，以免画廊加载示例时重名。提交 PR 后，工作流会自动生成预览。"
 
 msgid "Gallery"
 msgstr "主题画廊"

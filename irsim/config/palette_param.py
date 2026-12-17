@@ -4,9 +4,9 @@ Default colors and plot styles for IR-SIM.
 The values are Okabe-Ito based (with a second green from Paul Tol's muted
 scheme), so they stay distinguishable under common forms of colour-vision
 deficiency and keep robots, sensors and obstacles apart in grayscale print.
-Any color given in YAML or code overrides them. They are read when an object
-or a plot is created, so changing them before ``irsim.make()`` restyles every
-following scene::
+Explicit colors in YAML or Python take precedence. To change the live palette
+for scenes that omit ``theme`` or select ``default``, set the colors before
+calling ``irsim.make()``::
 
     from irsim.config import palette_param
 
@@ -40,9 +40,8 @@ Attributes:
     trajectory: Trajectories of objects with the default color.
     lidar_hit: Mark valid 2D LiDAR returns when set.
     styles: Plot defaults supplied by the theme's ``styles`` mapping.
-    cycle: Colors handed out in turn to the objects of a group configured with
-        ``color: 'cycle'``; it starts with the robot color so a single robot
-        looks the same either way.
+    cycle: Colors assigned in turn to a group with ``color: 'cycle'``.
+        The default cycle starts with the default robot color.
 """
 
 import sys

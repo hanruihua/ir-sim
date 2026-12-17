@@ -69,7 +69,7 @@ class Lidar2D:
         - angle_std (float): Standard deviation of each beam's direction in radians, applied when `noise` is True. Default is 0, which keeps the directions exact.
         - offset (np.ndarray): Offset of the sensor relative to the object's position, formatted as [x, y, theta]. Default is [0, 0, 0].
         - lidar_origin (np.ndarray): Origin position of the Lidar sensor, considering offset and the object's state.
-        - alpha (float): Transparency level for plotting the laser beams. Default is 0.3.
+        - alpha (float): Beam opacity. Defaults to the theme's ``lidar_alpha`` or 0.3.
         - has_velocity (bool): Whether the sensor measures the velocity of detected points. Default is False.
         - velocity (np.ndarray): Velocity data for each laser beam, formatted as (2, number) array. Effective only if `has_velocity` is True. Initialized to zeros.
         - time_inc (float): Time increment for each scan, simulating the sensor's time resolution. Default is 5e-4.

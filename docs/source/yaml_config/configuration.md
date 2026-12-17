@@ -10,6 +10,8 @@ A complete IR-SIM scene is described by up to five top-level keys: `world`, `rob
 
 In a combined configuration for multiple simulators, these keys may be nested under an optional top-level `irsim` mapping. IR-SIM reads and validates that mapping while leaving sibling simulator sections untouched. The filename passed to `irsim.make()` and used by `env.reload()` does not change.
 
+The drawing defaults below assume `theme: default` and an unchanged `palette_param`. A [theme](../themes.rst) can change these defaults for one environment. Explicit object, plot and sensor settings take precedence.
+
 ```{raw} html
 <div class="yaml-tree">
 <div class="yt-controls">
@@ -383,7 +385,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
         </div>
         <div class="yt-utabpanel">
           <input type="checkbox" class="yt-gate" id="yt-g-arrow">
-          <div class="yt-leaf yt-gate-row"><a class="yt-key" href="#p-o-plot">show_arrow</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def yt-def-off">false</span><span class="yt-def yt-def-on">true</span><span class="yt-desc">master switch: enables the keys below</span><label class="yt-switch" for="yt-g-arrow" title="preview enabled state"></label></div>
+          <div class="yt-leaf yt-gate-row"><a class="yt-key" href="#p-o-plot">show_arrow</a><span class="yt-type yt-t-bool"><b class="yt-pill">bool</b></span><span class="yt-def">kinematics</span><span class="yt-desc">on by default for non-static diff, omni_angular and acker</span><label class="yt-switch" for="yt-g-arrow" title="preview enabled state"></label></div>
           <div class="yt-gated">
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_style</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"classic"</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">arrow_color</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"#F0E442"</span></div>
@@ -1586,7 +1588,7 @@ env.step(env.robot.vel_world2body(world_vel))
     - `goal_color` sets the goal marker color. Robots use the theme's `goal` color when available. An explicit object `color`, including `cycle`, also colors its goal unless you set `goal_color`.
     - `goal_alpha` (float/`0.5`): Transparency of the goal marker (0.0 to 1.0).
     - `goal_zorder` (int/`1`): Z-order of the goal marker.
-  - `show_goal_text` (bool/`False`): Whether to show the goal text.
+  - `show_goal_text` (bool, default `False`) displays the goal label when both `show_goal` and `show_text` are enabled.
 
   **Text Label Visualization:**
   - `show_text` (bool/`False`): Whether to show text information. By default, the object's abbreviation (e.g., `r0`, `o1`) is displayed. Custom text can be set at runtime via `object.set_text("custom label")`. Pass `None` to reset to the default abbreviation.
@@ -1599,7 +1601,7 @@ env.step(env.robot.vel_world2body(world_vel))
   Similarly, goal text can be customized via `object.set_goal_text("custom goal label")`.
 
   **Velocity Arrow Visualization:**
-  - `show_arrow` (bool/`False`): Whether to show the velocity arrow.
+  - `show_arrow` (bool) controls the direction arrow. It defaults to `True` for non-static objects with `diff`, `omni_angular` or `acker` kinematics and `False` for `omni`, static and passive objects.
     - `arrow_style` overrides the theme's arrow shape. The default `classic` arrow uses `arrow_length` and `arrow_width`. The `modern` arrow scales with the circle radius or the distance from its anchor to the nearest polygon edge.
     - `arrow_color` (str/`"#F0E442"`): Color of the arrow.
     - `arrow_length` (float/`0.4`): Length of the arrow.

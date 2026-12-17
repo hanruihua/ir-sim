@@ -34,6 +34,8 @@ Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your
 .. literalinclude:: ../../usage/28theme_world/cobalt.yaml
    :language: yaml
 
+Use the optional ``base`` field to inherit colors and styles from a built-in theme. Your file overrides individual settings and registers under its own ``name``.
+
 ``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``.
 
 .. code-block:: python
@@ -51,9 +53,9 @@ You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the
 
 Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file.
 
-**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups.
+**Colors** use the names in :mod:`irsim.config.palette_param`. For objects with the default fill, ``robot_edge`` and ``obstacle_edge`` set outlines and ``trajectory`` sets the trajectory color. ``obstacle_edge`` also colors line obstacles, occupied map cells and the arrows and goals of moving obstacles with the default fill. An explicit object ``color``, including ``cycle``, also colors its goal and trajectory unless you set ``plot.goal_color`` or ``plot.traj_color``.
 
-**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Opacity ranges from 0 (transparent) to 1 (opaque).
+**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``goal_alpha``, ``traj_alpha``, ``lidar_alpha`` and ``fov_alpha`` between 0 (transparent) and 1 (opaque).
 
 With ``show_trajectory: true``, the ``inkwash`` theme displays the last 15 points. Set ``keep_traj_length`` in the theme’s ``styles`` or override it in the object’s ``plot``. Use ``0`` for the full path. Choose a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line for ``traj_style``, or use ``ink`` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer.
 
@@ -82,7 +84,7 @@ Share a theme
 
 Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Credit any sources you used.
 
-You can also open a pull request with a single file under ``irsim/config/themes/``. Use a unique lowercase filename such as ``cobalt.yaml``. The pull request workflow generates a preview automatically.
+You can also submit a single file under ``irsim/config/themes/`` in a pull request. Use a unique filename such as ``indigo.yaml`` with lowercase letters, digits and optional hyphens between words. Choose a name other than ``cobalt`` so the gallery can load the local example. The pull request workflow generates a preview automatically.
 
 Gallery
 -------

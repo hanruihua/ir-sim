@@ -23,9 +23,8 @@ msgid "Configuration"
 msgstr "配置"
 
 #: ../../source/yaml_config/index.rst:4
-msgid ""
-"Every IR-SIM scenario is a single YAML file with up to four top-level blocks:"
-msgstr "每个 IR-SIM 场景都是一个 YAML 文件，最多包含四个顶层块："
+msgid "An IR-SIM scenario can contain up to five top-level YAML blocks."
+msgstr "IR-SIM 场景的 YAML 文件最多包含五个顶层块。"
 
 #: ../../source/yaml_config/index.rst:6
 msgid ""
@@ -50,6 +49,10 @@ msgstr ""
 #: ../../source/yaml_config/index.rst:9
 msgid "``gui``: optional rendering and interaction options."
 msgstr "``gui`` —— 可选的渲染与交互选项。"
+
+#: ../../source/yaml_config/index.rst:10
+msgid "``custom``: application settings available unchanged through ``env.config[\"custom\"]``."
+msgstr "``custom`` —— 应用自定义参数，可通过 ``env.config[\"custom\"]`` 原样读取。"
 
 #: ../../source/yaml_config/index.rst:11
 msgid ""
