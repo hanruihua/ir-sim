@@ -13,7 +13,6 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 import yaml
-from imageio.v3 import imread
 from matplotlib.colors import is_color_like
 
 import irsim
@@ -288,7 +287,7 @@ def _preview_image(theme: str) -> np.ndarray:
                 plt.subplots_adjust(left=0.03, right=0.97, top=0.97, bottom=0.03)
                 env.render()
                 env.save_figure("frame.png", bbox_inches=None)
-                frames.append(imread(find_file(folder, "frame.png")))
+                frames.append(plt.imread(find_file(folder, "frame.png")))
         finally:
             if env is not None:
                 env.path_param.fig_path = fig_path
