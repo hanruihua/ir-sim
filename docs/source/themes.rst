@@ -1,7 +1,7 @@
 Themes
 ======
 
-Choose ``modern`` for teal robots with white arrows on light gray, ``ocean`` for a dark background or ``ink`` for fading brush strokes. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
+Choose ``modern`` for teal robots with white arrows on light gray, ``ocean`` for a dark background or ``inkwash`` for ink blue, muted teal and ochre on a warm paper background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``.
 
 For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file.
 
@@ -53,7 +53,9 @@ Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of
 
 **Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups.
 
-**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Use ``traj_style: ink`` with ``show_trajectory: true`` to draw a fine line with a fading wash over the last 30 steps. Opacity ranges from 0 (transparent) to 1 (opaque).
+**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Opacity ranges from 0 (transparent) to 1 (opaque).
+
+With ``show_trajectory: true``, the ``inkwash`` theme displays the last 15 points. Set ``keep_traj_length`` in the theme’s ``styles`` or override it in the object’s ``plot``. Use ``0`` for the full path. Choose a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line for ``traj_style``, or use ``ink`` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer.
 
 Keep visibility and dimensions in the scene file. For example, ``traj_alpha`` affects only visible trajectories. A ``lidar2d`` sensor can override ``lidar_alpha`` with ``plot.alpha`` or hide return dots with ``plot.hit_color: null``.
 

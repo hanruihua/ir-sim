@@ -2315,6 +2315,9 @@ msgid ""
 "points."
 msgstr "`obj_linewidth`（float/`1.0`）：对象轮廓线宽，单位为 Matplotlib 点。"
 
+msgid "`outline_style` controls the edges of objects and their goals. Use `classic` for sharp edges (default) or `ink` for a soft wash. The effect is independent of trajectory visibility."
+msgstr "`outline_style` 控制对象和目标的轮廓。`classic`（默认）保留清晰边缘，`ink` 让边缘轻微晕开。关闭轨迹显示时，轮廓效果仍然生效。"
+
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1408
 msgid "**Goal Visualization:**"
 msgstr "**目标可视化：**"
@@ -2426,8 +2429,8 @@ msgid "`traj_color` sets the trajectory color. It follows the object's color unl
 msgstr "`traj_color` 设置轨迹颜色。轨迹默认与对象同色。对于使用默认填充色的对象，主题可通过 `colors.trajectory` 指定轨迹颜色。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1436
-msgid "`traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a fading wash over the last 30 steps. `traj_width` controls the width of the wash."
-msgstr "`traj_style` 设置轨迹线型（`-`、`--`、`:` 或 `-.`），默认为 `-`。设为 `ink` 时，细线记录运动路径，最近 30 步会叠加由浓到淡的墨迹。`traj_width` 控制墨迹宽度。"
+msgid "`traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer. `traj_width` controls the width of the wash."
+msgstr "`traj_style` 设置轨迹线型（`-`、`--`、`:` 或 `-.`），默认为 `-`。设为 `ink` 时，墨迹沿细线向轨迹尾端逐渐收细、变淡，最多覆盖最近 30 步。`traj_width` 控制墨迹宽度。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1437
 msgid ""
@@ -2444,10 +2447,8 @@ msgid "`traj_zorder` (int/`0`): Z-order for trajectory elements."
 msgstr "`traj_zorder`（int）：路径层级，默认 0。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1440
-msgid ""
-"`keep_traj_length` (int/`0`): Number of steps to keep from the end of "
-"trajectory. Default is 0 (keep all steps)."
-msgstr "`keep_traj_length`（int）：保留的尾段步数，默认 0（保留全部）。"
+msgid "`keep_traj_length` sets how many recent trajectory points to display. Use a nonnegative integer. The default is `0` (full path) or `15` with the `inkwash` theme."
+msgstr "`keep_traj_length` 设置显示最近多少个轨迹点，取非负整数。默认值为 `0`（完整路径），`inkwash` 主题默认为 `15`。"
 
 #: ../../../../../../../Users/han/tech/ir-sim/docs/source/yaml_config/configuration.md:1442
 msgid "**Object Trail Visualization:**"

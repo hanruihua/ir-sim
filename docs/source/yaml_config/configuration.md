@@ -357,6 +357,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_alpha</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span><span class="yt-desc">transparency 0–1</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_linestyle</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"-"</span><span class="yt-desc">outline line style</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_linewidth</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">1.0</span></div>
+          <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">outline_style</a><span class="yt-type yt-t-str"><b class="yt-pill">str</b></span><span class="yt-def">"classic"</span><span class="yt-desc">classic | ink</span></div>
           <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">obj_zorder</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">3 / 1; image 2</span><span class="yt-desc">draw order (robot / obstacle / image)</span></div>
         </div>
         <div class="yt-utabpanel">
@@ -401,7 +402,7 @@ In a combined configuration for multiple simulators, these keys may be nested un
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">traj_width</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">object's width</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">traj_alpha</a><span class="yt-type yt-t-num"><b class="yt-pill">float</b></span><span class="yt-def">0.5</span></div>
             <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">traj_zorder</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">0</span></div>
-            <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">keep_traj_length</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">0</span><span class="yt-desc">0 = keep all</span></div>
+            <div class="yt-leaf"><a class="yt-key" href="#p-o-plot">keep_traj_length</a><span class="yt-type yt-t-num"><b class="yt-pill">int</b></span><span class="yt-def">0</span><span class="yt-desc">0 = keep all, inkwash = 15</span></div>
           </div>
         </div>
         <div class="yt-utabpanel">
@@ -1578,6 +1579,7 @@ env.step(env.robot.vel_world2body(world_vel))
   - `obj_edge_color` sets the outline color of a filled shape. Objects with the default fill use the theme's `robot_edge` or `obstacle_edge` when available.
   - `obj_alpha` (float/`1.0`): Transparency of the object (0.0 to 1.0).
   - `obj_linewidth` (float/`1.0`): Width of the object outline in Matplotlib points.
+  - `outline_style` controls the edges of objects and their goals. Use `classic` for sharp edges (default) or `ink` for a soft wash. The effect is independent of trajectory visibility.
 
   **Goal Visualization:**
   - `show_goal` (bool/`False`): Whether to show the goal position.
@@ -1608,11 +1610,11 @@ env.step(env.robot.vel_world2body(world_vel))
   **Trajectory Path Visualization:**
   - `show_trajectory` (bool/`False`): Whether to show the trajectory line.
     - `traj_color` sets the trajectory color. It follows the object's color unless the theme supplies `colors.trajectory` for objects with the default fill.
-    - `traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a fading wash over the last 30 steps. `traj_width` controls the width of the wash.
+    - `traj_style` sets the line style (`-`, `--`, `:` or `-.`). The default is `-`. Set it to `ink` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer. `traj_width` controls the width of the wash.
     - `traj_width` (float/object width): Width of the trajectory line. Default is the object's width.
     - `traj_alpha` (float/`0.5`): Transparency of the trajectory (0.0 to 1.0).
     - `traj_zorder` (int/`0`): Z-order for trajectory elements.
-    - `keep_traj_length` (int/`0`): Number of steps to keep from the end of trajectory. Default is 0 (keep all steps).
+    - `keep_traj_length` sets how many recent trajectory points to display. Use a nonnegative integer. The default is `0` (full path) or `15` with the `inkwash` theme.
 
   **Object Trail Visualization:**
   - `show_trail` (bool/`False`): Whether to show object trails.

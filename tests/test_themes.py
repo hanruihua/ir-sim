@@ -57,7 +57,7 @@ def catalog(tmp_path, monkeypatch):
 
 def test_catalog():
     files = theme.theme_files()
-    built_in = {"default", "ink", "modern", "ocean"}
+    built_in = {"default", "inkwash", "modern", "ocean"}
     assert built_in <= files.keys()
     assert irsim.list_themes() == sorted(files)
     for name, path in files.items():
@@ -75,7 +75,7 @@ def test_catalog_uses_yaml_name(catalog):
     assert irsim.list_themes() == ["blueprint"]
 
 
-@pytest.mark.parametrize("name", ["default", "ocean", "modern", "ink"])
+@pytest.mark.parametrize("name", ["default", "ocean", "modern", "inkwash"])
 def test_export(tmp_path, name):
     path = irsim.export_theme(name, os.path.join(tmp_path, "深海Map.yaml"))
     assert isinstance(path, str)
@@ -103,7 +103,11 @@ def test_export(tmp_path, name):
         "colors: {arrow_style: red}",
         "colors: {}\narrow_style: modern",
         "styles: {arrow_style: unknown}",
+        "styles: {outline_style: unknown}",
         "styles: {traj_style: dotted-line}",
+        "styles: {keep_traj_length: -1}",
+        "styles: {keep_traj_length: 1.5}",
+        "styles: {keep_traj_length: true}",
         "styles: {goal_alpha: true}",
         "styles: {traj_alpha: 1.1}",
         "styles: {lidar_alpha: -0.1}",
@@ -456,6 +460,9 @@ def test_unthemed_alpha_and_trails(tmp_path, env_factory):
         env.step()
         env.step()
         env.render()
+        robot.plot_trajectory(robot.ax)
+        assert robot.keep_traj_length == 0
+        assert not robot.object_patch.get_path_effects()
         assert robot.plot_trail_list[-1].get_linewidth() == 1.5
         robot.plot_trail(robot.ax, robot.state, trail_linewidth=0.8)
         assert robot.plot_trail_list[-1].get_linewidth() == 0.8
@@ -611,17 +618,32 @@ def test_lidar_and_trajectory(scene, env_factory):
 
 
 @pytest.mark.parametrize("projection", ["2d", "3d"])
+def test_ink_outlines_without_trajectories(tmp_path, env_factory, projection):
+    text = SCENE.replace("show_trajectory: true", "show_trajectory: false")
+    scene = _write(tmp_path, "outline.yaml", text)
+    env = env_factory(scene, theme="inkwash", projection=projection)
+    robot = env.robot
+    assert robot.object_patch.get_path_effects()
+    assert robot.goal_patch.get_path_effects()
+    assert env.obstacle_list[0].object_patch.get_path_effects()
+    env.render(outline_style="classic")
+    assert not robot.object_patch.get_path_effects()
+    assert not robot.goal_patch.get_path_effects()
+
+
+@pytest.mark.parametrize("projection", ["2d", "3d"])
 def test_ink_trajectory(scene, env_factory, projection, tmp_path):
-    env = env_factory(scene, theme="ink", projection=projection)
+    env = env_factory(scene, theme="inkwash", projection=projection)
     env.path_param.fig_path = os.fspath(tmp_path)
-    for _ in range(5):
+    for _ in range(20):
         env.step([0.5, 0.2])
-    env.render(keep_traj_length=3)
-    line = env.robot.trajectory_line[0]
-    assert line.get_path_effects()
-    points = line.get_data_3d() if projection == "3d" else line.get_data()
-    assert len(points[0]) == 3
-    env.save_figure("ink.png", bbox_inches=None)
+    for kwargs, length in [({}, 15), ({"keep_traj_length": 3}, 3)]:
+        env.render(**kwargs)
+        line = env.robot.trajectory_line[0]
+        assert line.get_path_effects()
+        points = line.get_data_3d() if projection == "3d" else line.get_data()
+        assert len(points[0]) == length
+    env.save_figure("inkwash.png", bbox_inches=None)
     env.render(traj_style="--", traj_alpha=0.3)
     line = env.robot.trajectory_line[0]
     assert not line.get_path_effects()
@@ -629,13 +651,37 @@ def test_ink_trajectory(scene, env_factory, projection, tmp_path):
     assert line.get_alpha() == 0.3
 
 
+def test_ink_trajectory_overrides(tmp_path, env_factory):
+    text = SCENE.replace("show_goal: true", "keep_traj_length: 0")
+    scene = _write(tmp_path, "full.yaml", text)
+    env = env_factory(scene, theme="inkwash")
+    robot = env.robot
+    for _ in range(20):
+        env.step([0.5, 0.2])
+    env.render()
+    assert len(robot.trajectory_line[0].get_xdata()) == len(robot.trajectory) > 15
+    del robot.plot_kwargs["keep_traj_length"]
+    robot.plot_trajectory(robot.ax)
+    assert len(robot.trajectory_line[0].get_xdata()) == 15
+    robot.plot_trajectory(robot.ax, keep_traj_length=0)
+    assert len(robot.trajectory_line[0].get_xdata()) == len(robot.trajectory)
+
+
 def test_ink_fades_to_a_fine_line(tmp_path):
-    output = irsim.preview_theme("ink", os.path.join(tmp_path, "ink.png"))
+    path = _write(
+        tmp_path,
+        "full.yaml",
+        "name: full\nbase: inkwash\nstyles: {keep_traj_length: 0}",
+    )
+    output = irsim.preview_theme(
+        irsim.theme_load(path), os.path.join(tmp_path, "inkwash.png")
+    )
     pixels = image.imread(output)
     # The first scene has a dark centerline and a wash that deepens near the robot.
     assert pixels[315:319, 80, 0].min() < 0.3
-    assert pixels[307, 80, 0] > 0.98
-    assert pixels[255, 220, 0] < pixels[290, 160, 0] < 0.98
+    paper = pixels[0, 0, 0]
+    assert pixels[307, 80, 0] == paper
+    assert pixels[255, 220, 0] < pixels[290, 160, 0] < paper
 
 
 def test_lidar_plot_uses_latest_scan(scene, env_factory):
@@ -705,7 +751,7 @@ def _contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
-@pytest.mark.parametrize("name", ["ink", "modern", "ocean"])
+@pytest.mark.parametrize("name", ["inkwash", "modern", "ocean"])
 def test_obstacles_stand_out(name):
     """The outline color draws lines and map cells, and arrows on the fill."""
     p = theme.get_theme(name)
@@ -826,11 +872,11 @@ def test_3d_bodies_follow_their_pose(tmp_path, env_factory, selection):
 
 def test_ink_centerline_stays_visible(tmp_path, env_factory):
     text = """
-world: {width: 200, height: 200, plot: {theme: ink}}
+world: {width: 200, height: 200, plot: {theme: inkwash}}
 robot:
   kinematics: {name: diff}
   state: [50, 100, 0]
-  plot: {show_trajectory: true}
+  plot: {show_trajectory: true, keep_traj_length: 0}
 """
     env = env_factory(_write(tmp_path, "scene.yaml", text))
     for _ in range(150):  # leave the start far behind the body and the wash
@@ -839,7 +885,7 @@ robot:
     figure = env.robot.ax.figure
     figure.canvas.draw()
     line = env.robot.trajectory_line[0]
-    assert line.get_linewidth() * 0.09 < 0.6
+    assert line.get_linewidth() * 0.05 < 0.6
     pixels = np.asarray(figure.canvas.buffer_rgba())[..., :3].min(axis=2)
     x, y = env.robot.ax.transData.transform(np.column_stack(line.get_data())[0])
     row, column = int(pixels.shape[0] - y), int(x)

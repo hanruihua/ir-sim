@@ -54,6 +54,7 @@ class PatchStyle:
     linestyle: str = "-"  # Patch boundary style.
     line_width: float = 1.0  # Boundary width in Matplotlib points.
     edge_color: Any = None  # Optional outline color.
+    outline_style: str = "classic"  # Edge treatment for objects and goals.
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,8 +64,25 @@ class ImageStyle:
     zorder: int = 2  # Preserve the legacy image layer default.
 
 
+class _InkOutline(AbstractPathEffect):
+    """Soften the edge without repainting the fill or moving the boundary."""
+
+    def draw_path(self, renderer, gc, tpath, affine, rgbFace=None):
+        width = gc.get_linewidth()
+        opacity = gc.get_rgb()[3]
+        ink = renderer.new_gc()
+        ink.copy_properties(gc)
+        ink.set_joinstyle("round")
+        for spread, fade in ((8, 0.06), (4, 0.12), (2, 0.18)):
+            ink.set_linewidth(width * spread)
+            ink.set_alpha(opacity * fade)
+            renderer.draw_path(ink, tpath, affine, None)
+        ink.restore()
+        renderer.draw_path(gc, tpath, affine, rgbFace)
+
+
 class _InkStroke(AbstractPathEffect):
-    """Layer a fading wash behind the recent path and retain its fine centerline."""
+    """Taper the wash toward the tail and retain a fine line along the path."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -74,7 +92,8 @@ class _InkStroke(AbstractPathEffect):
         # Only the last 30 steps carry a wash, even with unlimited history.
         tail = tpath.vertices[-31:]
         steps = len(tail) - 1
-        opacity = gc.get_rgb()[3] * 0.18
+        width = gc.get_linewidth()
+        opacity = gc.get_rgb()[3] * 0.22
         # One context and one path serve every step: creating them per step
         # cost more than drawing the wash.
         ink = renderer.new_gc()
@@ -82,13 +101,23 @@ class _InkStroke(AbstractPathEffect):
         ink.set_capstyle("round")
         for i in range(1, steps + 1):
             self._step.vertices[:] = tail[i - 1 : i + 1]
-            ink.set_alpha(opacity * i / steps)
+            weight = i / steps
+            ink.set_linewidth(width * weight**0.5)
+            ink.set_alpha(opacity * weight)
             renderer.draw_path(ink, self._step, affine, None)
         ink.copy_properties(gc)
         # The centerline stays visible when a large world makes the path thin.
-        ink.set_linewidth(max(gc.get_linewidth() * 0.09, 0.6))
+        ink.set_linewidth(max(width * 0.05, 0.6))
         renderer.draw_path(ink, tpath, affine, rgbFace)
         ink.restore()
+
+
+def _apply_ink(artist: Any, style: str, effect: type[AbstractPathEffect]) -> None:
+    """Update only when a reused artist switches into or out of ink."""
+    effects = artist.get_path_effects()
+    has_ink = bool(effects) and isinstance(effects[0], effect)
+    if (style == "ink") != has_ink:
+        artist.set_path_effects([effect()] if style == "ink" else [])
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,12 +133,8 @@ class LineStyle:
 
     def apply_style(self, line) -> None:
         """Set the trajectory stroke on a new or reused line."""
-        ink = self.style == "ink"
-        line.set_linestyle("-" if ink else self.style)
-        effects = line.get_path_effects()
-        has_ink = bool(effects) and isinstance(effects[0], _InkStroke)
-        if ink != has_ink:
-            line.set_path_effects([_InkStroke()] if ink else [])
+        line.set_linestyle("-" if self.style == "ink" else self.style)
+        _apply_ink(line, self.style, _InkStroke)
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +270,7 @@ class ObjectPlotOptions:
                 "obj_zorder": "zorder",
                 "obj_linestyle": "linestyle",
                 "obj_linewidth": "line_width",
+                "outline_style": "outline_style",
             },
         )
         image = _replace_fields(
@@ -257,6 +283,7 @@ class ObjectPlotOptions:
             values,
             {
                 "goal_color": "color",
+                "outline_style": "outline_style",
                 "goal_alpha": "alpha",
                 "goal_zorder": "zorder",
             },
@@ -563,6 +590,7 @@ class ObjectPlot:
             linestyle=style.linestyle,
             linewidth=style.line_width,
         )
+        _apply_ink(element, style.outline_style, _InkOutline)
 
     def _update_object_line(
         self,
@@ -635,6 +663,7 @@ class ObjectPlot:
             alpha=style.alpha,
             zorder=style.zorder,
         )
+        _apply_ink(element, style.outline_style, _InkOutline)
 
     def _update_arrow_patch(
         self,
@@ -802,6 +831,7 @@ class ObjectPlot:
                 linewidth=style.line_width,
                 zorder=style.zorder,
             )
+            _apply_ink(owner.object_patch, style.outline_style, _InkOutline)
             owner.plot_patch_list.append(owner.object_patch)
         except Exception as exc:
             owner.logger.error(f"Error occurred while plotting object: {exc!s}")
@@ -855,15 +885,17 @@ class ObjectPlot:
         self,
         ax: Any,
         trajectory: list[Any] | None = None,
-        keep_traj_length: int = 0,
+        keep_traj_length: int | None = None,
         _options: ObjectPlotOptions | None = None,
         **kwargs: Any,
     ) -> None:
         """Draw the object's trajectory."""
         if _options is None:
-            options = self._resolve_options(
-                {**kwargs, "keep_traj_length": keep_traj_length}
-            )
+            if keep_traj_length is not None:
+                kwargs["keep_traj_length"] = keep_traj_length
+            elif self._theme is None or "keep_traj_length" not in self._theme.styles:
+                kwargs["keep_traj_length"] = 0
+            options = self._resolve_options(kwargs)
         else:
             options = _options
         trajectory = self.owner.trajectory if trajectory is None else trajectory
@@ -930,6 +962,7 @@ class ObjectPlot:
             alpha=options.goal.alpha,
             zorder=options.goal.zorder,
         )
+        _apply_ink(self.owner.goal_patch, options.goal.outline_style, _InkOutline)
         self.owner.plot_patch_list.append(self.owner.goal_patch)
 
     def plot_text(

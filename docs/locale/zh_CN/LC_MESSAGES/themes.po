@@ -21,8 +21,8 @@ msgstr ""
 msgid "Themes"
 msgstr "主题"
 
-msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``ocean`` for a dark background or ``ink`` for fading brush strokes. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
-msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``ocean`` 使用深色背景，``ink`` 则用渐淡的墨迹绘制轨迹。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
+msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``ocean`` for a dark background or ``inkwash`` for ink blue, muted teal and ochre on a warm paper background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
+msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``ocean`` 使用深色背景，``inkwash`` 取意于中国水墨画，在暖白底色上搭配墨蓝、青色和赭色。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
 
 msgid "For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file."
 msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变仿真轨迹和传感器读数。在三维场景中，``env.reload()`` 会保留原图窗，并按场景文件更新配色和坐标轴范围。"
@@ -57,8 +57,11 @@ msgstr "使用 ``irsim.export_theme(\"modern\", \"starter.yaml\")`` 保存内置
 msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For example, ``arrow`` sets the arrow color, ``robot_edge`` and ``obstacle_edge`` set outlines, and ``trajectory`` sets the path color. ``obstacle_edge`` also draws line obstacles, occupied map cells and the arrows of moving obstacles. ``cycle`` sets the color sequence for groups."
 msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。例如，``arrow`` 设置箭头颜色，``robot_edge`` 和 ``obstacle_edge`` 分别设置机器人和障碍物的轮廓颜色，``trajectory`` 设置轨迹颜色。``obstacle_edge`` 还用于绘制线状障碍物、被占用栅格和动态障碍物的箭头。``cycle`` 设置对象组的颜色序列。"
 
-msgid "**Styles** support the seven keys shown above. Choose ``classic`` or ``modern`` for ``arrow_style``. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``traj_style`` to a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line. Use ``traj_style: ink`` with ``show_trajectory: true`` to draw a fine line with a fading wash over the last 30 steps. Opacity ranges from 0 (transparent) to 1 (opaque)."
-msgstr "**样式** （``styles``）支持上例中的七个字段。``arrow_style`` 可选 ``classic`` 或 ``modern``。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。``traj_style`` 可选实线（``-``）、虚线（``--``）、点划线（``-.``）或点线（``:``）。开启 ``show_trajectory: true`` 并设置 ``traj_style: ink`` 后，细线记录运动路径，最近 30 步会叠加由浓到淡的墨迹。不透明度范围为 0（完全透明）到 1（完全不透明）。"
+msgid "**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Opacity ranges from 0 (transparent) to 1 (opaque)."
+msgstr "**样式** （``styles``）控制箭头、轮廓、轨迹和不透明度。``arrow_style`` 可选 ``classic`` 或 ``modern``。将 ``outline_style`` 设为 ``ink``，机器人、障碍物和目标的轮廓会轻微晕开。设为 ``classic`` 则边缘清晰。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。不透明度范围为 0（完全透明）到 1（完全不透明）。"
+
+msgid "With ``show_trajectory: true``, the ``inkwash`` theme displays the last 15 points. Set ``keep_traj_length`` in the theme’s ``styles`` or override it in the object’s ``plot``. Use ``0`` for the full path. Choose a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line for ``traj_style``, or use ``ink`` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer."
+msgstr "开启 ``show_trajectory: true`` 后，``inkwash`` 主题默认显示最近 15 个轨迹点。可在主题的 ``styles`` 中设置 ``keep_traj_length``，也可在对象的 ``plot`` 中覆盖它。设为 ``0`` 可显示完整路径。``traj_style`` 可选实线（``-``）、虚线（``--``）、点划线（``-.``）或点线（``:``）。设为 ``ink`` 时，墨迹沿细线向轨迹尾端逐渐收细、变淡，最多覆盖最近 30 步。"
 
 msgid "Keep visibility and dimensions in the scene file. For example, ``traj_alpha`` affects only visible trajectories. A ``lidar2d`` sensor can override ``lidar_alpha`` with ``plot.alpha`` or hide return dots with ``plot.hit_color: null``."
 msgstr "显示开关和尺寸由场景文件控制。例如，只有开启轨迹显示后，``traj_alpha`` 才会生效。``lidar2d`` 传感器可通过 ``plot.alpha`` 覆盖 ``lidar_alpha``，或用 ``plot.hit_color: null`` 隐藏回波点。"

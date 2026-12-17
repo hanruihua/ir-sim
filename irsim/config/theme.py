@@ -27,6 +27,7 @@ _METADATA = {"name", "author", "description", "base", "source"}
 _COLOR_FIELDS = PALETTE_FIELDS - {"styles"}
 _STYLE_CHOICES = {
     "arrow_style": ("classic", "modern"),
+    "outline_style": ("classic", "ink"),
     "traj_style": ("-", "--", "-.", ":", "solid", "dashed", "dashdot", "dotted", "ink"),
 }
 _ALPHA_FIELDS = {"goal_alpha", "traj_alpha", "lidar_alpha", "fov_alpha"}
@@ -73,6 +74,8 @@ def _valid_color(key: str, value: Any) -> bool:
 def _check_style(key: str, value: Any, path: str) -> Any:
     """Validate a style with the checks of world and object settings."""
     name = f"styles.{key}"
+    if key == "keep_traj_length" and type(value) is int and value >= 0:
+        return value
     if type(value) in (int, float) and (key in _ALPHA_FIELDS or key == "obj_linewidth"):
         high = 1 if key in _ALPHA_FIELDS else None
         check_number(value, name, low=0, high=high, context=path)

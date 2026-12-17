@@ -1522,7 +1522,7 @@ class ObjectBase:
         self,
         ax: Any,
         trajectory: list | None = None,
-        keep_traj_length: int = 0,
+        keep_traj_length: int | None = None,
         **kwargs: Any,
     ) -> None:
         """Draw this object's trajectory."""
