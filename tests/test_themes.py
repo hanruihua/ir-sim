@@ -870,6 +870,25 @@ def test_3d_bodies_follow_their_pose(tmp_path, env_factory, selection):
         env.render()
 
 
+@pytest.mark.parametrize("selection", ["theme: modern", "theme: default"])
+def test_3d_lines_keep_their_style(tmp_path, env_factory, selection):
+    text = f"""
+world: {{plot: {{{selection}}}}}
+obstacle:
+  - shape: {{name: linestring, vertices: [[4, 0], [6, 7]]}}
+    plot: {{obj_linestyle: "--"}}
+  - shape: {{name: linestring, vertices: [[8, 0], [8, 7]]}}
+    kinematics: {{name: diff}}
+    plot: {{obj_linestyle: ":"}}
+"""
+    env = env_factory(_write(tmp_path, "scene.yaml", text), projection="3d")
+    for _ in range(2):
+        styles = [line.object_patch.get_linestyle() for line in env.obstacle_list]
+        assert styles == ["--", ":"]
+        env.step()
+        env.render()
+
+
 def test_ink_centerline_stays_visible(tmp_path, env_factory):
     text = """
 world: {width: 200, height: 200, plot: {theme: inkwash}}

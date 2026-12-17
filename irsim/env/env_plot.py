@@ -1183,14 +1183,13 @@ def _draw_line(
         line = art3d.Line3D(vertices[0, :], vertices[1, :], zs=zs)
     else:
         line = Line2D(vertices[0, :], vertices[1, :])
-        if linestyle is not None:
-            line.set_linestyle(linestyle)
     set_patch_property(
         line,
         ax,
         color=color,
         alpha=alpha,
         zorder=zorder,
+        linestyle=linestyle,
         linewidth=kwargs.get("linewidth"),
     )
     ax.add_line(line)
