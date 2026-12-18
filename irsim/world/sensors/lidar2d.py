@@ -1,9 +1,8 @@
 from functools import cache
 from math import cos, pi, sin
-from types import ModuleType
+from types import EllipsisType, ModuleType
 from typing import TYPE_CHECKING
 
-import matplotlib.transforms as mtransforms
 import numpy as np
 import shapely
 from matplotlib.collections import LineCollection
@@ -52,7 +51,7 @@ class Lidar2D:
         std (float): Standard deviation for range noise.
         angle_std (float): Standard deviation for angle noise.
         offset (list): Offset of the sensor from the object's position.
-        alpha (float): Transparency for plotting.
+        alpha (float): Beam opacity. Defaults to the theme's ``lidar_alpha`` or 0.3.
         has_velocity (bool): Whether the sensor measures velocity.
         **kwargs: Additional arguments.
             color (str): Color of the sensor.
@@ -73,7 +72,7 @@ class Lidar2D:
         - angle_std (float): Standard deviation of each beam's direction in radians, applied when `noise` is True. Default is 0, which keeps the directions exact.
         - offset (np.ndarray): Offset of the sensor relative to the object's position, formatted as [x, y, theta]. Default is [0, 0, 0].
         - lidar_origin (np.ndarray): Origin position of the Lidar sensor, considering offset and the object's state.
-        - alpha (float): Transparency level for plotting the laser beams. Default is 0.3.
+        - alpha (float): Beam opacity. Defaults to the theme's ``lidar_alpha`` or 0.3.
         - has_velocity (bool): Whether the sensor measures the velocity of detected points. Default is False.
         - velocity (np.ndarray): Velocity data for each laser beam, formatted as (2, number) array. Effective only if `has_velocity` is True. Initialized to zeros.
         - time_inc (float): Time increment for each scan, simulating the sensor's time resolution. Default is 5e-4.
@@ -100,7 +99,7 @@ class Lidar2D:
         std: float = 0.2,
         angle_std: float = 0.0,
         offset: list[float] | None = None,
-        alpha: float = 0.3,
+        alpha: float | EllipsisType | None = ...,
         has_velocity: bool = False,
         **kwargs,
     ) -> None:
@@ -132,6 +131,8 @@ class Lidar2D:
         # (preferred) or as flat top-level keys (backward compatible).
         _plot = kwargs.get("plot") or {}
         self._plot_cfg = _plot
+        if alpha is ...:
+            alpha = palette_param.styles.get("lidar_alpha", 0.3)
         self.alpha = _plot.get("alpha", alpha)
         self.has_velocity = has_velocity
         self.velocity = np.zeros((2, number))
@@ -157,6 +158,10 @@ class Lidar2D:
 
         self.color = _plot.get("color", kwargs.get("color", palette_param.lidar))
 
+        self.hit_color = _plot.get(
+            "hit_color", kwargs.get("hit_color", palette_param.lidar_hit)
+        )
+        self._theme = palette_param.current_theme()
         self.obj_id = obj_id
 
         # Parent object reference (set by ObjectBase or SensorFactory)
@@ -164,6 +169,7 @@ class Lidar2D:
 
         self.plot_patch_list = []
         self.plot_line_list = []
+        self._hits = None
         self.plot_text_list = []
 
     @property
@@ -336,16 +342,24 @@ class Lidar2D:
         self._scan_directions = directions
         self._geometry_cache = None
 
+    def _scan_segments(self, *, nominal: bool = False) -> np.ndarray:
+        """World-space beam segments shared by the plot and scan geometry."""
+        if self._scan_origin is None or self._scan_directions is None:
+            # The first plot is initialized before the first scan.
+            return shapely.get_coordinates(self._init_geometry).reshape(-1, 2, 2)
+        directions = self._scan_directions
+        if nominal and self._cast_angles is not self.angle_list:
+            angles = self.angle_list + self.lidar_origin[2, 0]
+            directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        endpoints = self._scan_origin + self.range_data[:, None] * directions
+        origins = np.broadcast_to(self._scan_origin, endpoints.shape)
+        return np.stack([origins, endpoints], axis=1)
+
     @property
     def _geometry(self):
         if self._geometry_cache is None and self._scan_origin is not None:
-            endpoints = (
-                self._scan_origin + self.range_data[:, None] * self._scan_directions
-            )
-            origins = np.broadcast_to(self._scan_origin, endpoints.shape)
-            beam_coordinates = np.stack([origins, endpoints], axis=1)
             self._geometry_cache = shapely.multilinestrings(
-                shapely.linestrings(beam_coordinates),
+                shapely.linestrings(self._scan_segments()),
             )
         return self._geometry_cache
 
@@ -460,156 +474,44 @@ class Lidar2D:
 
     @property
     def state(self) -> np.ndarray:
-        """
-        Get the current state of the lidar sensor.
-
-        Returns:
-            np.ndarray: Current state of the sensor.
-        """
+        """Carrier pose used for the most recent scan."""
         return self._state
 
     def _plot(self, ax, state, **kwargs):
-        """
-        Plot the Lidar's detected lines using the specified state for positioning.
-        Creates line segments in local coordinates and applies transforms to position them.
-
-        Args:
-            ax: Matplotlib axis.
-            state: State vector [x, y, theta, ...] defining lidar position and orientation.
-            **kwargs: Plotting options.
-        """
-        lines = []
-
-        if isinstance(ax, Axes3D):
-            # For 3D plotting, calculate actual world coordinates since transforms don't work the same way
-            if state is not None and len(state) > 0:
-                # Calculate lidar position based on object state and sensor offset
-                lidar_x = self.lidar_origin[0, 0]
-                lidar_y = self.lidar_origin[1, 0]
-                lidar_theta = (
-                    self.lidar_origin[2, 0] if self.lidar_origin.shape[0] > 2 else 0
-                )
-            else:
-                lidar_x, lidar_y, lidar_theta = 0, 0, 0
-
-            # Create line segments in world coordinates for 3D
-            for i in range(self.number):
-                x_local = self.range_data[i] * cos(self.angle_list[i])
-                y_local = self.range_data[i] * sin(self.angle_list[i])
-
-                # Transform to world coordinates
-                x_world = (
-                    lidar_x + x_local * cos(lidar_theta) - y_local * sin(lidar_theta)
-                )
-                y_world = (
-                    lidar_y + x_local * sin(lidar_theta) + y_local * cos(lidar_theta)
-                )
-
-                start_point = np.array([lidar_x, lidar_y, 0])
-                end_point = np.array([x_world, y_world, 0])
-                segment = [start_point, end_point]
-                lines.append(segment)
-
-            self.laser_LineCollection = Line3DCollection(
-                lines, linewidths=1, colors=self.color, alpha=self.alpha, zorder=2
+        """Create the beam collection and optional 2D return markers once."""
+        is_3d = isinstance(ax, Axes3D)
+        collection = Line3DCollection if is_3d else LineCollection
+        self.laser_LineCollection = collection(
+            [], linewidths=1, colors=self.color, alpha=self.alpha, zorder=2
+        )
+        self._hits = None
+        if not is_3d and self.hit_color and self.sensor_type == "lidar2d":
+            (self._hits,) = ax.plot(
+                [], [], "o", ms=2.5, markeredgewidth=0, color=self.hit_color, zorder=2.5
             )
+            self.plot_line_list.append([self._hits])
+
+        self._update_beams(ax)
+        if is_3d:
             ax.add_collection3d(self.laser_LineCollection)
         else:
-            # For 2D plotting, create line segments in local coordinates and use transforms
-            for i in range(self.number):
-                x = self.range_data[i] * cos(self.angle_list[i])
-                y = self.range_data[i] * sin(self.angle_list[i])
-                segment = [np.array([0, 0]), np.array([x, y])]
-                lines.append(segment)
-
-            self.laser_LineCollection = LineCollection(
-                lines, linewidths=1, colors=self.color, alpha=self.alpha, zorder=2
-            )
             ax.add_collection(self.laser_LineCollection)
-
-            # Apply transform for 2D case - use provided state for positioning
-            if state is not None and len(state) > 0:
-                lidar_x = self.lidar_origin[0, 0]
-                lidar_y = self.lidar_origin[1, 0]
-                lidar_theta = (
-                    self.lidar_origin[2, 0] if self.lidar_origin.shape[0] > 2 else 0
-                )
-
-                # Create transform: rotate by lidar orientation, then translate to lidar position
-                trans = (
-                    mtransforms.Affine2D()
-                    .rotate(lidar_theta)
-                    .translate(lidar_x, lidar_y)
-                    + ax.transData
-                )
-                self.laser_LineCollection.set_transform(trans)
-
         self.plot_patch_list.append(self.laser_LineCollection)
 
-    def _step_plot(self):
-        """
-        Update the lidar visualization using matplotlib transforms based on current state.
-        Creates line segments in local coordinates and applies transform to position them.
-        """
-        if not hasattr(self, "laser_LineCollection"):
-            return
-
-        ax = self.laser_LineCollection.axes
-        lines = []
-
-        if ax is None:
-            return
-
+    def _update_beams(self, ax):
+        """Keep legacy beams at nominal angles and return dots on the cast rays."""
+        lines = self._scan_segments(nominal=self._theme is None and self._hits is None)
         if isinstance(ax, Axes3D):
-            # For 3D plotting, calculate actual world coordinates
-            lidar_x = self.lidar_origin[0, 0]
-            lidar_y = self.lidar_origin[1, 0]
-            lidar_theta = (
-                self.lidar_origin[2, 0] if self.lidar_origin.shape[0] > 2 else 0
-            )
-
-            # Create line segments in world coordinates for 3D
-            for i in range(self.number):
-                x_local = self.range_data[i] * cos(self.angle_list[i])
-                y_local = self.range_data[i] * sin(self.angle_list[i])
-
-                # Transform to world coordinates
-                x_world = (
-                    lidar_x + x_local * cos(lidar_theta) - y_local * sin(lidar_theta)
-                )
-                y_world = (
-                    lidar_y + x_local * sin(lidar_theta) + y_local * cos(lidar_theta)
-                )
-
-                start_point = np.array([lidar_x, lidar_y, 0])
-                end_point = np.array([x_world, y_world, 0])
-                segment = [start_point, end_point]
-                lines.append(segment)
-        else:
-            # For 2D plotting, create line segments in local coordinates
-            for i in range(self.number):
-                x = self.range_data[i] * cos(self.angle_list[i])
-                y = self.range_data[i] * sin(self.angle_list[i])
-                segment = [np.array([0, 0]), np.array([x, y])]
-                lines.append(segment)
-
-        # Update line segments
+            lines = np.pad(lines, ((0, 0), (0, 0), (0, 1)))  # z = 0
+        elif self._hits is not None:
+            self._hits.set_data(*lines[self.valid, 1].T)
         self.laser_LineCollection.set_segments(lines)
 
-        # Apply transform to position the LineCollection based on current lidar origin (2D only)
-        if not isinstance(ax, Axes3D):  # 2D case
-            lidar_x = self.lidar_origin[0, 0]
-            lidar_y = self.lidar_origin[1, 0]
-            lidar_theta = (
-                self.lidar_origin[2, 0] if self.lidar_origin.shape[0] > 2 else 0
-            )
-
-            # Create transform: rotate by lidar orientation, then translate to lidar position
-            trans = (
-                mtransforms.Affine2D().rotate(lidar_theta).translate(lidar_x, lidar_y)
-                + ax.transData
-            )
-            self.laser_LineCollection.set_transform(trans)
+    def _step_plot(self):
+        """Refresh the existing artists if they are still attached."""
+        rays = getattr(self, "laser_LineCollection", None)
+        if rays is not None and rays.axes is not None:
+            self._update_beams(rays.axes)
 
     def step_plot(self):
         """
@@ -633,7 +535,7 @@ class Lidar2D:
         """
 
         if laser_color is None:
-            laser_color = palette_param.laser_highlight
+            laser_color = (self._theme or palette_param).laser_highlight
         current_color = [self.color] * self.number
         current_alpha = [self.alpha] * self.number
 
@@ -655,6 +557,7 @@ class Lidar2D:
 
         self.plot_patch_list = []
         self.plot_line_list = []
+        self._hits = None
         self.plot_text_list = []
 
     def scan_to_pointcloud(self):

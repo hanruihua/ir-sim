@@ -248,7 +248,7 @@ The solver in {py:mod}`irsim.lib.algorithm.contact` uses the separating axis the
 
 Start each group with a YAML list item (`-`) and set `number` to the group size. Use `distribution: {name: manual}` to supply individual poses or `distribution: {name: random}` to sample them. See the [YAML reference](../yaml_config/configuration.md) for distribution options.
 
-Set `color: cycle` to assign successive palette colors, or provide a list of colors. To change the defaults, edit {py:mod}`irsim.config.palette_param` before calling `irsim.make()`.
+Set `color: cycle` to assign successive colors from the active [theme](../themes.rst), or provide a list of colors. To change the default theme's cycle, set `palette_param.cycle` in {py:mod}`irsim.config.palette_param` before calling `irsim.make()`.
 
 ::::{tab-set}
 

@@ -244,8 +244,8 @@ msgid "Start each group with a YAML list item (`-`) and set `number` to the grou
 msgstr "用 YAML 列表项（`-`）开始每一组，用 `number` 设置对象数量。用 `distribution: {name: manual}` 逐个指定位姿，或用 `distribution: {name: random}` 随机采样。分布选项见 [YAML 参考](../yaml_config/configuration.md)。"
 
 #: ../../source/usage/configure_robots_obstacles.md:233
-msgid "Set `color: cycle` to assign successive palette colors, or provide a list of colors. To change the defaults, edit {py:mod}`irsim.config.palette_param` before calling `irsim.make()`."
-msgstr "设置 `color: cycle` 可依次分配调色板中的颜色，也可直接指定颜色列表。要更改默认值，请在调用 `irsim.make()` 之前修改 {py:mod}`irsim.config.palette_param`。"
+msgid "Set `color: cycle` to assign successive colors from the active [theme](../themes.rst), or provide a list of colors. To change the default theme's cycle, set `palette_param.cycle` in {py:mod}`irsim.config.palette_param` before calling `irsim.make()`."
+msgstr "设置 `color: cycle` 可依次分配当前[主题](../themes.rst)中的颜色，也可直接指定颜色列表。要更改默认主题的颜色序列，请在调用 `irsim.make()` 前设置 {py:mod}`irsim.config.palette_param` 中的 `palette_param.cycle`。"
 
 #: ../../source/usage/configure_robots_obstacles.md:301
 msgid "Two groups of differential-drive robots sharing a world with four obstacles"

@@ -1,0 +1,20 @@
+name: cobalt
+author: "@your-handle"
+
+colors:
+  background: "#FFFFFF"
+  obstacle: "#A9BEDC"
+  obstacle_edge: "#4C6690"
+  robot: "#285490"
+  arrow: "#FFFFFF"
+  lidar: "#B45529"
+  lidar_hit: "#933612"
+  cycle: ["#285490", "#008074", "#AE4D30"]
+styles:
+  arrow_style: modern
+  obj_linewidth: 0.8
+  goal_alpha: 0.6
+  traj_style: "-"
+  traj_alpha: 0.4
+  lidar_alpha: 0.25
+  fov_alpha: 0.18

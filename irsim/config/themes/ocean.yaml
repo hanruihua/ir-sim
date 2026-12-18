@@ -1,0 +1,21 @@
+name: ocean
+author: hanruihua
+description: Cool blue navigation with coral goals on a dark background
+colors:
+  background: "#122D3D"
+  foreground: "#E6F2FF"
+  robot: "#70D6FF"
+  robot_acker: "#A0DEFF"
+  obstacle: "#2A4958"
+  obstacle_edge: "#819CAB"
+  arrow: "#0B1728"
+  goal: "#FF967C"
+  lidar: "#80CEC4"
+  lidar_hit: "#99F2D9"
+  marker: "#F0A2C0"
+  path: "#70D6FF"
+  quiver: "#E6F2FF"
+  cycle: ["#70D6FF", "#FF967C", "#99F2D9", "#F6CA69", "#D8B5FF"]
+styles:
+  arrow_style: modern
+  goal_alpha: 0.8

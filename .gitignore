@@ -171,3 +171,6 @@ docs/locale/zh_CN/LC_MESSAGES/api/
 
 # internal roadmap — tracked in GitHub Issues/Projects, not the repo
 /todo_list.md
+
+# Rendered by docs/source/theme_gallery.py
+/docs/source/_static/themes/

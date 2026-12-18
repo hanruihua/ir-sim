@@ -509,6 +509,12 @@ class TestDrawPatch:
         )
         assert arr is not None
 
+    def test_invalid_arrow_style(self, ax_2d):
+        with pytest.raises(ValueError, match="requires a radius"):
+            draw_patch(ax_2d, "arrow", arrow_style="modern")
+        with pytest.raises(ValueError, match="Unknown arrow_style"):
+            draw_patch(ax_2d, "arrow", arrow_style="unknown")
+
     def test_draw_line(self, ax_2d):
         """Test drawing line."""
         line_vertices = np.array([[0.0, 1.0], [0.0, 1.0]])
@@ -723,7 +729,16 @@ class TestObjectPlot:
         assert obj.object_patch.get_linewidth() == 2.5
         plt.close(fig)
 
-    def test_compound_object_render_matches_collision_geometry(self):
+    def test_invalid_object_color_is_logged_and_raised(self, dummy_logger, monkeypatch):
+        obj = ObjectBase(shape={"name": "circle", "radius": 0.2})
+        _, ax = plt.subplots()
+        monkeypatch.setattr(dummy_logger, "error", Mock())
+        with pytest.raises(ValueError, match="invalid-color"):
+            obj.plot_object(ax, obj_color="invalid-color")
+        assert "invalid-color" in dummy_logger.error.call_args.args[0]
+
+    @pytest.mark.parametrize("step", [False, True])
+    def test_compound_object_render_matches_collision_geometry(self, step):
         obj = ObjectBase(
             shape={
                 "name": "compound",
@@ -742,7 +757,8 @@ class TestObjectPlot:
 
         fig, ax = plt.subplots()
         obj._init_plot(ax)
-        obj._step_plot()
+        if step:
+            obj._step_plot()
 
         display_vertices = obj.object_patch.get_transform().transform(
             obj.object_patch.get_path().vertices
@@ -981,6 +997,7 @@ class TestObjectPlot:
         assert options.trajectory.alpha == 0.5
         assert options.text.alpha == 1.0
         assert options.trail.alpha == 0.7
+        assert options.trail.line_width == 0.8
         assert options.arrow.alpha == 1.0
         assert options.fov.alpha == 0.5
 

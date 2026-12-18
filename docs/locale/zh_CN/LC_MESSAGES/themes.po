@@ -1,0 +1,130 @@
+# Chinese translations for IR-SIM themes.
+# Copyright (C) 2024, Ruihua Han
+# This file is distributed under the same license as the IR-SIM package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: IR-SIM\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-07-24 20:39+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Generated-By: Babel 2.17.0\n"
+
+
+msgid "Themes"
+msgstr "主题"
+
+msgid "Choose ``modern`` for teal robots with white arrows on light gray, ``ocean`` for a dark background or ``inkwash`` for ink blue, muted teal and ochre on a warm paper background. Each environment loads its own theme when it starts or reloads. Set ``theme: default`` or omit ``theme`` to use the original IR-SIM defaults and any changes you make to ``palette_param``."
+msgstr "``modern`` 在浅灰色背景上绘制蓝绿色机器人和白色箭头，``ocean`` 使用深色背景，``inkwash`` 取意于中国水墨画，在暖白底色上搭配墨蓝、青色和赭色。每个环境在创建和重新加载时独立读取主题。设置 ``theme: default`` 或省略 ``theme`` 时，环境沿用 IR-SIM 默认设置和你对 ``palette_param`` 的修改。"
+
+msgid "For a given scene, projection and ``seed``, changing the theme preserves the simulated motion and sensor readings. In 3D, ``env.reload()`` keeps the same figure and updates its colors and axis limits from the world file."
+msgstr "场景、投影方式和 ``seed`` 相同时，切换主题不会改变仿真轨迹和传感器读数。在三维场景中，``env.reload()`` 会保留原图窗，并按场景文件更新配色和坐标轴范围。"
+
+msgid "With the default settings, the 3D view keeps the original XY frame and starts both axes at zero by default. Other themes show only the 3D axes and apply the world's XY offset to the view. In both cases, the first frame shows the initial LiDAR scan."
+msgstr "使用默认设置时，三维视图保留原有的 XY 外框，X 轴和 Y 轴默认从零开始。使用其他主题时，视图只显示三维坐标轴，并应用场景的 XY 偏移量。两种情况下，首帧都会显示激光雷达的首次扫描结果。"
+
+msgid "IR-SIM lists and exports theme names in lowercase. You can select a theme using any capitalization. The Python argument ``theme`` takes precedence over ``world.plot.theme``. Use ``irsim.make(\"world.yaml\", theme=\"default\")`` to ignore the theme selected in the world file. Explicit object, plot and sensor settings override the theme."
+msgstr "主题列表和导出文件中的主题名统一使用小写。选择主题时不区分大小写。Python 参数 ``theme`` 优先于 ``world.plot.theme``。使用 ``irsim.make(\"world.yaml\", theme=\"default\")`` 可以忽略场景文件中指定的主题。对象、绘图和传感器中显式指定的设置优先于主题。"
+
+msgid "Use ``color: cycle`` to give each robot and its goal the same color. Set ``plot.goal_color`` to choose a separate goal color."
+msgstr "使用 ``color: cycle`` 时，每个机器人的目标点与机器人同色。也可以通过 ``plot.goal_color`` 单独指定目标点颜色。"
+
+msgid "The ``modern`` arrow fits inside the robot. For polygons, it uses the centroid if it lies inside the body, or another interior point otherwise. Set ``robot.plot.arrow_style`` to ``classic`` or ``modern`` to change the shape independently of the theme."
+msgstr "``modern`` 箭头会缩放至机器人轮廓内。对于多边形，箭头以质心为中心。如果质心不在内部，则改用一个内部点。将 ``robot.plot.arrow_style`` 设为 ``classic`` 或 ``modern``，即可单独切换箭头形状。"
+
+msgid "Make a theme"
+msgstr "自定义主题"
+
+msgid "Save :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` beside your Python script. Choose a unique ``name``, preferably one lowercase word. The ``author`` is optional for local use. You can specify ``colors``, ``styles`` or both. Quote hex colors."
+msgstr "将 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 与 Python 脚本放在同一目录。用 ``name`` 指定唯一的主题名，建议使用一个小写单词。本地使用时可以省略 ``author``。配色（``colors``）和样式（``styles``）可以单独设置，也可以同时设置。十六进制颜色值需加引号。"
+
+msgid "Only specify the colors and styles you want to change. When an environment starts or reloads, any settings you omit use the ``default`` theme's current values from ``palette_param``."
+msgstr "只需写出想修改的配色和样式。环境创建或重新加载时，未指定的设置会沿用 ``default`` 主题在 ``palette_param`` 中的当前值。"
+
+msgid "``irsim.theme_load()`` resolves relative paths the same way as world files. It registers the theme in the current Python process and returns its YAML ``name`` in lowercase, here ``cobalt``. Use that name in Python or set ``theme: cobalt`` under ``world.plot``."
+msgstr "``irsim.theme_load()`` 按照与场景文件相同的规则解析相对路径。它在当前 Python 进程中注册主题，并将 YAML 中的 ``name`` 转为小写后返回，本例为 ``cobalt``。可以在 Python 中用这个名称选择主题，也可以在场景的 ``world.plot`` 下设置 ``theme: cobalt``。"
+
+msgid "You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the scene selects its theme. Loading a file alone leaves the scene's theme choice unchanged."
+msgstr "也可以把 ``theme_load`` 传给 ``irsim.make()``，在场景选择主题前加载文件。加载文件只注册主题，场景仍按 ``theme`` 的设置选用。"
+
+msgid "Use ``irsim.export_theme(\"modern\", \"starter.yaml\")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file."
+msgstr "使用 ``irsim.export_theme(\"modern\", \"starter.yaml\")`` 保存内置主题的可编辑副本。该函数以字符串形式返回文件路径，不会覆盖已有文件。"
+
+msgid "**Colors** use the names in :mod:`irsim.config.palette_param`. For objects with the default fill, ``robot_edge`` and ``obstacle_edge`` set outlines and ``trajectory`` sets the trajectory color. ``obstacle_edge`` also colors line obstacles, occupied map cells and the arrows and goals of moving obstacles with the default fill. An explicit object ``color``, including ``cycle``, also colors its goal and trajectory unless you set ``plot.goal_color`` or ``plot.traj_color``."
+msgstr "**配色** （``colors``）的字段名见 :mod:`irsim.config.palette_param`。对于使用默认填充色的对象，``robot_edge`` 和 ``obstacle_edge`` 设置轮廓颜色，``trajectory`` 设置轨迹颜色。``obstacle_edge`` 还用于绘制线状障碍物、被占用栅格，以及使用默认填充色的动态障碍物的箭头和目标。显式指定对象的 ``color``（包括 ``cycle``）后，目标与轨迹也会使用该颜色，除非单独设置 ``plot.goal_color`` 或 ``plot.traj_color``。"
+
+msgid "**Styles** control arrows, outlines, trajectories and opacity. Choose ``classic`` or ``modern`` for ``arrow_style``. Set ``outline_style`` to ``ink`` for a soft wash around robots, obstacles and goals, or ``classic`` for sharp edges. ``obj_linewidth`` sets the width of object outlines and line segments in points. Set ``goal_alpha``, ``traj_alpha``, ``lidar_alpha`` and ``fov_alpha`` between 0 (transparent) and 1 (opaque)."
+msgstr "**样式** （``styles``）控制箭头、轮廓、轨迹和不透明度。``arrow_style`` 可选 ``classic`` 或 ``modern``。将 ``outline_style`` 设为 ``ink``，机器人、障碍物和目标的轮廓会轻微晕开。设为 ``classic`` 则边缘清晰。``obj_linewidth`` 设置对象轮廓和线段的宽度，单位为磅。``goal_alpha``、``traj_alpha``、``lidar_alpha`` 和 ``fov_alpha`` 的取值范围为 0（完全透明）到 1（完全不透明）。"
+
+msgid "With ``show_trajectory: true``, the ``inkwash`` theme displays the last 15 points. Set ``keep_traj_length`` in the theme’s ``styles`` or override it in the object’s ``plot``. Use ``0`` for the full path. Choose a solid (``-``), dashed (``--``), dash-dot (``-.``) or dotted (``:``) line for ``traj_style``, or use ``ink`` for a fine line with a wash that tapers and fades over the most recent 30 steps or fewer."
+msgstr "开启 ``show_trajectory: true`` 后，``inkwash`` 主题默认显示最近 15 个轨迹点。可在主题的 ``styles`` 中设置 ``keep_traj_length``，也可在对象的 ``plot`` 中覆盖它。设为 ``0`` 可显示完整路径。``traj_style`` 可选实线（``-``）、虚线（``--``）、点划线（``-.``）或点线（``:``）。设为 ``ink`` 时，墨迹沿细线向轨迹尾端逐渐收细、变淡，最多覆盖最近 30 步。"
+
+msgid "Keep visibility and dimensions in the scene file. For example, ``traj_alpha`` affects only visible trajectories. A ``lidar2d`` sensor can override ``lidar_alpha`` with ``plot.alpha`` or hide return dots with ``plot.hit_color: null``."
+msgstr "显示开关和尺寸由场景文件控制。例如，只有开启轨迹显示后，``traj_alpha`` 才会生效。``lidar2d`` 传感器可通过 ``plot.alpha`` 覆盖 ``lidar_alpha``，或用 ``plot.hit_color: null`` 隐藏回波点。"
+
+msgid "Preview a theme"
+msgstr "预览主题"
+
+msgid "Save :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` beside :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` and run ``python theme_preview.py``. A single window shows cobalt in the four gallery scenes. The script leaves no files behind."
+msgstr "将 :download:`theme_preview.py <../../usage/28theme_world/theme_preview.py>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 放在同一目录，运行 ``python theme_preview.py``。一个窗口会同时展示 cobalt 在四个场景中的效果，脚本不会保存预览文件。"
+
+msgid "To save a PNG without opening a window, pass an output path to ``irsim.preview_theme(\"cobalt\", \"cobalt.png\")``."
+msgstr "如需直接保存 PNG，可指定输出路径，调用 ``irsim.preview_theme(\"cobalt\", \"cobalt.png\")``。此时不会打开预览窗口。"
+
+msgid "Preview of cobalt showing navigation, LiDAR, a robot group and a grid map."
+msgstr "cobalt 主题预览，展示单机器人导航、激光雷达、多机器人配色和栅格地图。"
+
+msgid "Share a theme"
+msgstr "分享主题"
+
+msgid "Made a theme you like? `Share it on GitHub <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ by pasting your YAML. A screenshot is optional. We credit you in the gallery if we include your theme."
+msgstr "做出了喜欢的主题？把 YAML 粘贴到 `GitHub 投稿表单 <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ 就能分享，也可以附上截图。主题收录后，我们会在画廊中为你署名。"
+
+msgid "Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Add a ``reference`` if you adapted another palette."
+msgstr "请填写小写的主题名（``name``）、希望展示的署名（``author``）和简短说明（``description``）。如果改编自其他配色，请用 ``reference`` 注明出处。"
+
+msgid "You can also submit a single file under ``irsim/config/themes/`` in a pull request. Use a unique filename such as ``indigo.yaml`` with lowercase letters, digits and optional hyphens between words. Choose a name other than ``cobalt`` so the gallery can load the local example. The pull request workflow generates a preview automatically."
+msgstr "你也可以通过 PR 在 ``irsim/config/themes/`` 下提交一个文件。文件名应唯一，例如 ``indigo.yaml``，可使用小写英文字母、数字和单词之间的连字符。请避开本地示例使用的主题名 ``cobalt``，以免画廊加载示例时重名。提交 PR 后，工作流会自动生成预览。"
+
+msgid "Gallery"
+msgstr "主题画廊"
+
+msgid "Each preview shows navigation, LiDAR, a multi-robot color cycle and a grid map in reading order."
+msgstr "每张预览图从左到右、从上到下依次展示单机器人导航、激光雷达、多机器人配色和栅格地图。"
+
+msgid "Try a theme"
+msgstr "试用主题"
+
+msgid "Run ``python usage/28theme_world/theme_world.py`` from the repository root to try inkwash. The script also registers the custom theme in ``cobalt.yaml``. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there."
+msgstr "在仓库根目录运行 ``python usage/28theme_world/theme_world.py`` 即可试用 inkwash。脚本同时注册了 ``cobalt.yaml`` 中的自定义主题。也可以将 :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`、:download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` 和 :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` 保存到同一目录，在该目录运行 ``python theme_world.py``。"
+
+msgid "The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes."
+msgstr "机器人用激光雷达扫描三个圆形障碍物和栅格地图中的障碍物。扇形阴影表示机器人的视野。固定随机种子 ``seed``，切换主题时地图保持不变。"
+
+msgid "To switch to the custom theme, change ``theme: inkwash`` to ``theme: cobalt`` in ``theme_world.yaml`` and run the script again. Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors.obstacle_edge`` to recolor their outlines and the occupied cells."
+msgstr "若要切换到自定义主题，将 ``theme_world.yaml`` 中的 ``theme: inkwash`` 改为 ``theme: cobalt``，再运行脚本。修改 ``cobalt.yaml`` 中的 ``colors.obstacle``，即可调整圆形障碍物的颜色；修改 ``colors.obstacle_edge``，即可调整其轮廓和被占用栅格的颜色。"
+
+msgid "Python Script"
+msgstr "Python 脚本"
+
+msgid "YAML Configuration"
+msgstr "YAML 配置"
+
+msgid "Custom Theme"
+msgstr "自定义主题"
+
+msgid "Demonstration"
+msgstr "演示"
+
+msgid "The inkwash theme shows a dark robot scanning circles and a grid map on warm paper, leaving a fading ink trail."
+msgstr "在 inkwash 主题下，深色机器人在暖色纸面上扫描圆形障碍物和栅格地图，身后留下渐隐的墨迹。"
+
+msgid "The cobalt theme shows the same route with a blue robot and orange LiDAR beams."
+msgstr "在 cobalt 主题下，蓝色机器人沿相同路线行驶，激光束为橙色。"

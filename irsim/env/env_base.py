@@ -128,6 +128,7 @@ class EnvBase:
             kinematics step. ``external`` expects callers to update object
             states and velocities before calling :meth:`step`. Default is None,
             which uses the YAML value (or ``internal`` when omitted there).
+        theme (str, optional): Override ``world.plot.theme`` with a theme name.
 
     Attributes:
         display (bool): Whether to display the environment visualization.
@@ -163,6 +164,7 @@ class EnvBase:
     """
 
     _id_iter = itertools.count()  # environments are numbered per process
+    _config_type: type[EnvConfig] = EnvConfig
 
     def __init__(
         self,
@@ -177,6 +179,7 @@ class EnvBase:
         seed: int | None = None,
         step_mode: Literal["internal", "external"] | None = None,
         headless: bool = False,
+        theme: str | None = None,
     ) -> None:
         # Bind per-instance config objects
         self._id = next(EnvBase._id_iter)
@@ -206,12 +209,13 @@ class EnvBase:
                 matplotlib.use("Agg")
 
         try:
-            self.env_config = EnvConfig(
+            self.env_config = self._config_type(
                 world_name,
                 env_param_instance=self._env_param,
                 world_param_instance=self._world_param,
                 step_mode=step_mode,
                 disable_all_plot=self.headless,
+                theme=theme,
             )
         except Exception as e:
             self.logger.critical(f"YAML Configuration load failed: {e}")
@@ -230,11 +234,7 @@ class EnvBase:
         # Wire env reference to all objects for param access
         self._wire_env_to_objects()
 
-        self._env_param.objects = self._objects
-        self.build_tree()
-        # Sensors read the scene through env_param; take the first scan now so
-        # a scan requested before the first step is not blank.
-        self._objects_sensor_step()
+        self._init_sensors()
         self.validate_unique_names()
 
         self.keyboard = None
@@ -464,6 +464,14 @@ class EnvBase:
             if record_trajectory and not obj.static and not obj.stop_flag:
                 obj.trajectory.append(obj.state.copy())
         self.build_tree()
+
+    def _init_sensors(self) -> None:
+        """Take the first scan with the new scene before drawing the 3D view."""
+        self._env_param.objects = self._objects
+        self.build_tree()
+        self._objects_sensor_step()
+        if not self.headless and self.env_config.plot_after_scan:
+            self._env_plot = self.env_config.init_plot(self._world)
 
     def _objects_sensor_step(self) -> None:
         """step the sensors of all objects with updated states"""
@@ -1214,11 +1222,7 @@ class EnvBase:
         # Wire env reference to newly created objects
         self._wire_env_to_objects()
         self.validate_unique_names()
-        self._env_param.objects = self._objects
-        self.build_tree()
-        # Sensors read the scene through env_param; take the first scan now so
-        # a scan requested before the first step is not blank.
-        self._objects_sensor_step()
+        self._init_sensors()
         self._fallback_to_auto()
         self.reload_flag = False
 
@@ -1245,11 +1249,7 @@ class EnvBase:
         ) = self.env_config.reload_objects()
         self._wire_env_to_objects()
         self.validate_unique_names()
-        self._env_param.objects = self._objects
-        self.build_tree()
-        # Sensors read the scene through env_param; take the first scan now so
-        # a scan requested before the first step is not blank.
-        self._objects_sensor_step()
+        self._init_sensors()
         self._fallback_to_auto()
         self.set_status("Reset")
         self.pause_flag = False

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from irsim.config.theme import get_theme
 from irsim.util.util import file_check
 from irsim.world import World
 from irsim.world.object_factory import ObjectFactory
@@ -29,6 +30,10 @@ class EnvConfig:
         - Support reloading the YAML and updating the scene in the same figure
     """
 
+    world_type: type[World] = World
+    plot_type: type[EnvPlot] = EnvPlot
+    plot_after_scan = False
+
     def __init__(
         self,
         world_name: str | None,
@@ -36,11 +41,13 @@ class EnvConfig:
         world_param_instance: WorldParam | None = None,
         step_mode: str | None = None,
         disable_all_plot: bool = False,
+        theme: str | None = None,
     ) -> None:
         self.object_factory = ObjectFactory()
         self._env_param = env_param_instance
         self._world_param = world_param_instance
         self._step_mode = step_mode
+        self._theme = theme
         self._disable_all_plot = disable_all_plot
         self.load_yaml(world_name)
 
@@ -66,9 +73,6 @@ class EnvConfig:
             # interprets.
             "custom": {},
         }
-
-        self.world_file_path = self.world_file_path
-        self.world_name = world_name
 
         if self.world_file_path is not None:
             with open(self.world_file_path) as file:
@@ -100,48 +104,48 @@ class EnvConfig:
                 f"{self.world_name} YAML File not found!, using default world config as alternative."
             )
 
+        plot = self.parse["world"].get("plot") or {}
+        theme = self._theme if self._theme is not None else plot.get("theme")
+        if isinstance(theme, str) and theme.casefold() == "default":
+            theme = None  # Keep the live palette and original rendering behavior.
+        self.palette = get_theme(theme) if theme is not None else None
         if self._step_mode is not None:
             self._kwargs_parse["world"]["step_mode"] = self._step_mode
 
     def initialize_objects(self) -> Any:
-        """Construct world, objects and plot from the current parsed config.
+        """Build the first scene, creating a figure only when plotting is enabled.
 
         Returns:
-            Tuple: ``(world, objects, env_plot, robot_collection, obstacle_collection, map_collection)``
-
-        Notes:
-            - Caches the created ``EnvPlot`` and ``objects`` internally for use
-              during in-place reloads.
+            tuple: The scene components described in :meth:`reload_objects`.
         """
-
-        world, objects, robots, obstacles, maps, groups = self._build_scene()
-
-        # No figure at all when plotting is disabled: nothing would draw on it.
-        self._env_plot = None if self._disable_all_plot else EnvPlot(world, objects)
-        self._objects = objects
-
-        return world, objects, self._env_plot, robots, obstacles, maps, groups
+        self._env_plot: EnvPlot | None = None
+        return self.reload_objects()
 
     def reload_objects(self) -> Any:
-        """Rebuild world/objects and update the current figure in-place.
-
-        This method reuses the existing ``EnvPlot`` instance and its figure/axes,
-        clearing old artists and re-initializing with the new world and objects.
+        """Rebuild the scene, reusing the current figure and axes when available.
 
         Returns:
-            Tuple: ``(world, objects, env_plot, robot_collection, obstacle_collection, map_collection)``
+            tuple: ``(world, objects, env_plot, robot_collection, obstacle_collection,
+            map_collection, object_groups)``.
         """
 
         world, objects, robots, obstacles, maps, groups = self._build_scene()
 
         if self._env_plot is not None:
             self._env_plot.clear_components("all", self._objects)
-            self._env_plot._init_plot(world, objects)
-
-        # Refresh cached objects so subsequent reloads clear the right set
         self._objects = objects
+        if not self._disable_all_plot and not self.plot_after_scan:
+            self.init_plot(world)
 
         return world, objects, self._env_plot, robots, obstacles, maps, groups
+
+    def init_plot(self, world: World) -> EnvPlot:
+        """Draw the current scene, reusing the figure on reset and reload."""
+        if self._env_plot is None:
+            self._env_plot = self.plot_type(world, self._objects)
+        else:
+            self._env_plot._init_plot(world, self._objects)
+        return self._env_plot
 
     def reload_yaml_objects(self, world_name) -> Any:
         """Reload YAML and update the scene using the existing figure.
@@ -154,7 +158,7 @@ class EnvConfig:
                 uses the previously resolved YAML file.
 
         Returns:
-            Tuple: ``(world, objects, env_plot, robot_collection, obstacle_collection, map_collection)``
+            tuple: The scene components described in :meth:`reload_objects`.
         """
 
         self.load_yaml(world_name if world_name is not None else self.world_name)
@@ -164,19 +168,17 @@ class EnvConfig:
     def _build_scene(self) -> Any:
         """Create the world, its objects, and their groups from the parsed config.
 
-        Shared by :py:meth:`initialize_objects` and :py:meth:`reload_objects`,
-        which differ only in how the resulting scene is drawn.
-
         Returns:
             Tuple: ``(world, objects, robot_collection, obstacle_collection,
             map_collection, object_groups)``
         """
 
-        world = World(
+        world = self.world_type(
             self.world_name,
             world_param_instance=self._world_param,
             **self.parse["world"],
         )
+        world.palette = self.palette
         self.object_factory.world = world
 
         robot_collection = self.object_factory.create_from_parse(
@@ -193,7 +195,7 @@ class EnvConfig:
             world.obstacle_positions,
             world.reso,
             grid_map=world.grid_map,
-            world_offset=world.offset,
+            world_offset=world.offset[:2],
         )
 
         objects = robot_collection + obstacle_collection + map_collection

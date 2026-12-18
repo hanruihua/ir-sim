@@ -2,7 +2,6 @@ from typing import Any
 
 import numpy as np
 
-from irsim.config import palette_param
 from irsim.util.util import points_to_xy_list, traj_to_xy_list
 
 from .env_plot import EnvPlot
@@ -11,30 +10,53 @@ from .env_plot import EnvPlot
 class EnvPlot3D(EnvPlot):
     """Matplotlib 3D renderer for IR-SIM worlds and objects."""
 
-    def __init__(
-        self,
-        world: Any,
-        objects: list[Any] | None = None,
-        **kwargs: Any,
-    ) -> None:
-        """Create a 3D plot for the environment.
+    def _init_plot(self, world: Any, objects: list[Any], **kwargs: Any) -> None:
+        """Keep the original XY frame for scenes without a theme."""
+        ax3d = self.ax if self.world is not None else None
+        if ax3d is None:
+            self._frame = self.ax
+        # A themed view that is drawn again keeps its layout: tight_layout
+        # places 3D axes differently once they have been rendered.
+        themed = getattr(world, "palette", None) is not None
+        pars = self.fig.subplotpars
+        layout = (
+            {k: getattr(pars, k) for k in ("left", "bottom", "right", "top")}
+            if themed and ax3d is not None and self._frame is None
+            else None
+        )
 
-        Args:
-            world: World-like object that provides ranges and grid map.
-            objects (list | None): Objects to initialize on the plot.
-            saved_figure (dict | None): Savefig keyword arguments.
-            figure_pixels (list[int] | None): Figure size in pixels [w, h].
-            show_title (bool): Whether to show the title.
-            **kwargs: Additional drawing options passed downstream.
-        """
-        if objects is None:
-            objects = []
+        if not themed:
+            if self._frame is None:
+                # Restore the 3D colors and move the map back to the XY frame.
+                self._apply_palette(world)
+                self.draw_grid_map(None)
+                self._frame = self.fig.add_subplot(zorder=-1)
+            self.ax = self._frame
+            super()._init_plot(world, objects, **kwargs)
+        elif self._frame is not None:
+            self.draw_grid_map(None)
+            self._no_axis.discard(self._frame)
+            self._frame.remove()
+            self._frame = None
 
-        super().__init__(world, objects, **kwargs)
+        self.ax = ax3d if ax3d is not None else self.fig.add_subplot(projection="3d")
+        self.fig.sca(self.ax)
+        super()._init_plot(world, objects, **kwargs)
+        if layout is not None:
+            self.fig.subplots_adjust(**layout)
 
-        self.ax = self.fig.add_subplot(projection="3d")
-        self._init_plot(world, objects, **kwargs)
-        self.ax.set_zlim(world.z_range)
+    @property
+    def x_range(self):
+        """The original 3D view starts at zero even for an offset world."""
+        if self._frame is not None and hasattr(self.world, "width"):
+            return [0, self.world.width]
+        return super().x_range
+
+    @property
+    def y_range(self):
+        if self._frame is not None and hasattr(self.world, "height"):
+            return [0, self.world.height]
+        return super().y_range
 
     def draw_points(
         self,
@@ -63,7 +85,7 @@ class EnvPlot3D(EnvPlot):
         )
 
         if c is None:
-            c = palette_param.marker
+            c = self.palette.marker
 
         points = self.ax.scatter(
             x_coordinates, y_coordinates, z_coordinates, "z", s, c, **kwargs
@@ -90,7 +112,7 @@ class EnvPlot3D(EnvPlot):
             point[0],
             point[1],
             point[2],
-            color=kwargs.get("point_color", palette_param.marker),
+            color=kwargs.get("point_color", self.palette.marker),
             label="Points",
         )
 
@@ -103,7 +125,7 @@ class EnvPlot3D(EnvPlot):
             point[5],  # vector components (direction)
             length=0.2,
             normalize=True,
-            color=kwargs.get("quiver_color", palette_param.quiver),
+            color=kwargs.get("quiver_color", self.palette.quiver),
             label="Direction",
         )
 
@@ -166,10 +188,13 @@ class EnvPlot3D(EnvPlot):
         if not self.show_title:
             return
 
+        # The figure title follows the theme's foreground like the 2D title.
+        color = self.ax.title.get_color()
         if self.title is not None:
-            self.fig.suptitle(self.title, fontsize=12)
+            self.fig.suptitle(self.title, fontsize=12, color=color)
         else:
             self.fig.suptitle(
                 f"Simulation Time: {self.world.time:.2f}s, Status: {self.world.status}",
                 fontsize=12,
+                color=color,
             )

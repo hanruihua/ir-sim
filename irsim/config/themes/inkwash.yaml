@@ -1,0 +1,37 @@
+name: inkwash
+author: hanruihua
+description: Chinese ink wash with muted teal and ochre on warm paper
+reference: https://github.com/dmartinezbaselga/AVOCADO#simulations-circle-scenarios
+# Palette inspired by https://github.com/DaXuanGarden/daxuan-journal-palette
+colors:
+  background: "#F5F2EC"
+  foreground: "#2E3941"
+  robot: "#2E3941"
+  robot_acker: "#3F7180"
+  obstacle: "#D8D1C4"
+  obstacle_edge: "#52636A"
+  pushable: "#997348"
+  arrow: "#F5F2EC"
+  goal: "#B53724"
+  lidar: "#52636A"
+  lidar_hit: "#2E3941"
+  laser_highlight: "#B53724"
+  fmcw_zero_velocity: "#93958D"
+  fmcw_positive_velocity: "#B53724"
+  fmcw_negative_velocity: "#3C586A"
+  fov: "#3F7180"
+  fov_edge: "#52636A"
+  marker: "#B53724"
+  path: "#3F7180"
+  quiver: "#2E3941"
+  cycle: ["#2E3941", "#3F7180", "#975637", "#4A796F", "#805061", "#5B5479", "#716736"]
+styles:
+  arrow_style: modern
+  outline_style: ink
+  obj_linewidth: 0.6
+  goal_alpha: 0.86
+  traj_style: ink
+  traj_alpha: 0.95
+  keep_traj_length: 15
+  lidar_alpha: 0.16
+  fov_alpha: 0.12

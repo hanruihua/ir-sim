@@ -1,12 +1,12 @@
 """
-Default colors of everything IR-SIM draws.
+Default colors and plot styles for IR-SIM.
 
 The values are Okabe-Ito based (with a second green from Paul Tol's muted
 scheme), so they stay distinguishable under common forms of colour-vision
 deficiency and keep robots, sensors and obstacles apart in grayscale print.
-Any color given in YAML or code overrides them. They are read when an object
-or a plot is created, so changing them before ``irsim.make()`` restyles every
-following scene::
+Explicit colors in YAML or Python take precedence. To change the live palette
+for scenes that omit ``theme`` or select ``default``, set the colors before
+calling ``irsim.make()``::
 
     from irsim.config import palette_param
 
@@ -31,12 +31,23 @@ Attributes:
     marker: Points drawn with ``env.draw_points``.
     path: Lines drawn with ``env.draw_trajectory`` and ``env.draw_box``.
     quiver: Arrows drawn with ``env.draw_quiver``.
-    cycle: Colors handed out in turn to the objects of a group configured with
-        ``color: 'cycle'``; it starts with the robot color so a single robot
-        looks the same either way.
+    background: Figure, axes and free grid cells.
+    foreground: Labels, ticks and plot titles.
+    robot_edge: Outline of robots with the default fill.
+    obstacle_edge: Outline of obstacles with the default fill, and their heading
+        arrows and goals. Also draws line obstacles and occupied map cells.
+    goal: Goal markers for robots with the default color.
+    trajectory: Trajectories of objects with the default color.
+    lidar_hit: Mark valid 2D LiDAR returns when set.
+    styles: Plot defaults supplied by the theme's ``styles`` mapping.
+    cycle: Colors assigned in turn to a group with ``color: 'cycle'``.
+        The default cycle starts with the default robot color.
 """
 
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, fields
 from types import ModuleType
 
@@ -54,7 +65,7 @@ DEFAULT_CYCLE = (
 
 @dataclass
 class PaletteParam:
-    """Default colors, one attribute per kind of drawing (see the module docstring)."""
+    """Drawing defaults for one environment (see the module docstring)."""
 
     robot: str = "#009E73"
     robot_acker: str = "#117733"
@@ -73,6 +84,15 @@ class PaletteParam:
     quiver: str = "k"
     cycle: list[str] = field(default_factory=lambda: list(DEFAULT_CYCLE))
 
+    background: str | None = None
+    foreground: str | None = None
+    robot_edge: str | None = None
+    obstacle_edge: str | None = None
+    goal: str | None = None
+    trajectory: str | None = None
+    lidar_hit: str | None = None
+    styles: dict[str, str | float] = field(default_factory=dict)
+
     def cycle_color(self, index: int) -> str:
         """Color of the ``index``-th object of a group drawn with ``color: 'cycle'``."""
         return self.cycle[index % len(self.cycle)]
@@ -82,7 +102,23 @@ class PaletteParam:
 _instances: list[PaletteParam] = [PaletteParam()]
 _current = _instances[0]
 
-_PARAM_FIELDS = frozenset(f.name for f in fields(PaletteParam))
+PALETTE_FIELDS = frozenset(f.name for f in fields(PaletteParam))
+_scoped: ContextVar[PaletteParam | None] = ContextVar("palette", default=None)
+
+
+def current_theme() -> PaletteParam | None:
+    """Return the environment's theme, or None to keep using live defaults."""
+    return _scoped.get()
+
+
+@contextmanager
+def using(palette: PaletteParam | None) -> Generator[None, None, None]:
+    """Use the world's palette while constructing an object and its sensors."""
+    token = _scoped.set(palette)
+    try:
+        yield
+    finally:
+        _scoped.reset(token)
 
 
 def bind(instance: PaletteParam) -> None:
@@ -106,10 +142,10 @@ class _ParamModule(ModuleType):
     """
 
     def __getattr__(self, name: str):
-        return getattr(_current, name)
+        return getattr(current_theme() or _current, name)
 
     def __setattr__(self, name: str, value) -> None:
-        if name in _PARAM_FIELDS:
+        if name in PALETTE_FIELDS:
             setattr(_current, name, value)
         else:
             super().__setattr__(name, value)

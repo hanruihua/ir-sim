@@ -162,6 +162,9 @@ class TestObjectFactory:
         """Create an ObjectFactory instance."""
         return ObjectFactory()
 
+    def test_unknown_object_type_returns_empty_list(self, factory):
+        assert factory.create_object(obj_type="unknown") == []
+
     def test_create_from_map_none(self, factory):
         """Test create_from_map with None points."""
         result = factory.create_from_map(None)

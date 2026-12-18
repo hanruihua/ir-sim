@@ -22,12 +22,10 @@ class World3D(World):
                 [x, y] is provided, z defaults to 0.
             **kwargs: Forwarded to the base ``World`` constructor.
         """
-        super().__init__(name=name, **kwargs)
-
+        super().__init__(
+            name=name, offset=None if offset is None else offset[:2], **kwargs
+        )
         self.depth = depth
-
-        if offset is None:
-            offset = [0, 0, 0]
-        self.offset = offset if len(offset) == 3 else [offset[0], offset[1], 0]
-
-        self.z_range = [self.offset[2], self.offset[2] + self.depth]
+        z = offset[2] if offset is not None and len(offset) == 3 else 0
+        self.offset = [*self.offset, z]
+        self.z_range = [z, z + depth]

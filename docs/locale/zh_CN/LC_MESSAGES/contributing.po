@@ -206,3 +206,6 @@ msgstr ""
 #: ../../source/contributing.md:99
 msgid "Thanks again for helping make IR-SIM better!"
 msgstr "再次感谢您帮助改进 IR-SIM！"
+
+msgid "Share a theme through the [theme issue form](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml) or submit a single YAML file under `irsim/config/themes/`. Include your preferred author credit and a short description."
+msgstr "可以使用[主题投稿表单](https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml)分享主题，也可以在 `irsim/config/themes/` 中提交一个 YAML 文件。请注明署名和简短介绍。"

@@ -1,56 +1,55 @@
-from __future__ import annotations
-
 from typing import Any
 
-from irsim.config import env_param
-from irsim.env import EnvBase
+from irsim.lib import GeometryFactory
+from irsim.util.util import convert_list_length, random_point_range
 from irsim.world.object_factory import ObjectFactory
 from irsim.world.world3d import World3D
 
+from .env_base import EnvBase
+from .env_config import EnvConfig
 from .env_plot3d import EnvPlot3D
 
 
+class _EnvConfig3D(EnvConfig):
+    world_type = World3D
+    plot_type = EnvPlot3D
+    plot_after_scan = True
+
+
 class EnvBase3D(EnvBase):
-    """
-    This class is the 3D version of the environment class. It inherits from the :py:class:`.EnvBase` class to provide the 3D plot environment.
-    """
+    """Use a 3D world and renderer throughout the environment lifecycle."""
 
-    def __init__(self, world_name: str | None, **kwargs: Any):
-        """Initialize a 3D environment with world and objects parsed from YAML.
+    _config_type = _EnvConfig3D
 
-        Args:
-            world_name (str | None): Path to the world configuration YAML.
-            **kwargs: Additional environment options forwarded to ``EnvBase``.
-        """
+    def __init__(self, world_name: str | None = None, **kwargs: Any) -> None:
         super().__init__(world_name, **kwargs)
+        self._advance_initial_rng()
 
-        object_factory = ObjectFactory()
+    def _advance_initial_rng(self) -> None:
+        """Preserve the 2.12.1 random stream after the first sensor scan.
 
-        self._world = World3D(
-            world_name,
-            world_param_instance=self._world_param,
-            **self.env_config.parse["world"],
-        )
-
-        self._restart_object_ids()
-
-        self._robot_collection = object_factory.create_from_parse(
-            self.env_config.parse["robot"], "robot"
-        )
-        self._obstacle_collection = object_factory.create_from_parse(
-            self.env_config.parse["obstacle"], "obstacle"
-        )
-        self._map_collection = object_factory.create_from_map(
-            self._world.obstacle_positions,
-            self._world.reso,
-            grid_map=self._world.grid_map,
-            world_offset=self._world.offset[:2],
-        )
-
-        if self._env_plot is not None:
-            self._env_plot.close()
-            self._env_plot = EnvPlot3D(
-                self._world, self.objects, **self._world.plot_parse
-            )
-
-        env_param.objects = self.objects
+        The original constructor sampled a second scene using the factory's
+        default bounds. Repeat only the draws for poses, shapes and wander goals.
+        """
+        factory = ObjectFactory()
+        objects = iter(self.objects)
+        for role in ("robot", "obstacle"):
+            groups = self.env_config.parse[role]
+            if isinstance(groups, dict):
+                groups = [groups]
+            for group in groups or []:
+                number = group.get("number", 1)
+                distribution = group.get("distribution") or {}
+                if distribution.get("name") == "random":
+                    factory.generate_state_list(number, distribution)
+                for shape in convert_list_length(group.get("shape"), number):
+                    obj = next(objects)
+                    if shape and (
+                        shape.get("random_shape")
+                        or any(
+                            part.get("random_shape") for part in shape.get("parts", [])
+                        )
+                    ):
+                        GeometryFactory.create_geometry(**shape)
+                    if obj.wander:
+                        random_point_range(obj.rl, obj.rh)
