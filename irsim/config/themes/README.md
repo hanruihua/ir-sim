@@ -22,4 +22,4 @@ styles:
   traj_alpha: 0.4
 ```
 
-For a local file, run `irsim.theme_load("indigo.yaml")` first. Packaged themes are already registered. Use the YAML name in `irsim.preview_theme("indigo")` to view all four scenes in one window. To save a PNG, use `irsim.preview_theme("indigo", "preview.png")`. Include the source if you adapted another palette.
+For a local file, run `irsim.theme_load("indigo.yaml")` first. Packaged themes are already registered. Use the YAML name in `irsim.preview_theme("indigo")` to view all four scenes in one window. To save a PNG, use `irsim.preview_theme("indigo", "preview.png")`. Add a `reference` if you adapted another palette.

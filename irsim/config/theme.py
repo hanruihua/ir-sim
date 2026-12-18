@@ -22,7 +22,7 @@ from irsim.config.path_param import path_manager
 from irsim.util.util import check_choice, check_number, file_check, find_file
 
 _ROOT = path_manager.root_path + "/config/themes"
-_METADATA = {"name", "author", "description", "source"}
+_METADATA = {"name", "author", "description", "reference"}
 _COLOR_FIELDS = PALETTE_FIELDS - {"styles"}
 _STYLE_CHOICES = {
     "arrow_style": ("classic", "modern"),

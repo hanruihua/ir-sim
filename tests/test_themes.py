@@ -68,6 +68,7 @@ def test_catalog():
         assert data["description"].strip()
         if name not in built_in:
             assert data["colors"] or data["styles"]
+    assert theme.read_theme(files["inkwash"])["reference"].startswith("https://")
 
 
 def test_catalog_uses_yaml_name(catalog):
@@ -120,6 +121,7 @@ def test_export(tmp_path, name):
         "base: default",
         "colors: {}\nbase: modern",
         "colors: {}\nfoo: bar",
+        "colors: {}\nsource: https://example.com",
         "colors: red",
     ],
 )

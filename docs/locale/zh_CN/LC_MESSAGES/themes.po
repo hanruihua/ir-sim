@@ -87,8 +87,8 @@ msgstr "分享主题"
 msgid "Made a theme you like? `Share it on GitHub <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ by pasting your YAML. A screenshot is optional. We credit you in the gallery if we include your theme."
 msgstr "做出了喜欢的主题？把 YAML 粘贴到 `GitHub 投稿表单 <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ 就能分享，也可以附上截图。主题收录后，我们会在画廊中为你署名。"
 
-msgid "Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Credit any sources you used."
-msgstr "请填写小写的主题名（``name``）、希望展示的署名（``author``）和简短说明（``description``）。如有参考来源，请一并注明。"
+msgid "Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Add a ``reference`` if you adapted another palette."
+msgstr "请填写小写的主题名（``name``）、希望展示的署名（``author``）和简短说明（``description``）。如果改编自其他配色，请用 ``reference`` 注明出处。"
 
 msgid "You can also submit a single file under ``irsim/config/themes/`` in a pull request. Use a unique filename such as ``indigo.yaml`` with lowercase letters, digits and optional hyphens between words. Choose a name other than ``cobalt`` so the gallery can load the local example. The pull request workflow generates a preview automatically."
 msgstr "你也可以通过 PR 在 ``irsim/config/themes/`` 下提交一个文件。文件名应唯一，例如 ``indigo.yaml``，可使用小写英文字母、数字和单词之间的连字符。请避开本地示例使用的主题名 ``cobalt``，以免画廊加载示例时重名。提交 PR 后，工作流会自动生成预览。"

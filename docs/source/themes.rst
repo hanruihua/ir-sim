@@ -82,7 +82,7 @@ Share a theme
 
    Made a theme you like? `Share it on GitHub <https://github.com/hanruihua/ir-sim/issues/new?template=theme_submission.yml>`_ by pasting your YAML. A screenshot is optional. We credit you in the gallery if we include your theme.
 
-Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Credit any sources you used.
+Include a lowercase ``name``, your preferred ``author`` credit and a short ``description``. Add a ``reference`` if you adapted another palette.
 
 You can also submit a single file under ``irsim/config/themes/`` in a pull request. Use a unique filename such as ``indigo.yaml`` with lowercase letters, digits and optional hyphens between words. Choose a name other than ``cobalt`` so the gallery can load the local example. The pull request workflow generates a preview automatically.
 

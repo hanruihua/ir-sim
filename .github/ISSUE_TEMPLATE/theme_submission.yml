@@ -29,9 +29,9 @@ body:
       label: Preview (optional)
       description: Drop a screenshot here or attach a PNG saved with irsim.preview_theme("indigo", "preview.png").
   - type: textarea
-    id: source
+    id: reference
     attributes:
-      label: Inspiration or source (optional)
+      label: Inspiration or reference (optional)
       description: If adapted, link to the original palette and its license.
   - type: checkboxes
     id: permission
