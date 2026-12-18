@@ -7,7 +7,7 @@ world:
     fill: 0.1
     seed: 440  # Keep the same map when comparing themes.
   plot:
-    theme: inkwash  # Try modern for a built-in theme.
+    theme: inkwash  # Try cobalt, the custom theme in cobalt.yaml.
     show_title: false
     no_axis: true
 

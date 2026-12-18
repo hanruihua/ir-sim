@@ -38,9 +38,9 @@ if __name__ == "__main__":
     world = os.path.join(example, "theme_world.yaml")
     custom = theme_load(os.path.join(example, "cobalt.yaml"))
     preview_theme(custom, os.path.join(output, "preview_cobalt.png"))
-    for theme, name in ((None, "cobalt"), ("modern", "modern")):
+    for name in ("inkwash", custom):
         with TemporaryDirectory() as buffer:
-            env = make(world, theme=theme, display=False, save_ani=True)
+            env = make(world, theme=name, display=False, save_ani=True)
             env.path_param.ani_buffer_path = buffer
             env.path_param.ani_path = output
             for _ in range(200):

@@ -49,7 +49,7 @@ You can also pass ``theme_load`` to ``irsim.make()`` to load the file before the
 
 .. code-block:: python
 
-   env = irsim.make("theme_world.yaml", theme_load="cobalt.yaml")
+   env = irsim.make("world.yaml", theme_load="cobalt.yaml")
 
 Use ``irsim.export_theme("modern", "starter.yaml")`` to save an editable copy of a built-in theme. It returns the path as a string and refuses to overwrite an existing file.
 
@@ -96,11 +96,11 @@ Each preview shows navigation, LiDAR, a multi-robot color cycle and a grid map i
 Try a theme
 -----------
 
-Run ``python usage/28theme_world/theme_world.py`` from the repository root to try cobalt. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there.
+Run ``python usage/28theme_world/theme_world.py`` from the repository root to try inkwash. The script also registers the custom theme in ``cobalt.yaml``. You can also save :download:`theme_world.py <../../usage/28theme_world/theme_world.py>`, :download:`theme_world.yaml <../../usage/28theme_world/theme_world.yaml>` and :download:`cobalt.yaml <../../usage/28theme_world/cobalt.yaml>` in the same folder and run ``python theme_world.py`` there.
 
 The robot scans three circular obstacles and a grid map with LiDAR. The shaded sector shows its field of view. A fixed ``seed`` keeps the map the same when you switch themes.
 
-Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors.obstacle_edge`` to recolor their outlines and the occupied cells. To compare with the built-in modern theme, change ``theme: cobalt`` to ``theme: modern`` in ``theme_world.yaml`` and run the script again.
+To switch to the custom theme, change ``theme: inkwash`` to ``theme: cobalt`` in ``theme_world.yaml`` and run the script again. Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors.obstacle_edge`` to recolor their outlines and the occupied cells.
 
 .. tab-set::
 
@@ -128,15 +128,15 @@ Edit ``colors.obstacle`` in ``cobalt.yaml`` to recolor the circles, and ``colors
          .. grid-item::
             :class: sd-text-center
 
-            ``theme: cobalt``
+            ``theme: inkwash``
 
-            .. image:: _static/themes/animation_cobalt.gif
-               :alt: The cobalt theme shows a blue robot scanning circles and a grid map with orange LiDAR beams.
+            .. image:: _static/themes/animation_inkwash.gif
+               :alt: The inkwash theme shows a dark robot scanning circles and a grid map on warm paper, leaving a fading ink trail.
 
          .. grid-item::
             :class: sd-text-center
 
-            ``theme: modern``
+            ``theme: cobalt``
 
-            .. image:: _static/themes/animation_modern.gif
-               :alt: The modern theme shows the same route with a teal robot and blue LiDAR beams.
+            .. image:: _static/themes/animation_cobalt.gif
+               :alt: The cobalt theme shows the same route with a blue robot and orange LiDAR beams.
