@@ -25,9 +25,11 @@
 
 - [Overview](#overview)
 - [Demonstrations](#demonstrations)
+- [Themes](#themes)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Support](#support)
+- [Roadmap](#roadmap)
 - [Projects Using IR-SIM](#projects-using-ir-sim)
 - [Citation](#citation)
 
@@ -39,7 +41,7 @@
 
 - Simulate robot platforms with diverse kinematics, sensors, and behaviors  ([support](#support)). 
 - Quickly configure and customize scenarios using straightforward YAML files. No complex coding required.
-- Visualize simulations with a lightweight Matplotlib renderer and [customizable color themes](docs/source/themes.rst).
+- Visualize simulations with a lightweight Matplotlib renderer and [customizable color themes](https://ir-sim.readthedocs.io/en/stable/themes.html).
 - Support collision detection and customizable behavior policies for each object.
 - Suitable for multi-agent and robot-learning research ([Projects](#projects-using-ir-sim)).
 
@@ -98,6 +100,37 @@
 </td>
 </tr>
 </table>
+
+## Themes
+
+Restyle a scene with one argument or one line of YAML. A theme changes only how the scene is drawn, so the simulated motion and sensor readings stay the same.
+
+```python
+env = irsim.make("robot_world.yaml", theme="inkwash")
+```
+
+<table>
+<tr>
+<td align="center" width="25%">
+<img src="https://ir-sim.readthedocs.io/en/latest/_images/default.png" width="200" alt="Default theme with green robots and black obstacles on white"/><br/>
+<b>default</b>
+</td>
+<td align="center" width="25%">
+<img src="https://ir-sim.readthedocs.io/en/latest/_images/modern.png" width="200" alt="Modern theme with teal robots and white arrows on light gray"/><br/>
+<b>modern</b>
+</td>
+<td align="center" width="25%">
+<img src="https://ir-sim.readthedocs.io/en/latest/_images/ocean.png" width="200" alt="Ocean theme with cyan robots and coral goals on a dark background"/><br/>
+<b>ocean</b>
+</td>
+<td align="center" width="25%">
+<img src="https://ir-sim.readthedocs.io/en/latest/_images/inkwash.png" width="200" alt="Inkwash theme with dark robots and fading ink trails on warm paper"/><br/>
+<b>inkwash</b>
+</td>
+</tr>
+</table>
+
+See the [theme guide](https://ir-sim.readthedocs.io/en/stable/themes.html) to preview the built-in themes, write your own or share one.
 
 ## Installation
 
@@ -187,6 +220,18 @@ For more examples, see the [usage directory](https://github.com/hanruihua/ir-sim
 | **Behaviors**    | dash (move directly toward goal) · RVO (Reciprocal Velocity Obstacle) · ORCA (Optimal Reciprocal Collision Avoidance) · SFM (Social Force Model, per-object and group with social groups) |
 | **Collision**    | stop · unobstructed · unobstructed_obstacles · contact                                           |
 
+## Roadmap
+
+| **Feature** | **Status** | **Where** |
+| ----------- | ---------- | --------- |
+| GPU backend (batched PyTorch) | Experimental | In review before release |
+| RL library integration (Gym interface, TorchRL wrappers) | Experimental | [IR-SIM](https://github.com/IR-SIM) organization, in review before release |
+| Agent skills for LLM-based scenario construction | Experimental | [IR-SIM](https://github.com/IR-SIM) organization, in review before release |
+| Bridges to Isaac Sim, CARLA and Habitat-Sim | Experimental | [IR-SIM](https://github.com/IR-SIM) organization, in review before release |
+| 3D simulation: UAVs, robot arms and humanoids | Planned | |
+
+Experimental features work but are still being tested, and their interfaces may change.
+
 ## Documentation
 
 - **English:** [https://ir-sim.readthedocs.io/en](https://ir-sim.readthedocs.io/en)
@@ -224,16 +269,12 @@ For more examples, see the [usage directory](https://github.com/hanruihua/ir-sim
 If you find IR-SIM useful, please consider starring ⭐ this project and citing our paper:
 
 ```bibtex
-@article{han2026ir,
-  title={IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking},
-  author={Han, Ruihua and Wang, Shuai and Li, Chengyang and Gao, Rui and Wang, Xinyi and Liu, Zhe and Li, Guoliang and Lu, Yupu and Hao, Qi and Pan, Jia and Zhao, Hengshuang},
-  journal={arXiv preprint arXiv:2606.08729},
-  year={2026},
-  doi={10.48550/arXiv.2606.08729},
-  url={https://arxiv.org/abs/2606.08729},
-  eprint={2606.08729},
-  archivePrefix={arXiv},
-  primaryClass={cs.RO}
+@inproceedings{han2027irsim,
+  title={{IR}-{SIM}: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking},
+  author={Ruihua Han and Shuai Wang and Chengyang Li and Rui Gao and Xinyi Wang and Zhe Liu and Guoliang Li and Yupu Lu and Qi Hao and Jia Pan and Hengshuang Zhao},
+  booktitle={The Fifteenth International Conference on Learning Representations},
+  year={2027},
+  url={https://openreview.net/forum?id=VpmBLzRi9r}
 }
 ```
 
