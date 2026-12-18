@@ -7,7 +7,7 @@ msgstr ""
 "Project-Id-Version:  IR-SIM\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-01 13:22+0800\n"
-"PO-Revision-Date: 2026-11-12 00:35+0800\n"
+"PO-Revision-Date: 2026-12-19 01:20+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
 "Language-Team: zh_CN <LL@li.org>\n"
@@ -22,6 +22,70 @@ msgid "Changelog"
 msgstr "更新日志"
 
 #: ../../changelog.md:3
+msgid "2.12.2 (2026-12-19)"
+msgstr "2.12.2 (2026-12-19)"
+
+#: ../../changelog.md:5
+msgid "This release adds color themes for plots and object detection for 2D LiDAR scans, fixes field-of-view detection straight ahead and reduces startup time for scenes without LiDAR. IR-SIM also has a new logo."
+msgstr "此版本新增绘图配色主题，并支持从二维激光雷达扫描结果中识别物体，修复了视场检测漏掉正前方物体的问题，缩短了无激光雷达场景的启动时间。IR-SIM 还启用了新 Logo。"
+
+#: ../../changelog.md:18
+msgid "**A theme system restyles scenes without changing the simulation.** Set `world.plot.theme` or pass `theme` to `irsim.make()` to use `modern`, `ocean` or `inkwash`, or load, preview and export your own YAML themes with `irsim.theme_load()`, `irsim.preview_theme()` and `irsim.export_theme()`. See [`usage/28theme_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/28theme_world) for details. ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+msgstr "**新增主题系统，可改变场景外观而不影响仿真结果。** 设置 `world.plot.theme` 或向 `irsim.make()` 传入 `theme`，即可使用 `modern`、`ocean` 或 `inkwash`；也可以用 `irsim.theme_load()`、`irsim.preview_theme()` 和 `irsim.export_theme()` 加载、预览和导出自己的 YAML 主题。详见 [`usage/28theme_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/28theme_world)。 ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+
+#: ../../changelog.md:19
+msgid "**2D LiDAR identifies the objects it hits.** `obj.get_lidar_detected_objects()` lists the objects hit by the latest scan, accounting for occlusion, and `obj.lidar_detect_object(other)` checks one object. See [`usage/05lidar_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/05lidar_world) for details. ([#405](https://github.com/hanruihua/ir-sim/pull/405))"
+msgstr "**二维激光雷达可以识别命中的物体。** `obj.get_lidar_detected_objects()` 列出最近一次扫描命中的物体，并考虑遮挡；`obj.lidar_detect_object(other)` 检查指定物体。详见 [`usage/05lidar_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/05lidar_world)。 ([#405](https://github.com/hanruihua/ir-sim/pull/405))"
+
+#: ../../changelog.md:20
+msgid "**Scenes without LiDAR start faster with Numba installed.** They take about 24% less time to start and use 56 MiB less memory, because IR-SIM now loads Numba on the first LiDAR scan. ([#403](https://github.com/hanruihua/ir-sim/pull/403))"
+msgstr "**安装了 Numba 时，无激光雷达的场景启动更快。** 启动时间缩短约 24%，内存占用减少 56 MiB，因为 IR-SIM 现在等到首次激光雷达扫描时才加载 Numba。 ([#403](https://github.com/hanruihua/ir-sim/pull/403))"
+
+#: ../../changelog.md:24
+msgid "**`fov_detect_object()` detects objects directly ahead.** It missed them when they appeared wider than the field of view. ([#405](https://github.com/hanruihua/ir-sim/pull/405))"
+msgstr "**`fov_detect_object()` 可以检测到正前方的物体。** 此前当物体的张角大于视场角时会漏检。 ([#405](https://github.com/hanruihua/ir-sim/pull/405))"
+
+#: ../../changelog.md:25
+msgid "**Random linestrings no longer require `vertices`.** Set `random_shape: true` to generate the vertices automatically. ([#397](https://github.com/hanruihua/ir-sim/pull/397))"
+msgstr "**随机折线不再要求提供 `vertices`。** 设置 `random_shape: true` 即可自动生成顶点。 ([#397](https://github.com/hanruihua/ir-sim/pull/397))"
+
+#: ../../changelog.md:26
+msgid "**Heading arrows stay on compound objects in 2D plots.** ([#399](https://github.com/hanruihua/ir-sim/pull/399)) ([@kawata-yuya](https://github.com/kawata-yuya))"
+msgstr "**二维图中的航向箭头会跟随复合物体移动。** ([#399](https://github.com/hanruihua/ir-sim/pull/399)) ([@kawata-yuya](https://github.com/kawata-yuya))"
+
+#: ../../changelog.md:27
+msgid "**A three-element `offset` works with grid maps.** Such worlds raised an error before. ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+msgstr "**三元素 `offset` 可以与栅格地图一起使用。** 此前这样的场景会报错。 ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+
+#: ../../changelog.md:28
+msgid "**`env.reload()` keeps the 3D figure.** Its colors and axis limits are updated from the world file. ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+msgstr "**`env.reload()` 会保留三维图窗。** 配色和坐标轴范围按场景文件更新。 ([#406](https://github.com/hanruihua/ir-sim/pull/406))"
+
+#: ../../changelog.md:29
+msgid "**Smaller fixes.** Warnings about missing individual or group behaviors now list `sfm` as an option, and moving line obstacles keep their `obj_linestyle` in 3D views. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#406](https://github.com/hanruihua/ir-sim/pull/406))"
+msgstr "**其他修复。** 未配置个体或群组行为时，警告信息会将 `sfm` 列为可选行为；三维视图中移动的线段障碍物会保留 `obj_linestyle`。 ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#406](https://github.com/hanruihua/ir-sim/pull/406))"
+
+#: ../../changelog.md:31
+msgid "**Docs**"
+msgstr "**文档**"
+
+#: ../../changelog.md:33
+msgid "**The documentation has a new Themes guide.** It covers the built-in themes, custom theme files and a gallery, and the README previews the four built-in themes. ([#406](https://github.com/hanruihua/ir-sim/pull/406), [#407](https://github.com/hanruihua/ir-sim/pull/407))"
+msgstr "**文档新增主题指南。** 指南介绍内置主题、自定义主题文件和主题画廊，README 中展示了四个内置主题的预览。 ([#406](https://github.com/hanruihua/ir-sim/pull/406), [#407](https://github.com/hanruihua/ir-sim/pull/407))"
+
+#: ../../changelog.md:34
+msgid "**The README has a roadmap and cites the ICLR 2027 paper.** `CITATION.cff` lists the same paper as the preferred citation. ([#407](https://github.com/hanruihua/ir-sim/pull/407))"
+msgstr "**README 新增路线图，并引用 ICLR 2027 论文。** `CITATION.cff` 将同一篇论文列为首选引用。 ([#407](https://github.com/hanruihua/ir-sim/pull/407))"
+
+#: ../../changelog.md:35
+msgid "**The README and documentation now display the new IR-SIM logo.** The documentation uses matching orange accents in light and dark modes. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))"
+msgstr "**README 和文档启用了新的 IR-SIM Logo。** 文档的浅色和深色模式都采用了与 Logo 呼应的橙色作为强调色。 ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))"
+
+#: ../../changelog.md:36
+msgid "**The English and Chinese guides are corrected and clearer.** Examples are fixed, and simulation timing, contact physics and path planning are explained more clearly. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))"
+msgstr "**中英文指南更准确、更清晰。** 修正了示例，并更清楚地说明了仿真时序、接触物理和路径规划。 ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))"
+
+#: ../../changelog.md:3
 msgid "2.12.1 (2026-11-12)"
 msgstr "2.12.1 (2026-11-12)"
 
@@ -34,8 +98,8 @@ msgid "Measured headless on one CPU core of a Linux machine against 2.12.0 (medi
 msgstr "在一台 Linux 机器的单个 CPU 核心上以无头模式与 2.12.0 对比测得（步进耗时取中位数，两次运行取平均）："
 
 #: ../../changelog.md:1
-msgid "`env.step()`, 1000 robots with 64-beam lidar (`usage/27thousand__robot_world`)"
-msgstr "`env.step()`：1000 个配备 64 束激光雷达的机器人（`usage/27thousand__robot_world`）"
+msgid "`env.step()`, 1000 robots with 64-beam lidar (`usage/27thousand_robot_world`)"
+msgstr "`env.step()`：1000 个配备 64 束激光雷达的机器人（`usage/27thousand_robot_world`）"
 
 #: ../../changelog.md:1
 msgid "`env.step()`, 1000 robots with 64-beam lidar, `ir-sim[fast]` (numba)"
@@ -74,8 +138,8 @@ msgid "**Features and Performance**"
 msgstr "**新功能与性能**"
 
 #: ../../changelog.md:8
-msgid "**Batched 2D lidar is up to 26.7× faster.** All `lidar2d` sensors are cast together in one pass per step, and each scan matches a single sensor's scan bit for bit. `pip install ir-sim[fast]` installs numba, which compiles the lidar cast for extra speed. See [`usage/27thousand__robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand__robot_world) for details. ([#392](https://github.com/hanruihua/ir-sim/pull/392))"
-msgstr "**批量二维激光雷达最高提速 26.7 倍。** 每一步中所有 `lidar2d` 传感器在一次批量计算中一起扫描，每次扫描结果与单个传感器的扫描逐位一致。`pip install ir-sim[fast]` 会安装 numba，对激光雷达扫描进行编译加速。详见 [`usage/27thousand__robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand__robot_world)。([#392](https://github.com/hanruihua/ir-sim/pull/392))"
+msgid "**Batched 2D lidar is up to 26.7× faster.** All `lidar2d` sensors are cast together in one pass per step, and each scan matches a single sensor's scan bit for bit. `pip install ir-sim[fast]` installs numba, which compiles the lidar cast for extra speed. See [`usage/27thousand_robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand_robot_world) for details. ([#392](https://github.com/hanruihua/ir-sim/pull/392))"
+msgstr "**批量二维激光雷达最高提速 26.7 倍。** 每一步中所有 `lidar2d` 传感器在一次批量计算中一起扫描，每次扫描结果与单个传感器的扫描逐位一致。`pip install ir-sim[fast]` 会安装 numba，对激光雷达扫描进行编译加速。详见 [`usage/27thousand_robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand_robot_world)。([#392](https://github.com/hanruihua/ir-sim/pull/392))"
 
 #: ../../changelog.md:10
 msgid "**Dash behavior is 3.2× faster for 1000 robots.** Dash robots no longer collect the list of all other objects every step, which they never used. Trajectories are unchanged. ([#389](https://github.com/hanruihua/ir-sim/pull/389), based on [#386](https://github.com/hanruihua/ir-sim/pull/386)) (@KataDavidXD)"

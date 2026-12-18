@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.12.2 (2026-12-19)
+
+This release adds color themes for plots and object detection for 2D LiDAR scans, fixes field-of-view detection straight ahead and reduces startup time for scenes without LiDAR. IR-SIM also has a new logo.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/abe1d5b5-63d6-4d7f-b1cd-a21b881e5af9" width="24%" alt="Default theme"/>
+  <img src="https://github.com/user-attachments/assets/761266f3-6358-4f63-b3f6-bab92eacf4c9" width="24%" alt="Modern theme"/>
+  <img src="https://github.com/user-attachments/assets/7c803687-4557-4acd-9911-4c268e7045b9" width="24%" alt="Ocean theme"/>
+  <img src="https://github.com/user-attachments/assets/e95f0363-93be-4a2c-b69f-9031105e8f9f" width="24%" alt="Inkwash theme"/>
+  <br/>
+  <sub>Built-in themes: default, modern, ocean and inkwash</sub>
+</p>
+
+**Features and Performance**
+
+  - **A theme system restyles scenes without changing the simulation.** Set `world.plot.theme` or pass `theme` to `irsim.make()` to use `modern`, `ocean` or `inkwash`, or load, preview and export your own YAML themes with `irsim.theme_load()`, `irsim.preview_theme()` and `irsim.export_theme()`. See [`usage/28theme_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/28theme_world) for details. ([#406](https://github.com/hanruihua/ir-sim/pull/406))
+  - **2D LiDAR identifies the objects it hits.** `obj.get_lidar_detected_objects()` lists the objects hit by the latest scan, accounting for occlusion, and `obj.lidar_detect_object(other)` checks one object. See [`usage/05lidar_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/05lidar_world) for details. ([#405](https://github.com/hanruihua/ir-sim/pull/405))
+  - **Scenes without LiDAR start faster with Numba installed.** They take about 24% less time to start and use 56 MiB less memory, because IR-SIM now loads Numba on the first LiDAR scan. ([#403](https://github.com/hanruihua/ir-sim/pull/403))
+
+**Fix**
+
+  - **`fov_detect_object()` detects objects directly ahead.** It missed them when they appeared wider than the field of view. ([#405](https://github.com/hanruihua/ir-sim/pull/405))
+  - **Random linestrings no longer require `vertices`.** Set `random_shape: true` to generate the vertices automatically. ([#397](https://github.com/hanruihua/ir-sim/pull/397))
+  - **Heading arrows stay on compound objects in 2D plots.** ([#399](https://github.com/hanruihua/ir-sim/pull/399)) ([@kawata-yuya](https://github.com/kawata-yuya))
+  - **A three-element `offset` works with grid maps.** Such worlds raised an error before. ([#406](https://github.com/hanruihua/ir-sim/pull/406))
+  - **`env.reload()` keeps the 3D figure.** Its colors and axis limits are updated from the world file. ([#406](https://github.com/hanruihua/ir-sim/pull/406))
+  - **Smaller fixes.** Warnings about missing individual or group behaviors now list `sfm` as an option, and moving line obstacles keep their `obj_linestyle` in 3D views. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#406](https://github.com/hanruihua/ir-sim/pull/406))
+
+**Docs**
+
+  - **The documentation has a new Themes guide.** It covers the built-in themes, custom theme files and a gallery, and the README previews the four built-in themes. ([#406](https://github.com/hanruihua/ir-sim/pull/406), [#407](https://github.com/hanruihua/ir-sim/pull/407))
+  - **The README has a roadmap and cites the ICLR 2027 paper.** `CITATION.cff` lists the same paper as the preferred citation. ([#407](https://github.com/hanruihua/ir-sim/pull/407))
+  - **The README and documentation now display the new IR-SIM logo.** The documentation uses matching orange accents in light and dark modes. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))
+  - **The English and Chinese guides are corrected and clearer.** Examples are fixed, and simulation timing, contact physics and path planning are explained more clearly. ([#397](https://github.com/hanruihua/ir-sim/pull/397), [#404](https://github.com/hanruihua/ir-sim/pull/404))
+
 ## 2.12.1 (2026-11-12)
 
 This release casts all 2D lidars of a step in one batched pass, lets ORCA groups avoid the obstacles around them, and keeps lidar and collision checks in step with objects moved by hand.
@@ -8,14 +43,14 @@ Measured headless on one CPU core of a Linux machine against 2.12.0 (median step
 
 | Time cost | 2.12.0 | 2.12.1 | Speedup |
 | --- | ---: | ---: | ---: |
-| `env.step()`, 1000 robots with 64-beam lidar (`usage/27thousand__robot_world`) | 2211 ms | 143.9 ms | 15.4x |
+| `env.step()`, 1000 robots with 64-beam lidar (`usage/27thousand_robot_world`) | 2211 ms | 143.9 ms | 15.4x |
 | `env.step()`, 1000 robots with 64-beam lidar, `ir-sim[fast]` (numba) | 2211 ms | 82.9 ms | 26.7x |
 | `env.step()`, 1000 dash robots | 79.4 ms | 24.7 ms | 3.2x |
 | `env.step()`, 1000 robots with explicit-ID actions | 50.1 ms | 21.6 ms | 2.3x |
 
 **Features and Performance**
 
-  - **Batched 2D lidar is up to 26.7× faster.** All `lidar2d` sensors are cast together in one pass per step, and each scan matches a single sensor's scan bit for bit. `pip install ir-sim[fast]` installs numba, which compiles the lidar cast for extra speed. See [`usage/27thousand__robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand__robot_world) for details. ([#392](https://github.com/hanruihua/ir-sim/pull/392))
+  - **Batched 2D lidar is up to 26.7× faster.** All `lidar2d` sensors are cast together in one pass per step, and each scan matches a single sensor's scan bit for bit. `pip install ir-sim[fast]` installs numba, which compiles the lidar cast for extra speed. See [`usage/27thousand_robot_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/27thousand_robot_world) for details. ([#392](https://github.com/hanruihua/ir-sim/pull/392))
   - **ORCA groups avoid walls, grid maps and moving obstacles.** Static objects around the group, including occupied grid-map cells, enter ORCA as obstacles and moving ones as agents, so members no longer pass through them. See [`usage/19orca_world`](https://github.com/hanruihua/ir-sim/tree/main/usage/19orca_world) for details. ([#390](https://github.com/hanruihua/ir-sim/pull/390))
   - **Dash behavior is 3.2× faster for 1000 robots.** Dash robots no longer collect the list of all other objects every step, which they never used. Trajectories are unchanged. ([#389](https://github.com/hanruihua/ir-sim/pull/389), based on [#386](https://github.com/hanruihua/ir-sim/pull/386)) (@KataDavidXD)
   - **Explicit-ID actions are 2.3× faster for 1000 robots.** `env.step(action, action_id=...)` finds each object through a lookup table instead of searching the object list once per ID. Trajectories are unchanged. ([#389](https://github.com/hanruihua/ir-sim/pull/389), based on [#386](https://github.com/hanruihua/ir-sim/pull/386)) (@KataDavidXD)
