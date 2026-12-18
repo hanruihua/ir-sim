@@ -679,7 +679,7 @@ wheels = [
 
 [[package]]
 name = "ir-sim"
-version = "2.12.1"
+version = "2.12.2"
 source = { editable = "." }
 dependencies = [
     { name = "imageio" },
