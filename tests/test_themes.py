@@ -64,9 +64,9 @@ def test_catalog():
         assert theme.get_theme(name).cycle
         data = theme.read_theme(path)
         assert data["name"] == name
+        assert data["author"].strip()
         assert data["description"].strip()
         if name not in built_in:
-            assert data["author"].strip()
             assert data["colors"] or data["styles"]
 
 

@@ -1,4 +1,5 @@
 name: ocean
+author: IR-SIM
 description: Cool blue navigation with coral goals on a dark background
 colors:
   background: "#122D3D"
