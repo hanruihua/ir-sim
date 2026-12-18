@@ -27,15 +27,11 @@ See the full, always up-to-date list on the [GitHub contributors page](https://g
 If you find IR-SIM useful, please consider starring ⭐ the project on GitHub and citing our paper:
 
 ```bibtex
-@article{han2026ir,
-  title={IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking},
-  author={Han, Ruihua and Wang, Shuai and Li, Chengyang and Gao, Rui and Wang, Xinyi and Liu, Zhe and Li, Guoliang and Lu, Yupu and Hao, Qi and Pan, Jia and Zhao, Hengshuang},
-  journal={arXiv preprint arXiv:2606.08729},
-  year={2026},
-  doi={10.48550/arXiv.2606.08729},
-  url={https://arxiv.org/abs/2606.08729},
-  eprint={2606.08729},
-  archivePrefix={arXiv},
-  primaryClass={cs.RO}
+@inproceedings{han2027irsim,
+  title={{IR}-{SIM}: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking},
+  author={Ruihua Han and Shuai Wang and Chengyang Li and Rui Gao and Xinyi Wang and Zhe Liu and Guoliang Li and Yupu Lu and Qi Hao and Jia Pan and Hengshuang Zhao},
+  booktitle={The Fifteenth International Conference on Learning Representations},
+  year={2027},
+  url={https://openreview.net/forum?id=VpmBLzRi9r}
 }
 ```

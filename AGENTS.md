@@ -232,9 +232,9 @@ Type checking uses `ty` with custom rule configurations in `pyproject.toml`.
 
 ## Citation
 
-- IR-SIM has an accompanying arXiv paper: *IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking* ([arXiv:2606.08729](https://arxiv.org/abs/2606.08729)).
+- IR-SIM has an accompanying ICLR 2027 paper: *IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking* (preprint: [arXiv:2606.08729](https://arxiv.org/abs/2606.08729)).
 - The canonical paper citation (BibTeX) lives in the README's `## Citation` section, alongside the arXiv badge in the header.
-- `CITATION.cff` at the repo root is the *software* citation (separate from the paper); keep its `version`/`date-released` in sync with releases.
+- `CITATION.cff` describes the software and lists the paper as the preferred citation. Update it only when the citation metadata changes.
 
 ## Release Checklist
 

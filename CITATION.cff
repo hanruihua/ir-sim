@@ -2,8 +2,6 @@ cff-version: 1.2.0
 type: software
 title: "IR-SIM: An Open-Source Lightweight Simulator for Robot Navigation, Control, and Learning"
 message: "If you use IR-SIM in academic work, please cite the preferred paper below."
-version: 2.12.1
-date-released: 2026-11-12
 authors:
   - family-names: Han
     given-names: Ruihua
@@ -11,7 +9,7 @@ repository-code: https://github.com/hanruihua/ir-sim
 url: https://github.com/hanruihua/ir-sim
 license: MIT
 preferred-citation:
-  type: article
+  type: conference-paper
   title: "IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking"
   authors:
     - family-names: Han
@@ -36,7 +34,12 @@ preferred-citation:
       given-names: Jia
     - family-names: Zhao
       given-names: Hengshuang
-  year: 2026
-  journal: "arXiv preprint arXiv:2606.08729"
-  doi: "10.48550/arXiv.2606.08729"
-  url: https://arxiv.org/abs/2606.08729
+  year: 2027
+  collection-title: "The Fifteenth International Conference on Learning Representations"
+  conference:
+    name: "The Fifteenth International Conference on Learning Representations"
+  url: "https://openreview.net/forum?id=VpmBLzRi9r"
+  identifiers:
+    - type: other
+      value: "arXiv:2606.08729"
+      description: "arXiv preprint"
