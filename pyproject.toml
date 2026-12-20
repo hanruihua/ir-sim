@@ -40,6 +40,8 @@ dependencies = [
 [project.optional-dependencies]
 keyboard = ['pynput']
 fast = ['numba']
+# PyTorch is installed separately for the selected accelerator.
+warp = ["warp-lang>=1.20.1,<2; python_version >= '3.11'"]
 # numba ships no Intel-macOS wheels; `all` skips it there instead of failing to build
 all = [
     'pynput',

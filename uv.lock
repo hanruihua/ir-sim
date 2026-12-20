@@ -710,6 +710,9 @@ fast = [
 keyboard = [
     { name = "pynput" },
 ]
+warp = [
+    { name = "warp-lang", marker = "python_full_version >= '3.11'" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -765,8 +768,9 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "shapely", specifier = ">=2.1.2" },
+    { name = "warp-lang", marker = "python_full_version >= '3.11' and extra == 'warp'", specifier = ">=1.20.1,<2" },
 ]
-provides-extras = ["keyboard", "fast", "all"]
+provides-extras = ["keyboard", "fast", "warp", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2542,6 +2546,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/aa/a3/4d310fa5f00863544e1d0f4de93bddec248499ccf97d4791bc3122c9d4f3/virtualenv-20.36.1.tar.gz", hash = "sha256:8befb5c81842c641f8ee658481e42641c68b5eab3521d8e092d18320902466ba", size = 6032239, upload-time = "2026-01-09T18:21:01.296Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6a/2a/dc2228b2888f51192c7dc766106cd475f1b768c10caaf9727659726f7391/virtualenv-20.36.1-py3-none-any.whl", hash = "sha256:575a8d6b124ef88f6f51d56d656132389f961062a9177016a50e4f507bbcc19f", size = 6008258, upload-time = "2026-01-09T18:20:59.425Z" },
+]
+
+[[package]]
+name = "warp-lang"
+version = "1.20.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.3.2", source = { registry = "https://pypi.org/simple" } },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/89/73/5b9c82ff64dc367f78d7b5a479a76ff6d57b69c468155f26bebb8c36a81d/warp_lang-1.20.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:92aa47ad5a797b7484747a058e613a2fb019a2a3748ea907f7c0b155d509833a", size = 28712253, upload-time = "2026-12-12T02:07:40.483Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/b2/ef59b25024566056f6917e165f95fb14a46c35082da6b13dc2fd57c4776d/warp_lang-1.20.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:6b04a0f2bdba5a6ec3dac2339a5ed3b54ee5339daf14713d9a56ca667c2b0d72", size = 150155260, upload-time = "2026-12-12T02:08:06.981Z" },
+    { url = "https://files.pythonhosted.org/packages/52/f1/d95e131599923eadb2807559f62c918127194c06de9f99c7935f49649cdd/warp_lang-1.20.1-py3-none-manylinux_2_34_aarch64.whl", hash = "sha256:4bd7497f08bed7325592193a65bb5b8d07c522f3750adc3abbe8afa9326d82dd", size = 148661680, upload-time = "2026-12-12T02:08:37.778Z" },
+    { url = "https://files.pythonhosted.org/packages/36/6c/406ea1286415872ae2db576ea26e09cff0959d79b231aa81fa4e2c8b2938/warp_lang-1.20.1-py3-none-win_amd64.whl", hash = "sha256:685b615e5b2c484042fe0f803c98dbe92bea2cac1f3d600af227009cdbc37a22", size = 135790594, upload-time = "2026-12-12T02:09:10.139Z" },
+    { url = "https://files.pythonhosted.org/packages/91/76/ab7ae8c97ce67958fc81b52202ca5e4728bccbbc45911a1fd4c75156f448/warp_lang-1.20.1-py3-none-win_arm64.whl", hash = "sha256:aa50a5756953a39a829b479728c72689b4a0b6a8859e9c29f216b8826a4d2075", size = 124714595, upload-time = "2026-12-12T02:09:43.289Z" },
 ]
 
 [[package]]

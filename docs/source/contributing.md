@@ -81,6 +81,8 @@ Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu
 
 Keep segment and circle range checks in `irsim/lib/algorithm/ray_cast2d_batch.py` and tensor intersections in `irsim/gpu/_ray_casting.py`. Compare rays from inside and outside the circle polygons with the native caster using `pytest tests/test_gpu_geometry.py`.
 
+Spatial queries in `irsim/gpu/_spatial.py` must include every overlap of the closed query and target squares. Callers handle exact geometry and visibility. Preserve row IDs for partial queries, including repeats. On Python 3.11 or newer with a matching PyTorch build, run `pip install '.[warp]'` and `pytest tests/test_gpu_spatial.py` to check Warp BVH refits, rebuilds and fallback to PyTorch.
+
 ---
 
 ## Pull Requests

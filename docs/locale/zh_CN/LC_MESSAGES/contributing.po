@@ -186,6 +186,10 @@ msgid "Keep segment and circle range checks in `irsim/lib/algorithm/ray_cast2d_b
 msgstr "线段和圆的量程判断放在 `irsim/lib/algorithm/ray_cast2d_batch.py`，张量射线求交放在 `irsim/gpu/_ray_casting.py`。运行 `pytest tests/test_gpu_geometry.py`，与原生实现对照从圆形多边形内外发出的射线。"
 
 #: ../../source/contributing.md
+msgid "Spatial queries in `irsim/gpu/_spatial.py` must include every overlap of the closed query and target squares. Callers handle exact geometry and visibility. Preserve row IDs for partial queries, including repeats. On Python 3.11 or newer with a matching PyTorch build, run `pip install '.[warp]'` and `pytest tests/test_gpu_spatial.py` to check Warp BVH refits, rebuilds and fallback to PyTorch."
+msgstr "`irsim/gpu/_spatial.py` 中的空间查询必须包含所有相交的闭合查询方框和目标方框。精确几何判断和可见性筛选由调用方负责。局部查询须保留输入行号和重复行。在 Python 3.11 及以上版本中安装适配设备的 PyTorch 后，运行 `pip install '.[warp]'`，再用 `pytest tests/test_gpu_spatial.py` 验证 Warp BVH 的更新、重建和 PyTorch 回退。"
+
+#: ../../source/contributing.md
 msgid "Pull Requests"
 msgstr "Pull Request"
 
