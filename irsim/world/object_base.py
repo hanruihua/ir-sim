@@ -33,6 +33,19 @@ from irsim.world.sensors.contact2d import Contact2D
 from irsim.world.sensors.sensor_factory import SensorFactory
 
 
+def _store_velocity(
+    obj, velocity: np.ndarray, drive_velocity: np.ndarray | None
+) -> None:
+    """Store prepared velocity columns as part of a motion update.
+
+    The caller owns copying and cache invalidation. A snapshot without a
+    drive reading leaves the independent drive state unchanged.
+    """
+    obj._velocity = velocity
+    if drive_velocity is not None:
+        obj._drive_velocity = drive_velocity
+
+
 @dataclass
 class ObjectInfo:
     """Snapshot of an object's public state used by behaviors and planners.
@@ -1161,8 +1174,7 @@ class ObjectBase:
         if init:
             self._init_velocity = temp_velocity.copy()
 
-        self._velocity = temp_velocity.copy()
-        self._drive_velocity = temp_velocity.astype(float)
+        _store_velocity(self, temp_velocity.copy(), temp_velocity.astype(float))
         self._invalidate_reactive_cache()
 
     def apply_contact_displacement(
@@ -1616,8 +1628,9 @@ class ObjectBase:
         """
         self._state = self._init_state.copy()
         self._goal = self._init_goal.copy() if self._init_goal is not None else None
-        self._velocity = self._init_velocity.copy()
-        self._drive_velocity = self._init_velocity.astype(float)
+        _store_velocity(
+            self, self._init_velocity.copy(), self._init_velocity.astype(float)
+        )
 
         self.collision_flag = False
         self.contact.reset()

@@ -186,6 +186,10 @@ msgid "Keep handler selection and role filtering in `Behavior` and `GroupBehavio
 msgstr "让 `Behavior` 和 `GroupBehavior` 负责选择处理器和筛选角色。原生步进和 CPU 回退共用 `irsim/lib/behavior/dispatch.py`。仅为群组成员打包传输命令，并区分缺失命令与显式零速度。张量行为共用 `_state.py` 中的 `current_goal`，RVO 和 SFM 还共用 `_geometry.py` 中的 `desired_velocity_xy`。在 `irsim/gpu/_dispatch.py` 中接入张量内核。运行 `pytest tests/test_gpu_dispatch.py` 可验证动作优先级与两种更新顺序。"
 
 #: ../../source/contributing.md
+msgid "For batch state edits, use `StateSelection` in `irsim/gpu/_state.py`. The setters update every selected object in every selected world. Use `place` for a different selection in each world. Keep CPU transfers in `irsim/gpu/_sync.py` and contact transfers in `BatchContact.sync_to`. Copy completed scans without adding noise a second time. Run `pytest tests/test_gpu_state.py` to check partial resets and CPU snapshots."
+msgstr "修改批量状态时，请使用 `irsim/gpu/_state.py` 中的 `StateSelection`。状态和目标设置方法会在每个选中的世界中更新全部选中对象。若各世界需选择不同对象，请使用 `place`。CPU 回写逻辑放在 `irsim/gpu/_sync.py`，接触读数由 `BatchContact.sync_to` 回写。复制已计算的扫描读数时应避免重复加噪。运行 `pytest tests/test_gpu_state.py` 可验证局部重置和 CPU 快照。"
+
+#: ../../source/contributing.md
 msgid "Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible."
 msgstr "运行 `pytest tests/test_gpu_geometry.py`，将共享张量变换与 IR-SIM 原生实现进行对照。局部放置时，如果移动的对象均不可见，请验证仅更新所选载体上的传感器。"
 

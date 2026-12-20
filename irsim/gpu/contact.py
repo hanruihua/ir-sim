@@ -36,6 +36,7 @@ from irsim.lib.algorithm.contact import (
     CONTACT_SLOP,
     REST_TOLERANCE,
     Contact,
+    _mark_contact,
     object_pieces,
 )
 from irsim.util.util import cross_2d
@@ -1154,16 +1155,16 @@ class BatchContact:
         ):
             record = Contact(objs[a], objs[c], n, d, pt, force)
             records.append(record)
-            objs[a].contact.add(record)
-            objs[c].contact.add(record)
+            _mark_contact(record)
         cpu_env._contacts = records
+        # Timers are complete readings. Calling Contact2D.tick would advance them twice.
         net = self.force[b].cpu().numpy()
-        for i, o in enumerate(objs):
-            s = o.contact
-            s.force = net[i].reshape(2, 1).copy()
-            s.contact_time, s.air_time = (
-                float(self.contact_time[b, i]),
-                float(self.air_time[b, i]),
-            )
-            s.started, s.ended = bool(self.started[b, i]), bool(self.ended[b, i])
-            s._was_in_contact = bool(self._was[b, i])
+        times = torch.stack((self.contact_time[b], self.air_time[b]), dim=-1).tolist()
+        flags = torch.stack(
+            (self.started[b], self.ended[b], self._was[b]), dim=-1
+        ).tolist()
+        for i, obj in enumerate(objs):
+            sensor = obj.contact
+            sensor.force = net[i].reshape(2, 1).copy()
+            sensor.contact_time, sensor.air_time = times[i]
+            sensor.started, sensor.ended, sensor._was_in_contact = flags[i]

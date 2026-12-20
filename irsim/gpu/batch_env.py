@@ -40,10 +40,10 @@ Covered (each checked against the CPU path in ``tests/test_gpu_batch_env.py``):
   (every member from the state at the start of the step, with the coherence, repulsion and gaze forces of
   ``social_groups``); an action given to a member replaces its group velocity;
 * kinematics noise and LiDAR angle noise (drawn on the device like the range noise);
-* ``reset``, ``set_state``, ``set_goal``, ``place`` (episode resets: any objects of any worlds, only their
-  own sensors cast again); ``status = False`` to skip the flags when a task decides arrival and collision
-  itself; per-world states and goals; a different scene in every world
-  (:meth:`BatchEnv.from_envs`: the same objects, with their own poses, goals and sizes).
+* ``reset`` for whole worlds and :meth:`BatchEnv.place` for selected objects in each world.
+  ``set_state`` and ``set_goal`` edit the same object indices across the selected worlds.
+  Set ``status = False`` when the task handles arrival and collision checks.
+  :meth:`BatchEnv.from_envs` accepts scenes with the same objects and different poses, goals and sizes.
 
 Behaviours without a tensor version - the ``orca`` group behaviour (it runs the ``pyrvo`` library) and behaviours
 registered by the user - are refused at transfer unless ``cpu_behaviors=True`` is passed: then every world keeps
@@ -79,7 +79,7 @@ import math
 import numpy as np
 import torch
 
-from irsim.gpu import _dispatch
+from irsim.gpu import _dispatch, _sync
 from irsim.gpu._batch import SceneBatch, sensor_groups
 from irsim.gpu._geometry import PASSIVE, transform_xy, velocity_xy
 from irsim.gpu._geometry import unit_circle_polygon as _unit_circle
@@ -89,7 +89,7 @@ from irsim.gpu._scene import RVO_MODES as RVO_MODES
 from irsim.gpu._scene import SFM_PARAMS as SFM_PARAMS
 from irsim.gpu._scene import read_sfm_params as read_sfm_params
 from irsim.gpu._scene import spec_from_env as spec_from_env
-from irsim.gpu._state import current_goal
+from irsim.gpu._state import StateSelection, current_goal
 from irsim.gpu.rvo import ROLES as RVO_ROLES
 from irsim.gpu.rvo import STEP as RVO_STEP
 from irsim.gpu.rvo import rvo_velocity as rvo_velocity
@@ -699,14 +699,7 @@ class BatchEnv:
                 device=self.device,
             )
             sample = self.range_low[None] + (self.range_high - self.range_low)[None] * u
-            self.goals[:, :, 0] = torch.where(w[..., None], sample, self.goals[:, :, 0])
-            self.goal_index = torch.where(
-                w, torch.zeros_like(self.goal_index), self.goal_index
-            )
-            self.n_goals = torch.where(w, torch.ones_like(self.n_goals), self.n_goals)
-            self.goal_dim = torch.where(
-                w, torch.full_like(self.goal_dim, 3), self.goal_dim
-            )
+            self._set_single_goal(StateSelection(mask=w), sample)
             self.arrive = self.arrive & ~w
         lp = active & self.arrive & self.loop[None]
         if bool(lp.any()):
@@ -1383,7 +1376,11 @@ class BatchEnv:
 
     @torch.no_grad()
     def reset(self, env_index=None):
-        """Back to the transferred initial states and goals (all worlds, or the worlds ``env_index``)."""
+        """Restore the saved states and goals in ``env_index`` (all worlds by default).
+
+        The snapshot starts with the transferred values. Passing ``init=True``
+        to :meth:`set_state` or :meth:`set_goal` updates it for later resets.
+        """
         e = (
             slice(None)
             if env_index is None
@@ -1393,97 +1390,82 @@ class BatchEnv:
         self.goals[e] = self._goals0[e]
         self.n_goals[e] = self._n_goals0[e]
         self.goal_dim[e] = self._goal_dim0[e]
-        self.velocity[e] = 0
         self.goal_index[e] = 0
-        self.stop[e] = False
-        self.arrive[e] = False
-        self.collision[e] = False
-        if self.contact is not None:
-            self.drive_velocity[e] = 0
-            self.contact.reset(e if env_index is not None else None)
+        self._clear_motion(StateSelection(e))
         self._after_manual_change()
+
+    def _clear_motion(self, selection: StateSelection):
+        """Bring selected objects to rest without consuming or rewinding their goals."""
+        self.velocity = selection.fill(self.velocity, 0)
+        self.stop = selection.fill(self.stop, False)
+        self.arrive = selection.fill(self.arrive, False)
+        self.collision = selection.fill(self.collision, False)
+        if self.contact is not None:
+            self.drive_velocity = selection.fill(self.drive_velocity, 0)
+            self.contact.reset(selection.index, mask=selection.mask)
 
     @torch.no_grad()
     def set_state(self, obj_index, state, env_index=None, init: bool = False):
-        """Place the objects ``obj_index (n,)`` at ``state (n, d)`` / ``(E, n, d)`` in the worlds ``env_index``."""
-        o = torch.as_tensor(obj_index, device=self.device).reshape(-1)
-        e = (
-            torch.arange(self.B, device=self.device)
-            if env_index is None
-            else torch.as_tensor(env_index, device=self.device).reshape(-1)
-        )
-        s = torch.as_tensor(state, dtype=self.dtype, device=self.device)
-        s = s[None].expand(e.shape[0], -1, -1) if s.dim() == 2 else s
-        self.state[e[:, None], o[None], : s.shape[-1]] = s
+        """Set ``state`` for ``obj_index`` in each of the ``E`` selected worlds.
+
+        Pass ``(n, d)`` to share poses or ``(E, n, d)`` for per-world poses.
+        Geometry and scans refresh immediately. Velocities, status flags
+        and contact readings stay unchanged. Use :meth:`place` to reset motion.
+        """
+        selection = StateSelection.cartesian(self, obj_index, env_index)
+        values = torch.as_tensor(state, dtype=self.dtype, device=self.device)
+        selection.write(self.state, values)
         if init:
-            self._state0[e[:, None], o[None], : s.shape[-1]] = s
+            selection.write(self._state0, values)
         self._after_manual_change()
 
     @torch.no_grad()
     def set_goal(self, obj_index, goal, env_index=None, init: bool = False):
-        """Give the objects ``obj_index (n,)`` the single goal ``goal (n, d)`` / ``(E, n, d)``."""
-        o = torch.as_tensor(obj_index, device=self.device).reshape(-1)
-        e = (
-            torch.arange(self.B, device=self.device)
-            if env_index is None
-            else torch.as_tensor(env_index, device=self.device).reshape(-1)
-        )
-        g = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
-        g = g[None].expand(e.shape[0], -1, -1) if g.dim() == 2 else g
-        self.goals[e[:, None], o[None], 0, : g.shape[-1]] = g
-        self.goal_index[e[:, None], o[None]] = 0
-        self.n_goals[e[:, None], o[None]] = 1
-        self.goal_dim[e[:, None], o[None]] = min(3, g.shape[-1])
+        """Give each selected object one goal, replacing its remaining waypoints.
+
+        ``goal`` has shape ``(n, d)`` or ``(E, n, d)`` as in :meth:`set_state`.
+        ``init=True`` also updates the reset snapshot. Loops still use the
+        original route and start pose.
+        """
+        selection = StateSelection.cartesian(self, obj_index, env_index)
+        values = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
+        self._set_single_goal(selection, values, init=init)
+
+    def _set_single_goal(self, selection: StateSelection, goal, *, init=False):
+        """Write one goal. The waypoint count excludes any old goals in later slots."""
+        dim = min(3, goal.shape[-1])
+        selection.write(self.goals[:, :, 0], goal)
+        self.goal_index = selection.fill(self.goal_index, 0)
+        self.n_goals = selection.fill(self.n_goals, 1)
+        self.goal_dim = selection.fill(self.goal_dim, dim)
         if init:
-            self._goals0[e[:, None], o[None], 0, : g.shape[-1]] = g
-            self._n_goals0[e[:, None], o[None]] = 1
-            self._goal_dim0[e[:, None], o[None]] = min(3, g.shape[-1])
+            selection.write(self._goals0[:, :, 0], goal)
+            self._n_goals0 = selection.fill(self._n_goals0, 1)
+            self._goal_dim0 = selection.fill(self._goal_dim0, dim)
 
     @torch.no_grad()
     def place(self, mask, state, goal=None):
-        """Put the objects that ``mask (B, n_obj)`` selects at ``state (B, n_obj, d)``, at rest and with their
-        flags cleared, and give them the single goal ``goal (B, n_obj, d)`` if one is passed.
+        """Place the objects selected by ``mask (B, n_obj)`` at rest and clear their flags.
 
-        Unlike :meth:`set_state` the selection is free in every world, which is what the episode resets of a
-        learning task need. The sensors mounted on the placed objects are cast again; if other sensors can see a
-        placed object (it is not ``unobstructed``), all of them are.
+        ``state`` and the optional single ``goal`` have shape ``(B, n_obj, d)``.
+        Omitting ``goal`` preserves the remaining waypoints.
+
+        If every placed object is ``unobstructed``, only sensors on those
+        objects scan again. Otherwise all sensors scan again.
         """
         mask = torch.as_tensor(mask, dtype=torch.bool, device=self.device)
-        s = torch.as_tensor(state, dtype=self.dtype, device=self.device)
-        d = s.shape[-1]
-        self.state[..., :d] = torch.where(mask[..., None], s, self.state[..., :d])
-        self.velocity = torch.where(
-            mask[..., None], torch.zeros_like(self.velocity), self.velocity
+        selection = StateSelection(mask=mask)
+        selection.write(
+            self.state, torch.as_tensor(state, dtype=self.dtype, device=self.device)
         )
-        if self.contact is not None:
-            self.drive_velocity = torch.where(
-                mask[..., None], torch.zeros_like(self.velocity), self.drive_velocity
-            )
-            self.contact.reset(mask=mask)
-        self.stop, self.arrive, self.collision = (
-            self.stop & ~mask,
-            self.arrive & ~mask,
-            self.collision & ~mask,
-        )
+        self._clear_motion(selection)
         if goal is not None:
-            g = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
-            gd = g.shape[-1]
-            self.goals[:, :, 0, :gd] = torch.where(
-                mask[..., None], g, self.goals[:, :, 0, :gd]
-            )
-            self.goal_index = torch.where(
-                mask, torch.zeros_like(self.goal_index), self.goal_index
-            )
-            self.n_goals = torch.where(
-                mask, torch.ones_like(self.n_goals), self.n_goals
-            )
-            self.goal_dim = torch.where(
-                mask, torch.full_like(self.goal_dim, min(3, gd)), self.goal_dim
-            )
+            values = torch.as_tensor(goal, dtype=self.dtype, device=self.device)
+            self._set_single_goal(selection, values)
         self._after_manual_change(mask)
 
     def _after_manual_change(self, mask=None):
-        """Refresh geometry before scans. Only invisible placements allow a partial cast."""
+        """Refresh the geometry used by the next scan, including any moved static bodies."""
         static_moved = mask is None or bool((mask & self.static[None]).any())
         self._static_dirty = self._static_dirty or static_moved
         self._refresh_geometry(static=static_moved)
@@ -1493,34 +1475,13 @@ class BatchEnv:
             self._sensor_step(mask)
 
     def sync_to(self, env, b: int = 0):
-        """Write world ``b`` into the objects of the CPU environment (states, velocities, flags, scans), e.g. to
-        render it with ``env.render()`` or to continue on the CPU."""
-        st, vel = (
-            self.state[b].double().cpu().numpy(),
-            self.velocity[b].double().cpu().numpy(),
-        )
-        for i, o in enumerate(env.objects):
-            o.set_state(st[i, : o.state_dim].reshape(-1, 1))
-            o._velocity = vel[i, : o.vel_shape[0]].reshape(-1, 1)
-            o.arrive_flag, o.collision_flag, o.stop_flag = (
-                bool(self.arrive[b, i]),
-                bool(self.collision[b, i]),
-                bool(self.stop[b, i]),
-            )
+        """Write world ``b`` into a CPU environment with the same objects and sensors.
+
+        Copy poses, velocities, flags, contact readings and scans. Leave the
+        CPU clock, trajectories and goal queues unchanged. CPU behavior
+        fallback also synchronizes remaining goals before invoking handlers.
+        """
+        _sync.write_objects(self, env, b)
         if self.contact is not None:
-            drive = self.drive_velocity[b].double().cpu().numpy()
-            for i, o in enumerate(env.objects):
-                o._drive_velocity = drive[i, : o.vel_shape[0]].reshape(-1, 1)
             self.contact.sync_to(env, b)
-        for g in self.sensor_groups:
-            r, v = g["ranges"][b].double().cpu().numpy(), g["valid"][b].cpu().numpy()
-            for k, (i, pos) in enumerate(zip(g["obj"].tolist(), g["pos"], strict=True)):
-                sensor = env.objects[i].sensors[pos]
-                sensor.range_data[:] = r[k]
-                sensor.valid[:] = v[k]
-                if g["has_velocity"]:
-                    sensor.velocity[:] = g["velocity"][b, k].double().cpu().numpy().T
-                if g["kind"] == "fmcw_lidar2d":
-                    sensor.radial_velocity[:] = (
-                        g["radial_velocity"][b, k].double().cpu().numpy()
-                    )
+        _sync.write_scans(self, env, b)
