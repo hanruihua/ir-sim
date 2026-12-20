@@ -111,6 +111,70 @@ def test_dense_queries_exceed_capacity(backend, device, torch_query):
         torch_query.assert_called_once()
 
 
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_switch_keeps_geometry_and_visibility(tmp_path, env_factory, device, backend):
+    path = tmp_path / "spatial.yaml"
+    path.write_text("""
+world: {collision_mode: stop}
+robot:
+  - kinematics: {name: omni}
+    shape: {name: circle, radius: 0.25}
+    state: [1, 1, 0]
+    unobstructed: true
+obstacle:
+  - shape: {name: rectangle, length: 2, width: 0.5}
+    state: [1, 1, 0]
+  - shape: {name: linestring, vertices: [[0, 0], [2, 0]]}
+    state: [0, 4, 0]
+""")
+    batch = env_factory(str(path), headless=True).to_gpu(
+        device=device, num_envs=2, dtype=torch.float64
+    )
+    batch.set_state([0], [[1, 1.75]], env_index=[1])
+    flags = batch._collisions()
+    assert flags.tolist() == [[True, False, False], [False, False, False]]
+    batch.set_spatial_backend(backend)
+    assert batch.spatial_backend == backend
+    assert torch.equal(batch._collisions(), flags)
+    if backend == "warp":
+        trees = batch._spatial._trees.copy()
+        assert trees
+        batch.place(torch.zeros_like(batch.stop), batch.state.clone())
+        assert batch._spatial._trees == trees
+        # Moving only an invisible carrier still refits its collision bounds.
+        moved = batch.state.clone()
+        moved[1, 0, 1] = 1
+        batch.place(batch.unobstructed[None], moved)
+        assert batch._collisions()[:, 0].all()
+        assert batch._spatial._trees == trees
+        batch.set_state([0], [[1, 1.75]], env_index=[1])
+    batch.set_state([2], [[0, 1]], env_index=[0])
+    changed = batch._collisions()
+    assert changed.tolist() == [[True, True, True], [False, False, False]]
+    batch.set_spatial_backend("torch")
+    assert torch.equal(batch._collisions(), changed)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize(
+    ("dtype", "x"), [(torch.float16, 0.499755859375), (torch.bfloat16, 0.498046875)]
+)
+def test_low_precision_tangency(tmp_path, env_factory, device, backend, dtype, x):
+    path = tmp_path / "tangent.yaml"
+    path.write_text("""
+world: {collision_mode: stop}
+robot:
+  number: 2
+  kinematics: {name: omni}
+  shape: {name: circle, radius: 0.5}
+""")
+    batch = env_factory(str(path), headless=True).to_gpu(device=device, dtype=dtype)
+    batch.set_state([0, 1], [[x, 1], [1.5, 1]])
+    expected = batch._collisions()
+    batch.set_spatial_backend(backend)
+    assert torch.equal(batch._collisions(), expected)
+
+
 def test_warp_is_optional(monkeypatch, device):
     monkeypatch.setitem(sys.modules, "irsim.gpu._warp_spatial", None)
     assert make_query("torch").name == "torch"

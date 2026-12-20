@@ -83,6 +83,8 @@ Keep segment and circle range checks in `irsim/lib/algorithm/ray_cast2d_batch.py
 
 Spatial queries in `irsim/gpu/_spatial.py` must include every overlap of the closed query and target squares. Callers handle exact geometry and visibility. Preserve row IDs for partial queries, including repeats. On Python 3.11 or newer with a matching PyTorch build, run `pip install '.[warp]'` and `pytest tests/test_gpu_spatial.py` to check Warp BVH refits, rebuilds and fallback to PyTorch.
 
+In `BatchEnv`, select the spatial backend for ordinary collision checks with `batch.set_spatial_backend("warp")` or `batch.set_spatial_backend("torch")` (the default). Read `batch.spatial_backend` to check the selection. Only the partner’s `unobstructed` flag suppresses a collision. Run `pytest tests/test_gpu_collisions.py tests/test_gpu_spatial_scale.py` to check both endpoints and the 10,000-robot scenes.
+
 ---
 
 ## Pull Requests

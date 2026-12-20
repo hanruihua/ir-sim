@@ -190,6 +190,10 @@ msgid "Spatial queries in `irsim/gpu/_spatial.py` must include every overlap of 
 msgstr "`irsim/gpu/_spatial.py` 中的空间查询必须包含所有相交的闭合查询方框和目标方框。精确几何判断和可见性筛选由调用方负责。局部查询须保留输入行号和重复行。在 Python 3.11 及以上版本中安装适配设备的 PyTorch 后，运行 `pip install '.[warp]'`，再用 `pytest tests/test_gpu_spatial.py` 验证 Warp BVH 的更新、重建和 PyTorch 回退。"
 
 #: ../../source/contributing.md
+msgid "In `BatchEnv`, select the spatial backend for ordinary collision checks with `batch.set_spatial_backend(\"warp\")` or `batch.set_spatial_backend(\"torch\")` (the default). Read `batch.spatial_backend` to check the selection. Only the partner’s `unobstructed` flag suppresses a collision. Run `pytest tests/test_gpu_collisions.py tests/test_gpu_spatial_scale.py` to check both endpoints and the 10,000-robot scenes."
+msgstr "调用 `batch.set_spatial_backend(\"warp\")` 或 `batch.set_spatial_backend(\"torch\")`（默认）选择 `BatchEnv` 普通碰撞检测的候选查询后端。用 `batch.spatial_backend` 查看当前选择。只有对方的 `unobstructed` 标志会屏蔽碰撞。运行 `pytest tests/test_gpu_collisions.py tests/test_gpu_spatial_scale.py` 验证碰撞双方和一万台机器人的场景。"
+
+#: ../../source/contributing.md
 msgid "Pull Requests"
 msgstr "Pull Request"
 

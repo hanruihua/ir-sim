@@ -88,11 +88,20 @@ from irsim.gpu.sfm import PARAMS as SFM_PARAMS
 from irsim.gpu.sfm import read_params as read_sfm_params
 from irsim.gpu.sfm import sfm_group_velocity, sfm_velocity
 from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS as ORIGIN_EPS
-from irsim.util.util import cross_2d as _cross
 from irsim.world.map.obstacle_map import OCCUPANCY_THRESHOLD as OCCUPANCY_THRESHOLD
 
+from ._collision import _cross as _cross
+from ._collision import _point_in_polygon as _point_in_polygon
+from ._collision import (
+    _point_shape_distance,
+    _segments_touch,
+    edge_ends,
+    pair_hits,
+)
+from ._collision import _shapes_intersect as _shapes_intersect
 from ._ray_casting import ray_circle_polygons as ray_circle_polygons
 from ._ray_casting import ray_segments
+from ._spatial import TorchQuery, make_query
 from .contact import BatchContact
 from .contact import contact_spec as contact_spec
 
@@ -465,76 +474,28 @@ def _ray_segments(origin, D, A, Bv, maxr):
 _NEIGHBOURS = (-1, 0, 1)
 
 
-def _segments_touch(a, b, c, d):
-    """Closed segments ``ab`` and ``cd`` share a point (broadcast); touching and collinear overlap count."""
-    ab, cd = b - a, d - c
-    o1, o2 = _cross(ab, c - a), _cross(ab, d - a)
-    o3, o4 = _cross(cd, a - c), _cross(cd, b - c)
-    general = (o1 * o2 <= 0) & (o3 * o4 <= 0) & ~((o1 == 0) & (o2 == 0))
-    # collinear: the projections on the longer axis overlap
-    col = (o1 == 0) & (o2 == 0)
-    lo1, hi1 = torch.minimum(a, b), torch.maximum(a, b)
-    lo2, hi2 = torch.minimum(c, d), torch.maximum(c, d)
-    overlap = ((lo1 <= hi2) & (lo2 <= hi1)).all(-1)
-    return general | (col & overlap)
-
-
-def _point_in_polygon(p, V, n):
-    """Points ``p (K, 2)`` inside or on the closed polygons ``V (K, m, 2)`` with ``n (K,)`` vertices (even-odd)."""
-    m = V.shape[1]
-    k = torch.arange(m, device=V.device)[None]
-    nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
-    valid = k < n[:, None]
-    a, b = V, nxt
-    py, px = p[:, None, 1], p[:, None, 0]
-    straddle = (a[..., 1] > py) != (b[..., 1] > py)
-    dy = b[..., 1] - a[..., 1]
-    xint = a[..., 0] + (py - a[..., 1]) * (b[..., 0] - a[..., 0]) / torch.where(
-        dy == 0, torch.ones_like(dy), dy
-    )
-    crossings = (straddle & (px < xint) & valid).sum(-1)
-    return crossings % 2 == 1
-
-
-def _point_shape_distance(p, V, n, closed, a, b, ok_edge):
-    """Distance from the points ``p (K, N, 2)`` to the shapes ``V (K, m, 2)`` (``shapely.distance``): zero inside
-    a closed polygon, else the distance to its edges ``a, b (K, 1, m, 2)`` where ``ok_edge (K, 1, m)``."""
-    x = p[:, :, None]
-    ab = b - a
-    t = ((x - a) * ab).sum(-1) / (ab * ab).sum(-1).clamp(min=1e-30)
-    q = a + t.clamp(0.0, 1.0)[..., None] * ab
-    d = torch.sqrt(((x - q) ** 2).sum(-1))
-    d = torch.where(ok_edge, d, torch.full_like(d, float("inf"))).min(-1).values
-    K, N = p.shape[:2]
-    inside = _point_in_polygon(
-        p.reshape(K * N, 2), V.repeat_interleave(N, 0), n.repeat_interleave(N)
-    ).view(K, N)
-    return torch.where(inside & closed[:, None], torch.zeros_like(d), d)
-
-
-def _shapes_intersect(Va, na, ca, Vb, nb, cb):
-    """``shapely.intersects`` of shapes given as padded vertex lists ``V (K, m, 2)``, vertex counts ``n (K,)``
-    and ``closed (K,)`` (polygon) or open (polyline): an edge pair touches, or one lies inside the other."""
-
-    def edges(V, n, closed):
-        m = V.shape[1]
-        k = torch.arange(m, device=V.device)[None]
-        nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
-        valid = k < (n - (~closed).long())[:, None]
-        return V, nxt, valid
-
-    a0, a1, va = edges(Va, na, ca)
-    b0, b1, vb = edges(Vb, nb, cb)
-    touch = _segments_touch(a0[:, :, None], a1[:, :, None], b0[:, None], b1[:, None])
-    hit = (touch & va[:, :, None] & vb[:, None]).flatten(1).any(-1)
-    hit |= ca & _point_in_polygon(Vb[:, 0], Va, na)
-    hit |= cb & _point_in_polygon(Va[:, 0], Vb, nb)
-    return hit
-
-
 # ------------------------------------------------------------------- environment
 class BatchEnv:
     """``B`` IR-SIM worlds on a torch device; see the module docstring."""
+
+    # The default has no state. An optional index belongs to one batch only.
+    _spatial = TorchQuery()
+
+    @property
+    def spatial_backend(self) -> str:
+        """Selected backend for ordinary collisions."""
+        return self._spatial.name
+
+    def set_spatial_backend(self, backend: str) -> None:
+        """Select ``"torch"`` (default) or ``"warp"`` for subsequent candidate queries.
+
+        Switching leaves current readings unchanged. Selecting Warp without
+        ``warp-lang`` raises ``ImportError``. Individual BVH queries can fall
+        back to PyTorch. Exact intersections, maps and contact physics are unchanged.
+        """
+        if backend != self.spatial_backend:
+            self._spatial = make_query(backend)
+            self._static_dirty = True
 
     def __init__(
         self,
@@ -970,16 +931,24 @@ class BatchEnv:
         """Padded world vertices of the objects ``obj (K,)`` in the worlds ``bi (K,)``:
         ``(V (K, m, 2), n (K,), closed (K,))`` with ``m`` = 64 when a circle is involved."""
         K = obj.shape[0]
-        circ = self.is_circle[obj]
-        m = self.M if bool(circ.any()) else self.pol_verts.shape[2]
-        m = max(m, self.pol_verts.shape[2]) if self.P else m
+        # Reuse the circle indices for the padded width and both shape groups.
+        # Homogeneous scenes need no device-to-host query.
+        circles = polygons = slice(None)
+        n_circles = K if self.C else 0
+        if self.P and self.C:
+            circ = self.is_circle[obj]
+            indices = torch.nonzero(circ).flatten()
+            n_circles = indices.numel()
+            if 0 < n_circles < K:
+                circles, polygons = indices, torch.nonzero(~circ).flatten()
+        m = max(self.M if n_circles else 0, self.pol_verts.shape[2])
         V = torch.zeros(K, m, 2, dtype=self.dtype, device=self.device)
         n = torch.zeros(K, dtype=torch.long, device=self.device)
         closed = torch.ones(K, dtype=torch.bool, device=self.device)
         st = self.state[bi, obj]
         c, s = torch.cos(st[:, 2])[:, None], torch.sin(st[:, 2])[:, None]
-        if bool(circ.any()):
-            k = torch.nonzero(circ).flatten()
+        if n_circles:
+            k = circles
             sl = self.slot[obj[k]]
             loc = (
                 self.unit_verts[None] * self.cir_radius[bi[k], sl][:, None, None]
@@ -987,8 +956,8 @@ class BatchEnv:
             )
             V[k, : self.M] = transform_xy(loc, c[k], s[k], st[k, None, :2])
             n[k] = self.M
-        if bool((~circ).any()):
-            k = torch.nonzero(~circ).flatten()
+        if n_circles < K:
+            k = polygons
             sl = self.slot[obj[k]]
             loc = self.pol_verts[bi[k], sl]
             w = transform_xy(loc, c[k], s[k], st[k, None, :2])
@@ -1404,41 +1373,41 @@ class BatchEnv:
         self.goal_index = torch.where(at & ~last, self.goal_index + 1, self.goal_index)
 
     def _collisions(self):
-        """``(B, n_obj)``: the body intersects another object that takes part in collisions."""
-        B, n_obj, dev = self.B, self.n_obj, self.device
-        hit = torch.zeros(
-            B, n_obj, n_obj, dtype=torch.bool, device=dev
-        )  # hit[b, i, j]: bodies i and j intersect
-        if n_obj < 2:
-            return hit.any(-1)
-        # bounding circles of every object
-        cen = torch.zeros(B, n_obj, 2, dtype=self.dtype, device=dev)
-        rad = torch.zeros(B, n_obj, dtype=self.dtype, device=dev)
-        rin = torch.zeros(B, n_obj, dtype=self.dtype, device=dev)
-        if self.C:
-            cen[:, self.cir_obj] = self.cir_center
-            rad[:, self.cir_obj] = self.cir_radius
-            rin[:, self.cir_obj] = self.cir_rin
-        if self.P:
+        """Return ``(B, n_obj)`` flags. Cache static collision flags until the
+        geometry, partner visibility or spatial backend changes.
+        """
+        if self.n_obj < 2:
+            return torch.zeros_like(self.collision)
+        if self.n_obj == self.C:
+            cen, rad, rin = self.cir_center, self.cir_radius, self.cir_rin
+        else:
+            cen = self.state.new_empty(self.B, self.n_obj, 2)
+            rad = self.state.new_empty(self.B, self.n_obj)
+            rin = torch.zeros_like(rad)
+            if self.C:
+                cen[:, self.cir_obj] = self.cir_center
+                rad[:, self.cir_obj] = self.cir_radius
+                rin[:, self.cir_obj] = self.cir_rin
             cen[:, self.pol_obj] = self.pol_center
             rad[:, self.pol_obj] = self.pol_bound
-        mov = self.moving_index
-        if self._static_dirty:
+
+        # With fewer than two static bodies there is no pair to invalidate.
+        if self._static_dirty or (
+            self._static_visibility is not None
+            and not torch.equal(self.unobstructed, self._static_visibility)
+        ):
             self._map_static = None
-            self._static_hit = self._pair_hits(
-                cen, rad, rin, torch.nonzero(self.static).flatten()
+            static = torch.nonzero(self.static & ~self.is_map).flatten()
+            self._static_hit = self._pair_hits(cen, rad, rin, static, static_rows=True)
+            self._static_visibility = (
+                self.unobstructed.clone() if static.numel() >= 2 else None
             )
             self._static_dirty = False
-        hit |= self._static_hit
-        if mov.numel():
-            hit |= self._pair_hits(cen, rad, rin, mov)
-        hit = hit | hit.transpose(1, 2)
-        partner = (
-            ~self.unobstructed & ~self.is_map
-        )  # the map is tested through its grid, below
-        col = (hit & partner[None, None, :]).any(-1) & ~self.is_map[None]
+        col = self._static_hit.clone()
+        if self.moving_index.numel():
+            col |= self._pair_hits(cen, rad, rin, self.moving_index)
         if self.map is not None and self.map["seen"]:
-            col = col | self._map_collisions()
+            col |= self._map_collisions()
         return col
 
     def _map_collisions(self):
@@ -1499,8 +1468,7 @@ class BatchEnv:
             inside = (i >= 0) & (i < H) & (j >= 0) & (j < W)
             return inside & grid[sc, i.clamp(0, H - 1), j.clamp(0, W - 1)]
 
-        nxt = torch.gather(V, 1, ((k + 1) % n[:, None])[..., None].expand(-1, -1, 2))
-        edge = k < (n - (~closed).long())[:, None]
+        nxt, edge = edge_ends(V, n, closed)
         radius = max(rx, ry) * 0.5  # COLLISION_RADIUS_FACTOR
         d = torch.arange(w, device=dev)
         e = torch.arange(
@@ -1552,49 +1520,8 @@ class BatchEnv:
             lines[sl] = crossed | within
         return hit.view(B, S), lines.view(B, S)
 
-    def _pair_hits(self, cen, rad, rin, subjects):
-        """``hit (B, n_obj, n_obj)`` restricted to the rows ``subjects``: exact ``intersects`` of the subject with every
-        other object (static-static pairs are computed once and cached by the caller)."""
-        B, n_obj, dev = self.B, self.n_obj, self.device
-        out = torch.zeros(B, n_obj, n_obj, dtype=torch.bool, device=dev)
-        if subjects.numel() == 0:
-            return out
-        static_rows = bool(self.static[subjects].all())
-        d = cen[:, subjects, None] - cen[:, None]  # (B, S, n_obj, 2)
-        dist = torch.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2)
-        other = self._arange_o[None, None]
-        differ = other != subjects[None, :, None]
-        if static_rows:
-            differ = (
-                differ & self.static[None, None]
-            )  # static-static only; moving partners come from their own row
-        else:
-            # each unordered pair once: a moving subject against statics, and against moving objects of higher index
-            differ = differ & (
-                self.static[None, None] | (other > subjects[None, :, None])
-            )
-        near = differ & (dist <= rad[:, subjects, None] + rad[:, None])
-        circ_s, circ_o = (
-            self.is_circle[subjects][None, :, None],
-            self.is_circle[None, None],
-        )
-        sure = near & circ_s & circ_o & (dist <= rin[:, subjects, None] + rin[:, None])
-        maybe = near & ~sure
-        bi, si, oi = torch.nonzero(sure, as_tuple=True)
-        out[bi, subjects[si], oi] = True
-        bi, si, oi = torch.nonzero(maybe, as_tuple=True)
-        block = max(1, self.chunk_elements // (self.M * self.M * 4))
-        for p0 in range(0, bi.shape[0], block):
-            b, a, o = (
-                bi[p0 : p0 + block],
-                subjects[si[p0 : p0 + block]],
-                oi[p0 : p0 + block],
-            )
-            Va, na, ca = self._shape_vertices(b, a)
-            Vb, nb, cb = self._shape_vertices(b, o)
-            h = _shapes_intersect(Va, na, ca, Vb, nb, cb)
-            out[b[h], a[h], o[h]] = True
-        return out
+    def _pair_hits(self, cen, rad, rin, subjects, *, static_rows=False):
+        return pair_hits(self, cen, rad, rin, subjects, static_rows)
 
     # ------------------------------------------------------------------- lidar
     def _sensor_step(self, carriers=None):
@@ -2070,12 +1997,14 @@ class BatchEnv:
     def _after_manual_change(self, mask=None):
         """Refresh geometry before scans. Only invisible placements allow a partial cast."""
         static_moved = mask is None or bool((mask & self.static[None]).any())
+        visible_moved = mask is None or bool((mask & ~self.unobstructed[None]).any())
+        # An empty placement or a moved invisible carrier can reuse the tree.
+        # Queries always refit current bounds, including those for collisions.
+        if static_moved or visible_moved:
+            self._spatial.invalidate()
         self._static_dirty = self._static_dirty or static_moved
         self._refresh_geometry(static=static_moved)
-        if mask is None or bool((mask & ~self.unobstructed[None]).any()):
-            self._sensor_step()
-        else:
-            self._sensor_step(mask)
+        self._sensor_step(None if visible_moved else mask)
 
     def sync_to(self, env, b: int = 0):
         """Write world ``b`` into the objects of the CPU environment (states, velocities, flags, scans), e.g. to
