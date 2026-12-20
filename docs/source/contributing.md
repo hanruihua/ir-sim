@@ -79,6 +79,8 @@ Please add tests for any new functionality or bug fix.
 
 When extending `BatchEnv`, keep defaults and validation in the native IR-SIM handlers and solvers. Export their resolved values through `spec_from_env` in `irsim/gpu/_scene.py`. Use `irsim/gpu/_batch.py` for cross-scene checks and layout. Run `pytest tests/test_gpu_scene.py` to check the public dictionary format, goal queues and sensor grouping.
 
+Keep handler selection and role filtering in `Behavior` and `GroupBehavior`. Native steps and CPU fallback share `irsim/lib/behavior/dispatch.py`. Pack only group members for transfer, preserving missing commands and explicit zero velocities. Tensor behaviors share `current_goal` in `_state.py` and RVO and SFM share `desired_velocity_xy` in `_geometry.py`. Connect tensor kernels in `irsim/gpu/_dispatch.py`. Run `pytest tests/test_gpu_dispatch.py` to verify action priority and both update orders.
+
 Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible.
 
 ---

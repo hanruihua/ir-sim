@@ -75,11 +75,11 @@ Not covered yet (``NotImplementedError`` at transfer, never a silent difference)
 from __future__ import annotations
 
 import math
-from collections import deque
 
 import numpy as np
 import torch
 
+from irsim.gpu import _dispatch
 from irsim.gpu._batch import SceneBatch, sensor_groups
 from irsim.gpu._geometry import PASSIVE, transform_xy, velocity_xy
 from irsim.gpu._geometry import unit_circle_polygon as _unit_circle
@@ -433,7 +433,7 @@ class BatchEnv:
         self.sfm_disc_mask, self.sfm_seg_mask = masks(sfm, roles[sfm])
         on_cpu = np.asarray(spec["cpu_beh"], bool)
         kind = np.full(self.n_obj, -1)
-        kind[rvo], kind[sfm], kind[on_cpu] = 0, 1, 2
+        kind[rvo], kind[sfm], kind[on_cpu] = _dispatch.RVO, _dispatch.SFM, _dispatch.CPU
         self.reactive_kind = self._long(kind)
         self.reactive_obj = self._long(np.flatnonzero(kind >= 0))
 
@@ -603,182 +603,84 @@ class BatchEnv:
     def step(self, action=None, action_index=None):
         """Advance every world by one step.
 
-        ``action``: ``None`` (every object follows its behaviour; an object without one stays put) or the
-        commanded velocities ``(n, d)`` / ``(B, n, d)`` of the objects ``action_index`` (default: the robots, in
-        order), in the format of the object's kinematics (``d`` up to 3; missing components are 0). Objects that
-        receive no action follow their behaviour.
+        ``action`` overrides the behaviour of the objects in ``action_index``
+        (all robots in order by default). Pass velocities of shape ``(n, d)``
+        for all worlds or ``(B, n, d)`` for per-world commands. Each row follows
+        the object's kinematics (up to three components, zero-padded).
+        Objects without an explicit action follow their configured behaviour.
         """
-        B = self.B
         self._renew_goals(~self.static[None] & ~self.stop)
-        cmd, commanded = self._behaviour_velocity()
-        for g in (
-            self.sfm_groups
-        ):  # group behaviours: every member from the state at the start of the step
-            cmd[:, g["members"]] = sfm_group_velocity(self, g)
-            commanded[:, g["members"]] = True
-        if self.cpu_groups:
-            self._cpu_group_velocity(cmd, commanded)
-        reactive = (
-            self.reactive_obj
-        )  # objects whose behaviour reads the others at their turn
-        if action is not None:
-            a = torch.as_tensor(
-                np.asarray(action) if not torch.is_tensor(action) else action,
-                dtype=self.dtype,
-                device=self.device,
-            )
-            if a.dim() == 2:
-                a = a[None].expand(B, -1, -1)
-            idx = (
-                self.robot_index
-                if action_index is None
-                else torch.as_tensor(action_index, device=self.device)
-            )
-            full = torch.zeros(B, idx.shape[0], 3, dtype=self.dtype, device=self.device)
-            full[..., : a.shape[-1]] = a
-            cmd[:, idx] = full
-            commanded[:, idx] = True
-            reactive = reactive[
-                ~torch.isin(reactive, idx)
-            ]  # an action replaces the behaviour
-        window = self.acce * self.dt
-        lo = torch.maximum(self.vel_min, self.velocity - window)
-        hi = torch.minimum(self.vel_max, self.velocity + window)
-        active = ~self.static[None] & ~self.stop
-
-        def limit(c, obj=slice(None)):
-            return torch.minimum(torch.maximum(c, lo[:, obj]), hi[:, obj])
-
-        def drive(c, given, on, obj=slice(None)):
-            """Contact mode: the velocity the drive reaches (lag, traction) or a pushed body coasts with."""
-            if self.contact is None:
-                return c
-            c = self.contact.drive_response(c, given, obj)
-            self.drive_velocity[:, obj] = torch.where(
-                on[..., None], c, self.drive_velocity[:, obj]
-            )
-            return c
-
-        if not reactive.numel():
-            cmd = torch.where(commanded[..., None], limit(cmd), cmd)
-            cmd = drive(cmd, commanded, active)
-            v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
-            self._integrate(v, active)
-            self.velocity = v
-        elif self.reactive_update == "synchronous":
-            # every reactive object decides from the state at the start of the step
-            cmd[:, reactive] = self._reactive_velocity(reactive)
-            commanded[:, reactive] = True
-            cmd = torch.where(commanded[..., None], limit(cmd), cmd)
-            cmd = drive(cmd, commanded, active)
-            v = torch.where(active[..., None], cmd, torch.zeros_like(cmd))
-            self._integrate(v, active)
-            self.velocity = v
-        else:
-            self._step_sequential(cmd, commanded, reactive, active, limit, drive)
+        cmd, commanded, reactive = _dispatch.prepare_commands(
+            self, action, action_index
+        )
+        self._advance_motion(cmd, commanded, reactive)
         if self.contact is not None:
-            self.contact.step()  # overlapping bodies are pushed apart before the sensors look
+            self.contact.step()
         self._refresh_geometry()
         self._sensor_step()
         if self.status:
             self._status_step()
 
-    def _reactive_velocity(self, obj):
-        """Commands ``(B, len(obj), 3)`` of the reactive objects ``obj`` from the current state."""
-        out = torch.zeros(self.B, obj.shape[0], 3, dtype=self.dtype, device=self.device)
-        kind = self.reactive_kind[obj]
-        for code, own, fn in (
-            (0, self.rvo_obj, rvo_velocity),
-            (1, self.sfm_obj, sfm_velocity),
-        ):
-            m = kind == code
-            if bool(m.any()):
-                out[:, m] = fn(self, torch.searchsorted(own, obj[m]))
-        m = kind == 2
-        if bool(m.any()):
-            out[:, m] = self._cpu_velocity(obj[m].tolist())
-        return out
-
-    # ------------------------------------------------- behaviours computed on the CPU
-    def _cpu_sync(self, b):
-        """Write world ``b`` into its CPU environment so that a CPU behaviour reads the current state: poses,
-        velocities, flags, scans (:meth:`sync_to`) and the goals still ahead."""
-        env = self._cpu_envs[b]
-        self.sync_to(env, b)
-        goals = self.goals[b].double().cpu().numpy()
-        first, count, dim = (
-            self.goal_index[b].tolist(),
-            self.n_goals[b].tolist(),
-            self.goal_dim[b].tolist(),
+    def _advance_motion(self, cmd, commanded, reactive):
+        """Freeze the acceleration window before any object moves."""
+        window = self.acce * self.dt
+        limits = (
+            torch.maximum(self.vel_min, self.velocity - window),
+            torch.minimum(self.vel_max, self.velocity + window),
         )
-        for i, o in enumerate(env.objects):
-            o._goal = (
-                deque(goals[i, k, : dim[i]].tolist() for k in range(first[i], count[i]))
-                if count[i]
-                else None
+        active = ~self.static[None] & ~self.stop
+        if reactive.numel():
+            if self.reactive_update != "synchronous":
+                self._step_sequential(cmd, commanded, reactive, active, limits)
+                return
+            _dispatch.assign_synchronous(self, cmd, commanded, reactive)
+        velocity = self._motion_velocity(cmd, commanded, active, limits)
+        self._integrate(velocity, active)
+        self.velocity = velocity
+
+    def _motion_velocity(self, cmd, commanded, active, limits, obj=slice(None)):
+        """Apply command limits and drive response once, preserving uncommanded coasting."""
+        lo, hi = limits
+        limited = torch.minimum(torch.maximum(cmd, lo[:, obj]), hi[:, obj])
+        velocity = torch.where(commanded[..., None], limited, cmd)
+        if self.contact is not None:
+            velocity = self.contact.drive_response(velocity, commanded, obj)
+            self.drive_velocity[:, obj] = torch.where(
+                active[..., None], velocity, self.drive_velocity[:, obj]
             )
-            o._invalidate_reactive_cache()
-        return env
+        return torch.where(active[..., None], velocity, torch.zeros_like(velocity))
 
-    def _cpu_velocity(self, objects):
-        """Commands ``(B, len(objects), 3)`` of objects whose behaviour has no tensor version, computed by
-        ``Behavior.gen_vel`` of the CPU object from the current state of its world."""
-        out = torch.zeros(self.B, len(objects), 3, dtype=self.dtype, device=self.device)
-        for b in range(self.B):
-            env = self._cpu_sync(b)
-            for k, i in enumerate(objects):
-                o = env.objects[i]
-                others = o.external_objects if o.obj_behavior.requires_neighbors else []
-                v = np.asarray(
-                    o.obj_behavior.gen_vel(o.ego_object, others), float
-                ).ravel()[:3]
-                out[b, k, : len(v)] = torch.as_tensor(v, dtype=self.dtype)
-        return out
+    def _step_sequential(self, cmd, commanded, reactive, active, limits):
+        """Publish only the objects preceding each reactive object's turn.
 
-    def _cpu_group_velocity(self, cmd, commanded):
-        """Group behaviours without a tensor version (``orca``): ``ObjectGroup.gen_group_vel`` of every world's
-        CPU environment, from the state at the start of the step, as ``EnvBase._assign_group_action``."""
-        for b in range(self.B):
-            env = self._cpu_sync(b)
-            for g in self.cpu_groups:
-                actions = env._object_groups[g["group"]].gen_group_vel()
-                for i, a in zip(g["members"], actions, strict=False):
-                    if a is None:
-                        continue
-                    v = np.asarray(a, float).ravel()[:3]
-                    cmd[b, i] = 0
-                    cmd[b, i, : len(v)] = torch.as_tensor(v, dtype=self.dtype)
-                    commanded[b, i] = True
-
-    def _step_sequential(self, cmd, commanded, reactive, active, limit, drive):
-        """Move the objects one after another, as ``EnvBase._objects_step`` does: a reactive object sees the
-        objects before it in the list where this step has put them (with their new velocity) and the objects
-        after it where they were. Objects that do not read the others are moved together."""
-        is_reactive = torch.zeros(self.n_obj, dtype=torch.bool, device=self.device)
-        is_reactive[reactive] = True
-        others = active & ~is_reactive[None]
-        cmd = torch.where(commanded[..., None], limit(cmd), cmd)
-        cmd = drive(cmd, commanded, others)
-        new_vel = torch.where(others[..., None], cmd, torch.zeros_like(cmd))
+        As in EnvBase._objects_step, earlier objects have moved and later
+        ones have not. Compute independent moves together, then expose each
+        prefix in order. Keep full-size integrations for the noise stream.
+        """
+        others = active.clone()
+        others[:, reactive] = False
+        new_vel = self._motion_velocity(cmd, commanded, others, limits)
         state, vel = self.state, self.velocity
         self._integrate(new_vel, others)
         new_state = self.state
         state, vel = state.clone(), vel.clone()
         prev = 0
-        for k, i in enumerate(reactive.tolist()):
+        for i, handler, objects in _dispatch.reactive_turns(self, reactive):
             state[:, prev:i], vel[:, prev:i] = new_state[:, prev:i], new_vel[:, prev:i]
             self.state, self.velocity = state, vel
-            c = limit(self._reactive_velocity(reactive[k : k + 1]), slice(i, i + 1))
-            on = active[:, i : i + 1]
-            c = drive(c, torch.ones_like(on), on, slice(i, i + 1))
-            c = torch.where(on[..., None], c, torch.zeros_like(c))
+            obj = slice(i, i + 1)
+            on = active[:, obj]
+            command = handler(self, objects)
+            velocity = self._motion_velocity(
+                command, torch.ones_like(on), on, limits, obj
+            )
             one = torch.zeros_like(cmd)
-            one[:, i : i + 1] = c
+            one[:, obj] = velocity
             mask = torch.zeros_like(active)
-            mask[:, i : i + 1] = on
+            mask[:, obj] = on
             self._integrate(one, mask)
             state = self.state
-            vel[:, i : i + 1] = c
+            vel[:, obj] = velocity
             prev = i + 1
         state[:, prev:], vel[:, prev:] = new_state[:, prev:], new_vel[:, prev:]
         self.state, self.velocity = state, vel
@@ -833,90 +735,6 @@ class BatchEnv:
                 lp, torch.zeros_like(self.goal_index), self.goal_index
             )
             self.arrive = self.arrive & ~lp
-
-    def _behaviour_velocity(self):
-        """``(B, n_obj, 3)`` behaviour velocities and the objects that have a behaviour (dash to the current goal)."""
-        B, n_obj = self.B, self.n_obj
-        cmd = torch.zeros(B, n_obj, 3, dtype=self.dtype, device=self.device)
-        commanded = self.dash[None].expand(B, n_obj).clone()
-        if not bool(self.dash.any()):
-            return cmd, commanded
-        goal = torch.gather(
-            self.goals, 2, self.goal_index[..., None, None].expand(-1, -1, 1, 3)
-        )[:, :, 0]
-        has_goal = self.n_goals > 0
-        d = goal[..., :2] - self.state[..., :2]
-        dist = torch.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2)
-        radian = torch.atan2(d[..., 1], d[..., 0])
-        theta = self.state[..., 2]
-        diff = _wrap(radian - theta)
-        thr, tol = self.goal_threshold[None], self.angle_tolerance[None]
-        vmax = self.vel_max[None]
-        kin = self.kin[None]
-
-        def ramp(
-            err, a, limit
-        ):  # largest turn rate from which the object still stops inside the tolerance
-            finite = torch.isfinite(a) & (a > 0)
-            a_safe = torch.where(finite, a, torch.ones_like(a))
-            a_dt = a_safe * self.dt
-            lim = -a_dt + torch.sqrt(
-                torch.clamp(a_dt**2 + 2.0 * a_safe * (err.abs() - tol), min=0.0)
-            )
-            return torch.where(
-                finite, torch.minimum(limit.abs(), lim), limit.abs().expand_as(lim)
-            )
-
-        # diff: turn towards the goal, speed scaled by the heading error
-        far = dist >= thr
-        lin = vmax[..., 0] * torch.cos(diff)
-        ang = torch.where(
-            diff.abs() < tol,
-            torch.zeros_like(diff),
-            torch.sign(diff)
-            * ramp(diff, self.acce[None, :, 1].expand(B, n_obj), vmax[..., 1]),
-        )
-        v_diff = torch.stack(
-            (
-                torch.where(far, lin, torch.zeros_like(lin)),
-                torch.where(far, ang, torch.zeros_like(ang)),
-                torch.zeros_like(lin),
-            ),
-            -1,
-        )
-        # omni / omni_angular: head for the goal in the body frame
-        out = dist > thr
-        fwd = torch.where(out, vmax[..., 0] * torch.cos(diff), torch.zeros_like(diff))
-        lat = torch.where(out, vmax[..., 1] * torch.sin(diff), torch.zeros_like(diff))
-        v_omni = torch.stack((fwd, lat, torch.zeros_like(fwd)), -1)
-        goal_theta = torch.where(self.goal_dim > 2, goal[..., 2], theta)
-        yaw_err = _wrap(torch.where(out, radian, goal_theta) - theta)
-        yaw = torch.where(
-            yaw_err.abs() <= tol,
-            torch.zeros_like(yaw_err),
-            torch.sign(yaw_err)
-            * ramp(yaw_err, self.acce[None, :, 2].expand(B, n_obj), vmax[..., 2]),
-        )
-        v_oa = torch.stack((fwd, lat, yaw), -1)
-        # acker: full speed, steer by the heading error
-        steer_err = torch.where(diff.abs() < tol, torch.zeros_like(diff), diff)
-        steer = torch.minimum(torch.maximum(steer_err, -vmax[..., 1]), vmax[..., 1])
-        v_ack = torch.stack(
-            (
-                torch.where(far, vmax[..., 0].expand(B, n_obj), torch.zeros_like(diff)),
-                torch.where(far, steer, torch.zeros_like(steer)),
-                torch.zeros_like(diff),
-            ),
-            -1,
-        )
-        k = kin[..., None]
-        beh = torch.where(
-            k == 1,
-            v_diff,
-            torch.where(k == 2, v_omni, torch.where(k == 3, v_oa, v_ack)),
-        )
-        cmd = torch.where((self.dash[None] & has_goal)[..., None], beh, cmd)
-        return cmd, commanded
 
     def centroids(self):
         """World-frame centroids ``(B, n_obj, 2)`` of the bodies (``ObjectBase.centroid``)."""

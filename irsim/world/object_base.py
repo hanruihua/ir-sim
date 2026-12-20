@@ -11,6 +11,7 @@ from shapely.geometry.base import BaseGeometry
 
 from irsim.config.world_param import WorldParam
 from irsim.lib import Behavior, GeometryFactory, KinematicsFactory
+from irsim.lib.behavior.dispatch import individual_command
 from irsim.lib.handler.kinematics_handler import PassiveKinematics
 from irsim.util.util import (
     ClipTo2Pi,
@@ -935,10 +936,7 @@ class ObjectBase:
                     self._world_param.gravity,
                 )
 
-            external_objects = (
-                self.external_objects if self.obj_behavior.requires_neighbors else []
-            )
-            behavior_vel = self.obj_behavior.gen_vel(self.ego_object, external_objects)
+            behavior_vel = individual_command(self)
 
         else:
             velocity = to_numpy(velocity, expected_shape=self.vel_shape)
