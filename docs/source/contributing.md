@@ -77,6 +77,8 @@ pytest
 
 Please add tests for any new functionality or bug fix.
 
+Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible.
+
 ---
 
 ## Pull Requests

@@ -626,6 +626,15 @@ def vel_diff2world(state_ori: float, vel_diff: np.ndarray) -> np.ndarray:
     return np.array([[vx], [vy]])
 
 
+def cross_2d(a, b):
+    """Cross product of two arrays of xy vectors, broadcasting over leading axes.
+
+    Indexing and arithmetic alone keep both NumPy arrays and device tensors
+    in their original backend.
+    """
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
 def cross_product(o: list[float], a: list[float], b: list[float]) -> float:
     """
     Compute the cross product of vectors OA and OB.

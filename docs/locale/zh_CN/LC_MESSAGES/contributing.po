@@ -177,7 +177,11 @@ msgstr "我们使用 **pytest** 作为测试框架。要运行所有测试："
 msgid "Please add tests for any new functionality or bug fix."
 msgstr "请为任何新功能或错误修复添加测试。"
 
-#: ../../source/contributing.md:82
+#: ../../source/contributing.md
+msgid "Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible."
+msgstr "运行 `pytest tests/test_gpu_geometry.py`，将共享张量变换与 IR-SIM 原生实现进行对照。局部放置时，如果移动的对象均不可见，请验证仅更新所选载体上的传感器。"
+
+#: ../../source/contributing.md
 msgid "Pull Requests"
 msgstr "Pull Request"
 

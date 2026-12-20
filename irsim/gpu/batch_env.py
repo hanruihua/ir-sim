@@ -80,14 +80,20 @@ from collections import deque
 import numpy as np
 import torch
 
-from irsim.gpu.contact import PASSIVE, BatchContact, contact_spec
-from irsim.gpu.rvo import rvo_velocity, velocity_xy
+from irsim.gpu._geometry import PASSIVE, transform_xy, velocity_xy
+from irsim.gpu._geometry import unit_circle_polygon as _unit_circle
+from irsim.gpu._geometry import wrap_to_pi as _wrap
+from irsim.gpu.rvo import rvo_velocity
 from irsim.gpu.sfm import PARAMS as SFM_PARAMS
 from irsim.gpu.sfm import read_params as read_sfm_params
 from irsim.gpu.sfm import sfm_group_velocity, sfm_velocity
+from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS as ORIGIN_EPS
+from irsim.util.util import cross_2d as _cross
+from irsim.world.map.obstacle_map import OCCUPANCY_THRESHOLD as OCCUPANCY_THRESHOLD
 
-ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
-_NEIGHBOURS = (-1, 0, 1)
+from .contact import BatchContact
+from .contact import contact_spec as contact_spec
+
 KINEMATICS = {"diff": 1, "omni": 2, "omni_angular": 3, "acker": 4}
 _VEL_DIM = {0: 0, 1: 2, 2: 2, 3: 3, 4: 2, PASSIVE: 3}
 RVO_MODES = {"rvo": 0, "hrvo": 1, "vo": 2}
@@ -96,19 +102,6 @@ _MODES = ("stop", "unobstructed", "unobstructed_obstacles", "reactive", "contact
 
 
 # ------------------------------------------------------------------ transfer
-def _unit_circle():
-    """``Point(0, 0).buffer(1)`` sorted by angle and its inscribed radius (see ``TorchBatchWorld``)."""
-    from shapely.geometry import Point
-
-    c = np.asarray(Point(0.0, 0.0).buffer(1.0).exterior.coords, dtype=float)[:-1]
-    c = c - c.mean(axis=0)
-    ang = np.arctan2(c[:, 1], c[:, 0])
-    order = np.argsort(ang)
-    v, ang = c[order], ang[order]
-    mid = 0.5 * (v + np.roll(v, -1, axis=0))
-    return v, ang, float(np.hypot(mid[:, 0], mid[:, 1]).min())
-
-
 _ON_CPU = (
     "it has no tensor version; pass cpu_behaviors=True (env.to_gpu, BatchEnv.from_envs) "
     "to let the CPU environment compute it every step"
@@ -353,7 +346,7 @@ def spec_from_env(env, cpu_behaviors: bool = False) -> dict:
             s["closed"][i] = False
             s["map"] = {
                 "obj": i,
-                "grid": np.asarray(o.grid_map) > 50,  # obstacle_map.OCCUPANCY_THRESHOLD
+                "grid": np.asarray(o.grid_map) > OCCUPANCY_THRESHOLD,
                 "reso": (float(reso[0]), float(reso[-1])),
                 "offset": (float(offset[0]), float(offset[1])),
             }
@@ -463,10 +456,6 @@ def _check_same_structure(specs):
 
 
 # --------------------------------------------------------------- tensor geometry
-def _wrap(theta):
-    return torch.remainder(theta + math.pi, 2 * math.pi) - math.pi
-
-
 def _ray_segments(origin, D, A, Bv, maxr):
     """Rays ``origin``, ``D`` against segments ``A``, ``Bv`` (broadcast together) -> distances, ``inf`` where missed;
     port of ``lidar_batch._pair_segment_distances`` (collinear overlaps as in the caster)."""
@@ -496,8 +485,7 @@ def _ray_segments(origin, D, A, Bv, maxr):
     return t
 
 
-def _cross(a, b):
-    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+_NEIGHBOURS = (-1, 0, 1)
 
 
 def _segments_touch(a, b, c, d):
@@ -957,15 +945,9 @@ class BatchEnv:
     def _transform(self, obj, local):
         """World coordinates of the points ``local (n, 2)`` or ``(B, n, 2)`` attached to the objects ``obj (n,)``
         -> ``(B, n, 2)``."""
-        x, y, th = self.state[:, obj, 0], self.state[:, obj, 1], self.state[:, obj, 2]
-        c, s = torch.cos(th), torch.sin(th)
-        return torch.stack(
-            (
-                local[..., 0] * c - local[..., 1] * s + x,
-                local[..., 0] * s + local[..., 1] * c + y,
-            ),
-            -1,
-        )
+        pose = self.state[:, obj, :3]
+        th = pose[..., 2]
+        return transform_xy(local, torch.cos(th), torch.sin(th), pose[..., :2])
 
     def _refresh_geometry(self, static: bool = False):
         """World-frame circles, segments and bounding circles; the static part only when asked."""
@@ -1026,25 +1008,13 @@ class BatchEnv:
                 self.unit_verts[None] * self.cir_radius[bi[k], sl][:, None, None]
                 + self.cir_center_local[bi[k], sl][:, None]
             )
-            V[k, : self.M] = torch.stack(
-                (
-                    loc[..., 0] * c[k] - loc[..., 1] * s[k] + st[k, 0:1],
-                    loc[..., 0] * s[k] + loc[..., 1] * c[k] + st[k, 1:2],
-                ),
-                -1,
-            )
+            V[k, : self.M] = transform_xy(loc, c[k], s[k], st[k, None, :2])
             n[k] = self.M
         if bool((~circ).any()):
             k = torch.nonzero(~circ).flatten()
             sl = self.slot[obj[k]]
             loc = self.pol_verts[bi[k], sl]
-            w = torch.stack(
-                (
-                    loc[..., 0] * c[k] - loc[..., 1] * s[k] + st[k, 0:1],
-                    loc[..., 0] * s[k] + loc[..., 1] * c[k] + st[k, 1:2],
-                ),
-                -1,
-            )
+            w = transform_xy(loc, c[k], s[k], st[k, None, :2])
             V[k, : w.shape[1]] = w
             if m > w.shape[1]:
                 V[k, w.shape[1] :] = w[:, -1:]
@@ -1650,10 +1620,21 @@ class BatchEnv:
         return out
 
     # ------------------------------------------------------------------- lidar
-    def _sensor_step(self):
-        for g in self.sensor_groups:
-            g["ranges"], g["valid"], extra = self._cast(g)
-            g.update(extra)
+    def _sensor_step(self, carriers=None):
+        """Cast all sensors or just the (world, sensor) pairs on selected carriers."""
+        for group in self.sensor_groups:
+            pairs = None
+            if carriers is not None:
+                pairs = torch.nonzero(carriers[:, group["obj"]], as_tuple=True)
+                if not pairs[0].numel():
+                    continue
+            ranges, valid, extra = self._cast(group, pairs)
+            readings = {"ranges": ranges, "valid": valid, **extra}
+            if pairs is None:
+                group.update(readings)
+            else:
+                for name, value in readings.items():
+                    group[name][pairs] = value
 
     def _cast(self, g, pairs=None):
         """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``; with
@@ -2107,26 +2088,17 @@ class BatchEnv:
             self.goal_dim = torch.where(
                 mask, torch.full_like(self.goal_dim, min(3, gd)), self.goal_dim
             )
-        static_moved = bool((mask & self.static[None]).any())
+        self._after_manual_change(mask)
+
+    def _after_manual_change(self, mask=None):
+        """Refresh geometry before scans. Only invisible placements allow a partial cast."""
+        static_moved = mask is None or bool((mask & self.static[None]).any())
         self._static_dirty = self._static_dirty or static_moved
         self._refresh_geometry(static=static_moved)
-        if bool((mask & ~self.unobstructed[None]).any()):
+        if mask is None or bool((mask & ~self.unobstructed[None]).any()):
             self._sensor_step()
-            return
-        for grp in self.sensor_groups:
-            bi, si = torch.nonzero(mask[:, grp["obj"]], as_tuple=True)
-            if bi.numel():
-                ranges, valid, extra = self._cast(grp, (bi, si))
-                for name, value in extra.items():
-                    grp[name][bi, si] = value
-                grp["ranges"][bi, si] = ranges
-                grp["valid"][bi, si] = valid
-
-    def _after_manual_change(self):
-        """Geometry and scans follow the new states; flags change at the next step, as on the CPU."""
-        self._static_dirty = True
-        self._refresh_geometry(static=True)
-        self._sensor_step()
+        else:
+            self._sensor_step(mask)
 
     def sync_to(self, env, b: int = 0):
         """Write world ``b`` into the objects of the CPU environment (states, velocities, flags, scans), e.g. to
