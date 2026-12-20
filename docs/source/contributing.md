@@ -83,6 +83,8 @@ Keep handler selection and role filtering in `Behavior` and `GroupBehavior`. Nat
 
 For batch state edits, use `StateSelection` in `irsim/gpu/_state.py`. The setters update every selected object in every selected world. Use `place` for a different selection in each world. Keep CPU transfers in `irsim/gpu/_sync.py` and contact transfers in `BatchContact.sync_to`. Copy completed scans without adding noise a second time. Run `pytest tests/test_gpu_state.py` to check partial resets and CPU snapshots.
 
+In contact mode, `reset` and `place` discard every contact involving a selected object before the next `sync_to`. Both endpoints lose that contact. Only selected objects lose their timer history. Keep resting contacts even when their force is zero. Run `pytest tests/test_gpu_contact.py` to check the immediate CPU snapshot and the next step.
+
 Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible.
 
 ---

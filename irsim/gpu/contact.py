@@ -223,28 +223,32 @@ class BatchContact:
             torch.ones(n_obj, n_obj, dtype=torch.bool, device=dev), diagonal=1
         )
 
-        # ---- readings
-        self.in_contact = torch.zeros(B, n_obj, dtype=torch.bool, device=dev)
-        self._was = torch.zeros_like(self.in_contact)
-        self.started, self.ended = (
-            torch.zeros_like(self.in_contact),
-            torch.zeros_like(self.in_contact),
-        )
-        self.force = torch.zeros(B, n_obj, 2, dtype=f64, device=dev)
-        self.contact_time = torch.zeros(B, n_obj, dtype=f64, device=dev)
-        self.air_time = torch.zeros(B, n_obj, dtype=f64, device=dev)
-        self.pairs = self._no_pairs()
+        self._reset_all()
         #: sweeps and rounds of the last step (diagnostics)
         self.sweeps, self.rounds = 0, 0
         #: number of piece pairs from which the cheap one-axis test runs before the full test
         self.cull_from = 2048
 
-    def _no_pairs(self):
+    # --------------------------------------------------------------- readings
+    def _reset_all(self):
+        """Start with empty readings and no contact history, as in Contact2D.reset."""
+        self._clear_readings()
+        self._was = torch.zeros_like(self.in_contact)
+        self.started = torch.zeros_like(self.in_contact)
+        self.ended = torch.zeros_like(self.in_contact)
+        self.contact_time = torch.zeros_like(self.in_contact, dtype=torch.float64)
+        self.air_time = torch.zeros_like(self.contact_time)
+
+    def _clear_readings(self):
+        """Like Contact2D.clear, forget the current contacts but keep the last tick."""
+        B, n_obj = self.env.B, self.env.n_obj
         dev, f64 = self.env.device, torch.float64
+        self.in_contact = torch.zeros(B, n_obj, dtype=torch.bool, device=dev)
+        self.force = torch.zeros(B, n_obj, 2, dtype=f64, device=dev)
         e = torch.zeros(0, dtype=torch.long, device=dev)
         z = torch.zeros(0, dtype=f64, device=dev)
         z2 = torch.zeros(0, 2, dtype=f64, device=dev)
-        return {
+        self.pairs = {
             "world": e,
             "a": e,
             "b": e,
@@ -253,6 +257,16 @@ class BatchContact:
             "point": z2,
             "force": z,
         }
+
+    def _accumulate_pairs(self, fa, fb):
+        """Record both endpoints in cleared buffers, including resting contacts."""
+        hit = self.in_contact.view(-1)
+        hit[fa] = True
+        hit[fb] = True
+        push = self.pairs["force"][:, None] * self.pairs["normal"]
+        net = self.force.view(-1, 2)
+        net.index_add_(0, fa, push)
+        net.index_add_(0, fb, -push)
 
     # ------------------------------------------------------------- kinematics
     def drive_velocity0(self):
@@ -684,9 +698,7 @@ class BatchContact:
     def step(self):
         """``EnvBase._contact_step`` of every world, after the kinematic step."""
         env = self.env
-        self.in_contact = torch.zeros_like(self.in_contact)
-        self.force = torch.zeros_like(self.force)
-        self.pairs = self._no_pairs()
+        self._clear_readings()
         self.sweeps = self.rounds = 0
         if env.n_obj > 1:
             st = env.state.to(torch.float64)
@@ -1060,15 +1072,6 @@ class BatchContact:
         for f, into in ((fa, -normal), (fb, normal)):
             cap = pushes[f] & ((drive_xy[f] * into).sum(-1) > 0) & (P.impulse[k] > 0)
             force = torch.where(cap, torch.minimum(force, traction[f]), force)
-        push = force[:, None] * normal
-        net = torch.zeros(B * n_obj, 2, dtype=torch.float64, device=env.device)
-        net.index_add_(0, fa, push)
-        net.index_add_(0, fb, -push)
-        self.force = net.view(B, n_obj, 2)
-        hit = torch.zeros(B * n_obj, dtype=torch.bool, device=env.device)
-        hit[fa] = True
-        hit[fb] = True
-        self.in_contact = hit.view(B, n_obj)
         self.pairs = {
             "world": P.w[k],
             "a": P.a[k],
@@ -1078,6 +1081,7 @@ class BatchContact:
             "point": P.rec_p[k],
             "force": force,
         }
+        self._accumulate_pairs(fa, fb)
         if self.any_bounce and bool(P.bn.any()):
             self._bounce(P, st, vel)
 
@@ -1120,21 +1124,68 @@ class BatchContact:
         changed = (add != 0).any(-1).view(B, n_obj)
         env.velocity = torch.where(changed[..., None], vel.to(env.dtype), env.velocity)
 
+    def _discard_pairs(self, mask):
+        """Discard contacts involving selected objects, preserving solver order.
+
+        ``sync_to`` rebuilds CPU contacts from ``pairs``. Clearing only the
+        flags would let stale contacts reappear before the next step.
+        """
+        pairs = self.pairs
+        w, a, b = pairs["world"], pairs["a"], pairs["b"]
+        if not w.numel():
+            return
+        reset_a, reset_b = mask[w, a], mask[w, b]
+        keep = torch.nonzero(~(reset_a | reset_b)).flatten()
+        if keep.numel() == w.numel():
+            return
+        if not keep.numel():
+            self._clear_readings()
+            return
+        self.pairs = {key: values[keep] for key, values in pairs.items()}
+        # Only pairs with one selected endpoint leave a neighbour to update.
+        cut = torch.nonzero(reset_a ^ reset_b).flatten()
+        if not cut.numel():
+            self.in_contact = self.in_contact & ~mask
+            self.force = self.force.masked_fill(mask[..., None], 0)
+            return
+
+        # A neighbour may still touch other bodies. Rebuild from retained pairs
+        # instead of subtracting forces and accumulating round-off across edits.
+        affected = mask.clone()
+        affected[w[cut], a[cut]] = True
+        affected[w[cut], b[cut]] = True
+        previous = self.force
+        self.in_contact = torch.zeros_like(self.in_contact)
+        self.force = torch.zeros_like(previous)
+        offset = self.pairs["world"] * self.env.n_obj
+        self._accumulate_pairs(offset + self.pairs["a"], offset + self.pairs["b"])
+        # Keep unrelated forces bitwise intact even with CUDA atomic reductions.
+        self.force = torch.where(affected[..., None], self.force, previous)
+
     # ------------------------------------------------------------- user access
     def reset(self, env_index=None, mask=None):
-        """Forget the contacts and timers of the worlds ``env_index`` (all by default) or of the objects ``mask``."""
+        """Reset selected worlds (all by default) or the objects in ``mask``.
+
+        Both ends lose a removed contact. Only selected objects forget their
+        history, so their neighbours can still report ``ended`` on the next tick.
+        """
         if mask is None:
+            if env_index is None or (
+                isinstance(env_index, slice) and env_index == slice(None)
+            ):
+                self._reset_all()
+                return
             mask = torch.zeros_like(self.in_contact)
-            mask[slice(None) if env_index is None else env_index] = True
-        self.in_contact = self.in_contact & ~mask
+            mask[env_index] = True
+        else:
+            # Legacy byte masks need logical negation before indexing pair endpoints.
+            mask = torch.as_tensor(mask, dtype=torch.bool, device=self.env.device)
+            mask = mask.expand_as(self.in_contact)
+        self._discard_pairs(mask)
         self._was = self._was & ~mask
         self.started, self.ended = self.started & ~mask, self.ended & ~mask
-        zero = torch.zeros_like(self.contact_time)
-        self.contact_time = torch.where(mask, zero, self.contact_time)
-        self.air_time = torch.where(mask, zero, self.air_time)
-        self.force = torch.where(
-            mask[..., None], torch.zeros_like(self.force), self.force
-        )
+        self.contact_time = self.contact_time.masked_fill(mask, 0)
+        self.air_time = self.air_time.masked_fill(mask, 0)
 
     def sync_to(self, cpu_env, b: int = 0):
         """Write the contact readings of world ``b`` into the ``contact`` sensors of the CPU objects."""

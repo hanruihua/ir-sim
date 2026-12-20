@@ -190,6 +190,10 @@ msgid "For batch state edits, use `StateSelection` in `irsim/gpu/_state.py`. The
 msgstr "修改批量状态时，请使用 `irsim/gpu/_state.py` 中的 `StateSelection`。状态和目标设置方法会在每个选中的世界中更新全部选中对象。若各世界需选择不同对象，请使用 `place`。CPU 回写逻辑放在 `irsim/gpu/_sync.py`，接触读数由 `BatchContact.sync_to` 回写。复制已计算的扫描读数时应避免重复加噪。运行 `pytest tests/test_gpu_state.py` 可验证局部重置和 CPU 快照。"
 
 #: ../../source/contributing.md
+msgid "In contact mode, `reset` and `place` discard every contact involving a selected object before the next `sync_to`. Both endpoints lose that contact. Only selected objects lose their timer history. Keep resting contacts even when their force is zero. Run `pytest tests/test_gpu_contact.py` to check the immediate CPU snapshot and the next step."
+msgstr "在接触模式下，`reset` 和 `place` 会在下次 `sync_to` 前移除涉及选中对象的所有接触。接触双方都会移除相应记录，只有选中对象会清空计时历史。静止接触即使受力为零也要保留。运行 `pytest tests/test_gpu_contact.py` 可检查立即回写的 CPU 快照和下一步结果。"
+
+#: ../../source/contributing.md
 msgid "Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible."
 msgstr "运行 `pytest tests/test_gpu_geometry.py`，将共享张量变换与 IR-SIM 原生实现进行对照。局部放置时，如果移动的对象均不可见，请验证仅更新所选载体上的传感器。"
 
