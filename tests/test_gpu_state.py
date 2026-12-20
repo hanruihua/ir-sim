@@ -5,6 +5,30 @@ import pytest
 torch = pytest.importorskip("torch")
 
 
+def test_masked_full_scan_preserves_noise_order_and_buffers(worlds):
+    _, batch = worlds
+    all_rows = torch.ones_like(batch.stop)
+    buffers = [g["ranges"] for g in batch.sensor_groups]
+    for g in batch.sensor_groups:
+        g["std"] = g["angle_std"] = 0.02
+        g["velocity_std"] = 0.05
+    start = batch.generator.get_state()
+    expected = [
+        batch._cast(g, torch.nonzero(all_rows[:, g["obj"]], as_tuple=True))
+        for g in batch.sensor_groups
+    ]
+    end = batch.generator.get_state()
+    batch.generator.set_state(start)
+    batch._sensor_step(all_rows)
+    assert torch.equal(end, batch.generator.get_state())
+    for g, buf, (ranges, valid, extra) in zip(
+        batch.sensor_groups, buffers, expected, strict=True
+    ):
+        assert g["ranges"] is buf
+        for key, value in {"ranges": ranges, "valid": valid, **extra}.items():
+            assert torch.equal(g[key], value.view_as(g[key]))
+
+
 @pytest.fixture(params=["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
 def worlds(tmp_path, env_factory, request):
     path = tmp_path / "world.yaml"

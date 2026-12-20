@@ -194,6 +194,10 @@ msgid "In `BatchEnv`, select the spatial backend for ordinary collision checks w
 msgstr "调用 `batch.set_spatial_backend(\"warp\")` 或 `batch.set_spatial_backend(\"torch\")`（默认）选择 `BatchEnv` 普通碰撞检测的候选查询后端。用 `batch.spatial_backend` 查看当前选择。只有对方的 `unobstructed` 标志会屏蔽碰撞。运行 `pytest tests/test_gpu_collisions.py tests/test_gpu_spatial_scale.py` 验证碰撞双方和一万台机器人的场景。"
 
 #: ../../source/contributing.md
+msgid "The same backend selection applies to LiDAR in `BatchEnv` and `TorchBatchWorld` on the next query. Grid maps, contact physics and behavior updates keep their existing paths. In `irsim/gpu/_lidar.py`, `LidarScan` must preserve the tie order across tiles. Later objects win within each pass, with static edges first, moving edges second and circles last. Grid boundaries replace only strictly farther hits. Run `pytest tests/test_gpu_lidar*.py` to check both backends and the 10,000-sensor scene."
+msgstr "`BatchEnv` 和 `TorchBatchWorld` 的激光雷达沿用同一后端选择接口，从下一次查询起生效。栅格地图、接触物理和行为更新仍沿用原有实现。`irsim/gpu/_lidar.py` 中的 `LidarScan` 须跨块保留等距命中顺序。先检测静态边，再检测动态边，最后检测圆。同一轮中等距时取靠后的对象，栅格边界只有更近时才替换已有命中。运行 `pytest tests/test_gpu_lidar*.py` 验证两种后端及一万台雷达的场景。"
+
+#: ../../source/contributing.md
 msgid "Pull Requests"
 msgstr "Pull Request"
 

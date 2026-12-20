@@ -99,6 +99,7 @@ from ._collision import (
     pair_hits,
 )
 from ._collision import _shapes_intersect as _shapes_intersect
+from ._lidar import LidarScan
 from ._ray_casting import ray_circle_polygons as ray_circle_polygons
 from ._ray_casting import ray_segments
 from ._spatial import TorchQuery, make_query
@@ -471,9 +472,6 @@ def _ray_segments(origin, D, A, Bv, maxr):
     return ray_segments(origin, D, A, Bv, maxr)
 
 
-_NEIGHBOURS = (-1, 0, 1)
-
-
 # ------------------------------------------------------------------- environment
 class BatchEnv:
     """``B`` IR-SIM worlds on a torch device; see the module docstring."""
@@ -483,7 +481,7 @@ class BatchEnv:
 
     @property
     def spatial_backend(self) -> str:
-        """Selected backend for ordinary collisions."""
+        """Selected backend for ordinary collisions and LiDAR."""
         return self._spatial.name
 
     def set_spatial_backend(self, backend: str) -> None:
@@ -1532,13 +1530,18 @@ class BatchEnv:
                 pairs = torch.nonzero(carriers[:, group["obj"]], as_tuple=True)
                 if not pairs[0].numel():
                     continue
+                # nonzero lists complete groups in the same order as a full
+                # cast. Keep the caller's existing buffers on masked writes.
+                if pairs[0].numel() == self.B * group["obj"].numel():
+                    pairs = None
             ranges, valid, extra = self._cast(group, pairs)
             readings = {"ranges": ranges, "valid": valid, **extra}
-            if pairs is None:
+            if carriers is None:
                 group.update(readings)
             else:
+                rows = slice(None) if pairs is None else pairs
                 for name, value in readings.items():
-                    group[name][pairs] = value
+                    group[name][rows] = value
 
     def _cast(self, g, pairs=None):
         """Scan of the sensors of group ``g`` -> ``(ranges (B, S, K), valid (B, S, K))``; with
@@ -1571,46 +1574,36 @@ class BatchEnv:
         )
         # the object every beam ends on, only for sensors that report its velocity
         fmcw = g["kind"] == "fmcw_lidar2d"
-        hit_obj = (
-            torch.full((bi.shape[0] * K,), -1, dtype=torch.long, device=dev)
-            if (g["has_velocity"] or fmcw)
-            else None
+        scan = LidarScan(
+            self,
+            Og,
+            D,
+            rmax,
+            best,
+            worlds=None if pairs is None else bi,
+            track=g["has_velocity"] or fmcw,
         )
         if self.seg_obj.numel():
             if self.sseg_a.shape[1]:
-                self._cast_segments(
-                    bi,
-                    Og,
-                    D,
-                    best,
-                    K,
-                    rmax,
-                    self.sseg_a,
-                    self.sseg_b,
-                    self.sseg_box,
-                    None,
-                    obj,
-                    hit_obj,
-                    self.sseg_owner,
-                )
+                scan.segments(self.sseg_a, self.sseg_b, self.sseg_box, self.sseg_owner)
             if self.mseg_a.shape[1]:
-                self._cast_segments(
-                    bi,
-                    Og,
-                    D,
-                    best,
-                    K,
-                    rmax,
+                scan.segments(
                     self.mseg_a,
                     self.mseg_b,
                     self.mseg_box,
                     self.mseg_owner,
-                    obj,
-                    hit_obj,
-                    self.mseg_owner,
+                    exclude=obj,
                 )
         if self.C and bool(self.cir_visible.any()):
-            self._cast_circles(bi, Og, D, best, K, rmax, obj, hit_obj)
+            scan.circles(
+                self.cir_center,
+                self.cir_radius,
+                self.cir_theta,
+                self.cir_obj,
+                exclude=obj,
+                visible=self.cir_visible,
+            )
+        hit_obj = scan.hit_objects()
         if self.map is not None and self.map["seen"]:
             self._cast_map(bi, Og, D, best, K, rmax, hit_obj)
         hit = torch.isfinite(best).view(shape)
@@ -1708,152 +1701,6 @@ class BatchEnv:
         best[closer] = t_hit[closer]
         if hit_obj is not None:
             hit_obj[closer] = m["obj"]
-
-    def _fold(self, best, qi, t, K, hit_obj=None, owner=None):
-        idx = (qi * K)[:, None] + torch.arange(K, device=self.device)[None]
-        best.scatter_reduce_(
-            0, idx.reshape(-1), t.reshape(-1), reduce="amin", include_self=True
-        )
-        if (
-            hit_obj is not None
-        ):  # the candidates that are now the nearest return of their beam
-            win = torch.isfinite(t) & (t == best[idx])
-            hit_obj[idx[win]] = owner[:, None].expand(-1, K)[win]
-
-    def _cast_segments(
-        self,
-        bi,
-        Og,
-        D,
-        best,
-        K,
-        rmax,
-        seg_a,
-        seg_b,
-        box,
-        owner,
-        obj,
-        hit_obj=None,
-        seg_owner=None,
-    ):
-        ox, oy = Og[:, 0:1], Og[:, 1:2]
-        bx = box[bi]  # (Q, G, 4)
-        near = (
-            (bx[..., 0] <= ox + rmax)
-            & (bx[..., 1] >= ox - rmax)
-            & (bx[..., 2] <= oy + rmax)
-            & (bx[..., 3] >= oy - rmax)
-        )
-        if owner is not None:  # a sensor does not see its own body
-            near = near & (owner[None] != obj[:, None])
-        qi, gi = torch.nonzero(near, as_tuple=True)
-        block = max(1, self.chunk_elements // K)
-        for p0 in range(0, qi.shape[0], block):
-            q, gseg = qi[p0 : p0 + block], gi[p0 : p0 + block]
-            w = bi[q]
-            t = _ray_segments(
-                Og[q][:, None],
-                D[q],
-                seg_a[w, gseg][:, None],
-                seg_b[w, gseg][:, None],
-                rmax,
-            )
-            self._fold(
-                best, q, t, K, hit_obj, None if hit_obj is None else seg_owner[gseg]
-            )
-
-    def _cast_circles(self, bi, Og, D, best, K, rmax, obj, hit_obj=None):
-        M, dev = self.M, self.device
-        cen_s = self.cir_center[bi]  # (Q, C, 2)
-        rad = self.cir_radius  # (B, C)
-        dx = Og[:, None, 0] - cen_s[..., 0]
-        dy = Og[:, None, 1] - cen_s[..., 1]
-        near = (dx * dx + dy * dy <= (rmax + rad[bi]) ** 2) & self.cir_visible[None]
-        near = near & (self.cir_obj[None] != obj[:, None])  # not the sensor's own body
-        qi, ci = torch.nonzero(near, as_tuple=True)
-        if qi.shape[0] == 0:
-            return
-        nb = torch.tensor(_NEIGHBOURS, device=dev)[None]
-        block = max(1, self.chunk_elements // K)
-        for p0 in range(0, qi.shape[0], block):
-            q, c = qi[p0 : p0 + block], ci[p0 : p0 + block]
-            w = bi[q]
-            Op, Dp, cen, r = Og[q], D[q], self.cir_center[w, c], rad[w, c]
-            oc = Op - cen
-            bq = oc[:, None, 0] * Dp[..., 0] + oc[:, None, 1] * Dp[..., 1]
-            cc = (oc[:, 0] ** 2 + oc[:, 1] ** 2 - r * r)[:, None]
-            disc = bq * bq - cc
-            sq = torch.sqrt(torch.clamp(disc, min=0.0))
-            t_in, t_out = -bq - sq, -bq + sq
-            touches = (disc >= 0) & (t_out > ORIGIN_EPS) & (t_in <= rmax)
-            pi_, ki = torch.nonzero(touches, as_tuple=True)
-            if pi_.shape[0] == 0:
-                continue
-            Ok, Dk, tin = Op[pi_], Dp[pi_, ki], t_in[pi_, ki]
-            cen_q, r_q = cen[pi_], r[pi_]
-            th_c = self.cir_theta[w[pi_], c[pi_]]
-            cth, sth = torch.cos(th_c), torch.sin(th_c)
-
-            def world(idx, r_q=r_q, cth=cth, sth=sth, cen_q=cen_q):
-                """Polygon vertices ``idx (Q, J)`` of each hit circle, world frame."""
-                lv = self.unit_verts[idx] * r_q[:, None, None]
-                return torch.stack(
-                    (
-                        lv[..., 0] * cth[:, None]
-                        - lv[..., 1] * sth[:, None]
-                        + cen_q[:, None, 0],
-                        lv[..., 0] * sth[:, None]
-                        + lv[..., 1] * cth[:, None]
-                        + cen_q[:, None, 1],
-                    ),
-                    -1,
-                )
-
-            t_q = torch.full(
-                (pi_.shape[0],), float("inf"), dtype=self.dtype, device=dev
-            )
-            inside = tin <= ORIGIN_EPS
-            outside = ~inside
-            if bool(outside.any()):
-                p = Ok[outside] + tin[outside, None] * Dk[outside]
-                phi = (
-                    torch.atan2(
-                        p[:, 1] - cen_q[outside, 1], p[:, 0] - cen_q[outside, 0]
-                    )
-                    - th_c[outside]
-                )
-                phi = torch.remainder(phi + math.pi, 2 * math.pi) - math.pi
-                j = (
-                    torch.searchsorted(self.unit_angles, phi.contiguous(), right=True)
-                    - 1
-                )
-                idx = torch.zeros((pi_.shape[0], 3), dtype=torch.long, device=dev)
-                idx[outside] = (j[:, None] + nb) % M
-                A, Bv = world(idx)[outside], world((idx + 1) % M)[outside]
-                t_q[outside] = (
-                    _ray_segments(
-                        Ok[outside][:, None], Dk[outside][:, None], A, Bv, rmax
-                    )
-                    .min(-1)
-                    .values
-                )
-            if bool(inside.any()):
-                allv = torch.arange(M, device=dev)[None].expand(pi_.shape[0], -1)
-                A = world(allv)[inside]
-                t_q[inside] = (
-                    _ray_segments(
-                        Ok[inside][:, None],
-                        Dk[inside][:, None],
-                        A,
-                        torch.roll(A, -1, dims=1),
-                        rmax,
-                    )
-                    .min(-1)
-                    .values
-                )
-            t = torch.full((q.shape[0], K), float("inf"), dtype=self.dtype, device=dev)
-            t[pi_, ki] = t_q
-            self._fold(best, q, t, K, hit_obj, self.cir_obj[c])
 
     # ------------------------------------------------------------- user access
     @property

@@ -59,11 +59,11 @@ import torch
 from irsim.gpu._geometry import circle_polygon as _circle_polygon
 from irsim.gpu._geometry import transform_xy, wrap_to_pi
 from irsim.gpu._geometry import unit_circle_polygon as _unit_circle_polygon
+from irsim.gpu._lidar import LidarScan
 from irsim.gpu._ray_casting import ray_circle_polygons as ray_circle_polygons
 from irsim.gpu._ray_casting import ray_segments
+from irsim.gpu._spatial import TorchQuery, make_query
 from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS as ORIGIN_EPS
-
-_NEIGHBOURS = (-1, 0, 1)
 
 
 def _rect_vertices(cx, cy, length, width, theta=0.0):
@@ -92,6 +92,22 @@ def _is_rectangle(v, rtol=1e-6):
 
 class TorchBatchWorld:
     """``B`` IR-SIM worlds on a torch device; see the module docstring."""
+
+    _spatial = TorchQuery()
+
+    @property
+    def spatial_backend(self) -> str:
+        """Selected LiDAR backend, even when a query falls back to PyTorch."""
+        return self._spatial.name
+
+    def set_spatial_backend(self, backend: str) -> None:
+        """Select ``"torch"`` (default) or ``"warp"`` for the next LiDAR scan.
+
+        Stored ranges and collision checks are unaffected. Selecting Warp
+        without ``warp-lang`` raises ``ImportError``.
+        """
+        if backend != self.spatial_backend:
+            self._spatial = make_query(backend)
 
     def __init__(
         self,
@@ -450,6 +466,7 @@ class TorchBatchWorld:
         """Place robots ``(bi, ni)`` (index tensors) at ``state (S, 3)``; with ``recast`` their scans are
         cast from the new pose (the other robots keep the scans of the last step)."""
         self.state[bi, ni] = state.to(self.dtype)
+        self._spatial.invalidate()
         if self.beams and recast and self.ranges is not None and bi.numel():
             self.ranges[bi, ni] = self.cast((bi, ni))
 
@@ -521,11 +538,21 @@ class TorchBatchWorld:
     # ----------------------------------------------------------------- lidar
     @torch.no_grad()
     def cast(self, index=None):
-        """Nearest hit per beam. ``index=None``: all sensors, ``(B, N, K)``; ``index=(bi, ni)``: those sensors,
-        ``(S, K)``. Every sensor is paired only with the primitives inside its range, the surviving pairs are
-        intersected with all beams of the sensor and folded with a minimum."""
+        """Return the nearest hit per beam for all sensors, shape ``(B, N, K)``.
+
+        With ``index=(bi, ni)``, pair world and robot indices after broadcasting.
+        The ``(S, K)`` result follows the supplied order, including repeats.
+        """
         K = self.beams
-        bi, ni = (self._bi, self._ni) if index is None else index
+        if index is None:
+            bi, ni = self._bi, self._ni
+        else:
+            # Resolve masks, negative indices and broadcasting once. Both
+            # world selection and self exclusion need concrete device IDs.
+            bi, ni = torch.broadcast_tensors(
+                torch.arange(self.B, device=self.device)[index[0]],
+                torch.arange(self.N, device=self.device)[index[1]],
+            )
         st = self.state[bi, ni]  # (S, 3)
         ang = (st[:, 2] + self.offset_theta)[:, None] + self.angle_list
         D = torch.stack((torch.cos(ang), torch.sin(ang)), -1)  # (S, K, 2)
@@ -533,159 +560,46 @@ class TorchBatchWorld:
         best = torch.full(
             (bi.shape[0] * K,), float("inf"), dtype=self.dtype, device=self.device
         )
+        scan = self._scan(None if index is None else bi, origin, D, best)
         if self.R:
-            self._segments(bi, origin, D, best)
+            scan.segments(self.seg_a, self.seg_b, self.seg_box)
         if self.C:
-            self._circles(
-                bi, origin, D, best, self.cir_center, self.cir_radius, None, None
-            )
+            scan.circles(self.cir_center, self.cir_radius, None)
         if self.Mv and self.moving_visible:
-            self._circles(
-                bi, origin, D, best, self.mov_pos, self.mov_radius, None, None
-            )
+            scan.circles(self.mov_pos, self.mov_radius, None)
         if self.robots_visible and self.N > 1:
             rad = torch.full(
                 (self.B, self.N), self.radius, dtype=self.dtype, device=self.device
             )
-            self._circles(
-                bi, origin, D, best, self.state[..., :2], rad, self.state[..., 2], ni
-            )
+            scan.circles(self.state[..., :2], rad, self.state[..., 2], exclude=ni)
         out = torch.clamp(best.view(-1, K), max=self.range_max)
         return out.view(self.B, self.N, K) if index is None else out
 
     def _lidar(self):
         return self.cast()
 
-    def _fold(self, best, si, t):
-        K = self.beams
-        idx = (si * K)[:, None] + torch.arange(K, device=self.device)[None]
-        best.scatter_reduce_(
-            0, idx.reshape(-1), t.reshape(-1), reduce="amin", include_self=True
-        )
-
     def _ray_segments(self, origin, D, A, Bv, maxr):
         return ray_segments(origin, D, A, Bv, maxr, promote_range=True)
 
-    def _segments(self, bi, origin, D, best):
-        r, K = self.range_max, self.beams
-        ox, oy = origin[:, 0:1], origin[:, 1:2]
-        bx = self.seg_box[bi]  # (S, G, 4)
-        near = (
-            (bx[..., 0] <= ox + r)
-            & (bx[..., 1] >= ox - r)
-            & (bx[..., 2] <= oy + r)
-            & (bx[..., 3] >= oy - r)
+    def _scan(self, bi, origin, D, best):
+        return LidarScan(
+            self,
+            origin,
+            D,
+            self.range_max,
+            best,
+            worlds=bi,
+            intersect=self._ray_segments,
         )
-        si, gi = torch.nonzero(near, as_tuple=True)
-        block = max(1, self.chunk_elements // K)
-        for p0 in range(0, si.shape[0], block):
-            s, g = si[p0 : p0 + block], gi[p0 : p0 + block]
-            w = bi[s]
-            t = self._ray_segments(
-                origin[s][:, None],
-                D[s],
-                self.seg_a[w, g][:, None],
-                self.seg_b[w, g][:, None],
-                r,
-            )
-            self._fold(best, s, t)
+
+    # Compatibility entry points for callers casting just one shape family.
+    def _segments(self, bi, origin, D, best):
+        self._scan(bi, origin, D, best).segments(self.seg_a, self.seg_b, self.seg_box)
 
     def _circles(self, bi, origin, D, best, centers, radii, thetas, self_index):
-        """Beams against circle bodies (``Point.buffer`` polygons): ``centers (B, C, 2)``, ``radii (B, C)``,
-        ``thetas (B, C)`` or ``None`` (heading 0), ``self_index (S,)`` = the circle that is the sensor's own body."""
-        K, M, rmax = self.beams, self.M, self.range_max
-        cen_s, rad_s = centers[bi], radii[bi]  # (S, C, 2), (S, C)
-        dx = origin[:, None, 0] - cen_s[..., 0]
-        dy = origin[:, None, 1] - cen_s[..., 1]
-        near = dx * dx + dy * dy <= (rmax + rad_s) ** 2
-        if self_index is not None:
-            near[torch.arange(bi.shape[0], device=self.device), self_index] = False
-        si, ci = torch.nonzero(near, as_tuple=True)
-        if si.shape[0] == 0:
-            return
-        nb = torch.tensor(_NEIGHBOURS, device=self.device)[None]
-        block = max(1, self.chunk_elements // K)
-        for p0 in range(0, si.shape[0], block):
-            s, c = si[p0 : p0 + block], ci[p0 : p0 + block]
-            w = bi[s]
-            Op, Dp, cen, r = origin[s], D[s], centers[w, c], radii[w, c]
-            oc = Op - cen
-            bq = oc[:, None, 0] * Dp[..., 0] + oc[:, None, 1] * Dp[..., 1]
-            cc = (oc[:, 0] ** 2 + oc[:, 1] ** 2 - r * r)[:, None]
-            disc = bq * bq - cc
-            sq = torch.sqrt(torch.clamp(disc, min=0.0))
-            t_in, t_out = -bq - sq, -bq + sq
-            touches = (disc >= 0) & (t_out > ORIGIN_EPS) & (t_in <= rmax)
-            pi_, ki = torch.nonzero(touches, as_tuple=True)
-            if pi_.shape[0] == 0:
-                continue
-            Ok, Dk, tin = Op[pi_], Dp[pi_, ki], t_in[pi_, ki]
-            cen_q, r_q = cen[pi_], r[pi_]
-            th_c = torch.zeros_like(r_q) if thetas is None else thetas[w[pi_], c[pi_]]
-            cth, sth = torch.cos(th_c), torch.sin(th_c)
-
-            def world(idx, r_q=r_q, cth=cth, sth=sth, cen_q=cen_q):
-                """Polygon vertices ``idx (Q, J)`` of each hit circle, world frame."""
-                lv = self.unit_verts[idx] * r_q[:, None, None]
-                return torch.stack(
-                    (
-                        lv[..., 0] * cth[:, None]
-                        - lv[..., 1] * sth[:, None]
-                        + cen_q[:, None, 0],
-                        lv[..., 0] * sth[:, None]
-                        + lv[..., 1] * cth[:, None]
-                        + cen_q[:, None, 1],
-                    ),
-                    -1,
-                )
-
-            t_q = torch.full(
-                (pi_.shape[0],), float("inf"), dtype=self.dtype, device=self.device
-            )
-            inside = tin <= ORIGIN_EPS
-            out = ~inside
-            if bool(out.any()):
-                p = Ok[out] + tin[out, None] * Dk[out]
-                phi = (
-                    torch.atan2(p[:, 1] - cen_q[out, 1], p[:, 0] - cen_q[out, 0])
-                    - th_c[out]
-                )
-                phi = torch.remainder(phi + math.pi, 2 * math.pi) - math.pi
-                j = (
-                    torch.searchsorted(self.unit_angles, phi.contiguous(), right=True)
-                    - 1
-                )
-                idx = torch.zeros(
-                    (pi_.shape[0], 3), dtype=torch.long, device=self.device
-                )
-                idx[out] = (j[:, None] + nb) % M
-                A, Bv = world(idx)[out], world((idx + 1) % M)[out]
-                t_q[out] = (
-                    self._ray_segments(Ok[out][:, None], Dk[out][:, None], A, Bv, rmax)
-                    .min(-1)
-                    .values
-                )
-            if bool(inside.any()):
-                allv = torch.arange(M, device=self.device)[None].expand(
-                    pi_.shape[0], -1
-                )
-                A = world(allv)[inside]
-                t_q[inside] = (
-                    self._ray_segments(
-                        Ok[inside][:, None],
-                        Dk[inside][:, None],
-                        A,
-                        torch.roll(A, -1, dims=1),
-                        rmax,
-                    )
-                    .min(-1)
-                    .values
-                )
-            t = torch.full(
-                (s.shape[0], K), float("inf"), dtype=self.dtype, device=self.device
-            )
-            t[pi_, ki] = t_q
-            self._fold(best, s, t)
+        self._scan(bi, origin, D, best).circles(
+            centers, radii, thetas, exclude=self_index
+        )
 
     # --------------------------------------------------------------- helpers
     def numpy(self):

@@ -85,6 +85,8 @@ Spatial queries in `irsim/gpu/_spatial.py` must include every overlap of the clo
 
 In `BatchEnv`, select the spatial backend for ordinary collision checks with `batch.set_spatial_backend("warp")` or `batch.set_spatial_backend("torch")` (the default). Read `batch.spatial_backend` to check the selection. Only the partner’s `unobstructed` flag suppresses a collision. Run `pytest tests/test_gpu_collisions.py tests/test_gpu_spatial_scale.py` to check both endpoints and the 10,000-robot scenes.
 
+The same backend selection applies to LiDAR in `BatchEnv` and `TorchBatchWorld` on the next query. Grid maps, contact physics and behavior updates keep their existing paths. In `irsim/gpu/_lidar.py`, `LidarScan` must preserve the tie order across tiles. Later objects win within each pass, with static edges first, moving edges second and circles last. Grid boundaries replace only strictly farther hits. Run `pytest tests/test_gpu_lidar*.py` to check both backends and the 10,000-sensor scene.
+
 ---
 
 ## Pull Requests
