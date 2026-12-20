@@ -79,6 +79,8 @@ Please add tests for any new functionality or bug fix.
 
 Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible.
 
+Keep segment and circle range checks in `irsim/lib/algorithm/ray_cast2d_batch.py` and tensor intersections in `irsim/gpu/_ray_casting.py`. Compare rays from inside and outside the circle polygons with the native caster using `pytest tests/test_gpu_geometry.py`.
+
 ---
 
 ## Pull Requests

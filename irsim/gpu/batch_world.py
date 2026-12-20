@@ -56,30 +56,14 @@ import math
 import numpy as np
 import torch
 
-ORIGIN_EPS = 1e-9  # irsim.lib.algorithm.ray_casting_2d.ORIGIN_EPS
+from irsim.gpu._geometry import circle_polygon as _circle_polygon
+from irsim.gpu._geometry import transform_xy, wrap_to_pi
+from irsim.gpu._geometry import unit_circle_polygon as _unit_circle_polygon
+from irsim.gpu._ray_casting import ray_circle_polygons as ray_circle_polygons
+from irsim.gpu._ray_casting import ray_segments
+from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS as ORIGIN_EPS
+
 _NEIGHBOURS = (-1, 0, 1)
-
-
-def _circle_polygon(radius: float):
-    """Vertices of IR-SIM's circle body (``Point(0, 0).buffer(radius)``), sorted by angle as in
-    ``LidarBatchCaster._circle_arrays``: ``(vertices (M, 2), angles (M,), inscribed radius)``."""
-    from shapely.geometry import Point
-
-    coords = np.asarray(Point(0.0, 0.0).buffer(radius).exterior.coords, dtype=float)[
-        :-1
-    ]
-    coords = coords - coords.mean(axis=0)
-    angles = np.arctan2(coords[:, 1], coords[:, 0])
-    order = np.argsort(angles)
-    verts, angles = coords[order], angles[order]
-    mid = 0.5 * (verts + np.roll(verts, -1, axis=0))
-    return verts, angles, float(np.hypot(mid[:, 0], mid[:, 1]).min())
-
-
-def _unit_circle_polygon():
-    """``Point(0, 0).buffer(1)`` sorted by angle; IR-SIM's circle of radius r is r times these vertices
-    (shapely builds the buffer by scaling the same unit directions)."""
-    return _circle_polygon(1.0)
 
 
 def _rect_vertices(cx, cy, length, width, theta=0.0):
@@ -469,17 +453,13 @@ class TorchBatchWorld:
         if self.beams and recast and self.ranges is not None and bi.numel():
             self.ranges[bi, ni] = self.cast((bi, ni))
 
-    @staticmethod
-    def _wrap(theta):
-        return torch.remainder(theta + math.pi, 2 * math.pi) - math.pi
+    _wrap = staticmethod(wrap_to_pi)
 
     def _world_vertices(self):
         """Robot polygons in the world frame ``(B, N, M, 2)``."""
-        x, y, th = self.state.unbind(-1)
-        c, s = torch.cos(th)[..., None], torch.sin(th)[..., None]
-        vx, vy = self.local_verts[:, 0], self.local_verts[:, 1]
-        return torch.stack(
-            (vx * c - vy * s + x[..., None], vx * s + vy * c + y[..., None]), dim=-1
+        th = self.state[..., 2, None]
+        return transform_xy(
+            self.local_verts, torch.cos(th), torch.sin(th), self.state[..., None, :2]
         )
 
     # ------------------------------------------------------------ collisions
@@ -584,28 +564,7 @@ class TorchBatchWorld:
         )
 
     def _ray_segments(self, origin, D, A, Bv, maxr):
-        """Port of ``lidar_batch._pair_segment_distances``: rays ``origin``, ``D`` against segments ``A``, ``Bv``
-        (broadcast together) -> distances, ``inf`` where missed; collinear overlaps as in the caster."""
-        V = Bv - A
-        AO = A - origin
-        denom = D[..., 0] * V[..., 1] - D[..., 1] * V[..., 0]
-        num_t = AO[..., 0] * V[..., 1] - AO[..., 1] * V[..., 0]
-        num_u = AO[..., 0] * D[..., 1] - AO[..., 1] * D[..., 0]
-        crossing = denom != 0
-        safe = torch.where(crossing, denom, torch.ones_like(denom))
-        t = num_t / safe
-        u = num_u / safe
-        valid = crossing & (u >= 0) & (u <= 1) & (t > ORIGIN_EPS) & (t <= maxr)
-        t = torch.where(valid, t, torch.full_like(t, float("inf")))
-        coll = ~crossing & (num_t.abs() <= ORIGIN_EPS)
-        if bool(coll.any()):
-            dA = torch.sum(AO * D, -1)
-            dB = torch.sum((Bv - origin) * D, -1)
-            lo, hi = torch.minimum(dA, dB), torch.maximum(dA, dB)
-            hitd = torch.where(lo > ORIGIN_EPS, lo, torch.clamp(hi, max=maxr))
-            ok = coll & (hi > ORIGIN_EPS) & (lo <= maxr) & (hitd <= maxr)
-            t = torch.where(ok, hitd, t)
-        return t
+        return ray_segments(origin, D, A, Bv, maxr, promote_range=True)
 
     def _segments(self, bi, origin, D, best):
         r, K = self.range_max, self.beams

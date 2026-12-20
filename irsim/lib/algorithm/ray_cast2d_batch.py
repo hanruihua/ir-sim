@@ -89,7 +89,9 @@ from typing import NamedTuple
 import numpy as np
 import shapely
 
+from irsim.lib.algorithm._blocks import blocks, pair_blocks
 from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS, boundary_segments
+from irsim.util.util import cross_2d as _cross
 
 try:
     from numba import njit
@@ -706,6 +708,21 @@ def _cast_circles(rays: Rays, circles: CircleBodies, hits: Hits, track: bool) ->
             _keep_nearest(hits, s, distance, circles.owner[c], track)
 
 
+def segment_in_range(x, y, radius, box):
+    """Overlap the scan square and a segment box (NumPy or torch arrays)."""
+    return (
+        (box[..., 0] <= x + radius)
+        & (box[..., 1] >= x - radius)
+        & (box[..., 2] <= y + radius)
+        & (box[..., 3] >= y - radius)
+    )
+
+
+def circle_in_range(dx, dy, reach):
+    """Check the combined reach, including any caller-specific rounding pad."""
+    return dx * dx + dy * dy <= reach**2
+
+
 def _segments_in_range(rays: Rays, segments: Segments):
     """Yield bounded ``(sensor, segment)`` candidate arrays; a sensor never
     sees its own body."""
@@ -713,12 +730,8 @@ def _segments_in_range(rays: Rays, segments: Segments):
         x, y = rays.origin[sensors, 0:1], rays.origin[sensors, 1:2]
         r = rays.max_range[sensors, None]
         box = segments.box[items]
-        near = (
-            (box[None, :, 0] <= x + r)
-            & (box[None, :, 1] >= x - r)
-            & (box[None, :, 2] <= y + r)
-            & (box[None, :, 3] >= y - r)
-            & (segments.owner[None, items] != rays.owner[sensors, None])
+        near = segment_in_range(x, y, r, box[None]) & (
+            segments.owner[None, items] != rays.owner[sensors, None]
         )
         s, i = np.nonzero(near)
         yield s + sensors.start, i + items.start
@@ -731,7 +744,7 @@ def _circles_in_range(rays: Rays, centers: np.ndarray, circles: CircleBodies):
         dy = centers[None, items, 1] - rays.origin[sensors, 1:2]
         reach = rays.max_range[sensors, None] + circles.radius[None, items]
         reach += ROUND_OFF * np.maximum(1.0, reach)
-        near = (dx * dx + dy * dy <= reach**2) & (
+        near = circle_in_range(dx, dy, reach) & (
             circles.owner[None, items] != rays.owner[sensors, None]
         )
         s, i = np.nonzero(near)
@@ -741,20 +754,12 @@ def _circles_in_range(rays: Rays, centers: np.ndarray, circles: CircleBodies):
 def _pair_blocks(n_sensors: int, n_items: int):
     """Tile the sensor x primitive test, bounding both dimensions. Split the
     primitives too when a single sensor's row exceeds MAX_BLOCK_ELEMENTS."""
-    for sensors in _blocks(n_sensors, n_items):
-        for items in _blocks(n_items, sensors.stop - sensors.start):
-            yield sensors, items
+    return pair_blocks(n_sensors, n_items, MAX_BLOCK_ELEMENTS)
 
 
 def _blocks(n_rows: int, row_size: int):
     """Slices holding at most MAX_BLOCK_ELEMENTS values, or one row at least."""
-    size = max(1, MAX_BLOCK_ELEMENTS // max(1, row_size))
-    return (slice(start, min(start + size, n_rows)) for start in range(0, n_rows, size))
-
-
-def _cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """2D cross product ``a x b`` over the last axis."""
-    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+    return blocks(n_rows, row_size, MAX_BLOCK_ELEMENTS)
 
 
 def _crossings(origin, direction, max_range, start, end):

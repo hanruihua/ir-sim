@@ -182,6 +182,10 @@ msgid "Check shared tensor transforms against native IR-SIM with `pytest tests/t
 msgstr "运行 `pytest tests/test_gpu_geometry.py`，将共享张量变换与 IR-SIM 原生实现进行对照。局部放置时，如果移动的对象均不可见，请验证仅更新所选载体上的传感器。"
 
 #: ../../source/contributing.md
+msgid "Keep segment and circle range checks in `irsim/lib/algorithm/ray_cast2d_batch.py` and tensor intersections in `irsim/gpu/_ray_casting.py`. Compare rays from inside and outside the circle polygons with the native caster using `pytest tests/test_gpu_geometry.py`."
+msgstr "线段和圆的量程判断放在 `irsim/lib/algorithm/ray_cast2d_batch.py`，张量射线求交放在 `irsim/gpu/_ray_casting.py`。运行 `pytest tests/test_gpu_geometry.py`，与原生实现对照从圆形多边形内外发出的射线。"
+
+#: ../../source/contributing.md
 msgid "Pull Requests"
 msgstr "Pull Request"
 

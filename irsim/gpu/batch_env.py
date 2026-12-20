@@ -91,6 +91,8 @@ from irsim.lib.algorithm.ray_casting_2d import ORIGIN_EPS as ORIGIN_EPS
 from irsim.util.util import cross_2d as _cross
 from irsim.world.map.obstacle_map import OCCUPANCY_THRESHOLD as OCCUPANCY_THRESHOLD
 
+from ._ray_casting import ray_circle_polygons as ray_circle_polygons
+from ._ray_casting import ray_segments
 from .contact import BatchContact
 from .contact import contact_spec as contact_spec
 
@@ -457,32 +459,7 @@ def _check_same_structure(specs):
 
 # --------------------------------------------------------------- tensor geometry
 def _ray_segments(origin, D, A, Bv, maxr):
-    """Rays ``origin``, ``D`` against segments ``A``, ``Bv`` (broadcast together) -> distances, ``inf`` where missed;
-    port of ``lidar_batch._pair_segment_distances`` (collinear overlaps as in the caster)."""
-    V = Bv - A
-    AO = A - origin
-    denom = D[..., 0] * V[..., 1] - D[..., 1] * V[..., 0]
-    num_t = AO[..., 0] * V[..., 1] - AO[..., 1] * V[..., 0]
-    num_u = AO[..., 0] * D[..., 1] - AO[..., 1] * D[..., 0]
-    crossing = denom != 0
-    safe = torch.where(crossing, denom, torch.ones_like(denom))
-    t = num_t / safe
-    u = num_u / safe
-    valid = crossing & (u >= 0) & (u <= 1) & (t > ORIGIN_EPS) & (t <= maxr)
-    t = torch.where(valid, t, torch.full_like(t, float("inf")))
-    coll = ~crossing & (num_t.abs() <= ORIGIN_EPS)
-    if bool(coll.any()):
-        dA = torch.sum(AO * D, -1)
-        dB = torch.sum((Bv - origin) * D, -1)
-        lo, hi = torch.minimum(dA, dB), torch.maximum(dA, dB)
-        hitd = torch.where(
-            lo > ORIGIN_EPS,
-            lo,
-            torch.minimum(hi, torch.as_tensor(maxr, dtype=hi.dtype, device=hi.device)),
-        )
-        ok = coll & (hi > ORIGIN_EPS) & (lo <= maxr) & (hitd <= maxr)
-        t = torch.where(ok, hitd, t)
-    return t
+    return ray_segments(origin, D, A, Bv, maxr)
 
 
 _NEIGHBOURS = (-1, 0, 1)
