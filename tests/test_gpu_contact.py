@@ -372,6 +372,93 @@ def test_reset_and_place_clear_the_contact_state(tmp_path):
     assert torch.allclose(genv.state[0], fresh.state[0], atol=1e-12)
 
 
+@pytest.fixture(params=_devices())
+def contact_chain(tmp_path, request):
+    """One step puts the box in contact with both the robot and the wall."""
+    env = _make(tmp_path, PUSH.format(robot=1.0, box=0.5))
+    batch = env.to_gpu(num_envs=3, device=request.param, dtype=torch.float64)
+    initial = batch.state[..., :3].clone()
+    batch.set_state([0, 1], [[6.7, 5, 0], [7.4, 5, 0]])
+    batch.step([[1.0, 0.0]])
+    assert batch.contact.in_contact.all()
+    yield env, batch, initial
+    env.close(ending_time=0)
+
+
+def test_reset_removes_contact_records_before_sync(contact_chain):
+    env, batch, _ = contact_chain
+    contact = batch.contact
+    batch.sync_to(env, 1)
+    assert len(env.contacts) == 2
+    pairs = contact.pairs
+    keep = pairs["world"] != 1
+    batch.reset([1])
+    batch.sync_to(env, 1)
+    assert not env.contacts
+    for obj in env.objects:
+        sensor = obj.contact
+        assert not sensor.in_contact
+        assert not sensor.partners
+        assert not sensor.records
+        assert not sensor.started
+        assert not sensor.ended
+        assert not sensor._was_in_contact
+        assert sensor.air_time == sensor.contact_time == 0
+        assert not sensor.force.any()
+    for field, values in pairs.items():
+        assert torch.equal(contact.pairs[field], values[keep])
+    batch.sync_to(env, 2)
+    assert len(env.contacts) == 2
+    batch.reset()
+    batch.sync_to(env, 2)
+    assert not env.contacts
+    assert all(len(values) == 0 for values in contact.pairs.values())
+
+
+def test_place_refreshes_both_contact_endpoints_without_ticking(contact_chain):
+    env, batch, initial = contact_chain
+    contact = batch.contact
+    untouched = contact.force[2].clone()
+    mask = torch.zeros_like(contact.in_contact)
+    mask[0, 0] = mask[1, 1] = True
+    batch.place(mask, initial)
+    batch.sync_to(env, 0)
+    robot, box, wall = env.objects
+    assert len(env.contacts) == 1
+    assert not robot.contact.records
+    assert box.contact.partners == [wall]
+    assert wall.contact.partners == [box]
+    assert torch.equal(contact.force[0, 1], -contact.force[0, 2])
+    np.testing.assert_array_equal(box.contact.force, -wall.contact.force)
+    assert torch.equal(contact.force[2], untouched)
+
+    # Removing the middle object breaks both contacts. Only its history resets.
+    batch.sync_to(env, 1)
+    assert not env.contacts
+    assert not contact.in_contact[1].any()
+    assert not contact.force[1].any()
+    assert contact.contact_time[1].tolist() == [batch.dt, 0, batch.dt]
+    assert contact._was[1].tolist() == [True, False, True]
+    batch.step([[1.0, 0.0]])
+    assert contact.ended[1].tolist() == [True, False, True]
+    # A resting contact still counts even when its force is zero.
+    assert contact.contact_time[0].tolist() == [0, 2 * batch.dt, 2 * batch.dt]
+    assert not contact.force[0].any()
+
+
+def test_contact_reset_broadcasts_legacy_byte_mask(contact_chain):
+    env, batch, _ = contact_chain
+    contact = batch.contact
+    mask = torch.tensor([[1, 0, 0]], device=batch.device, dtype=torch.uint8)
+    contact.reset(mask=mask)
+    contact.reset(mask=mask)
+    assert contact.in_contact.tolist() == [[False, True, True]] * batch.B
+    assert contact.contact_time.tolist() == [[0, batch.dt, batch.dt]] * batch.B
+    assert contact.pairs["world"].tolist() == list(range(batch.B))
+    batch.sync_to(env, 2)
+    assert env.objects[1].contact.partners == [env.objects[2]]
+
+
 def test_reactive_robots_in_contact_mode(tmp_path):
     """Objects moved one after another (``rvo``, here blind to the box in their way) keep their drive velocity
     and push like the others."""

@@ -21,54 +21,42 @@ import math
 
 import torch
 
-from irsim.gpu.rvo import _wrap, velocity_xy
+from irsim.gpu._geometry import desired_velocity_xy, velocity_xy
+from irsim.gpu._geometry import wrap_to_pi as _wrap
+from irsim.lib.algorithm.social_force_model import (
+    SFM_DEFAULTS,
+    SFM_GROUP_DEFAULTS,
+    SFMParameters,
+    validate_sfm_parameters,
+)
 
 # order of the per-object / per-group parameter rows built by ``spec_from_env``
-PARAMS = (
-    "vmax", "neighbor_threshold", "relaxation_time", "force_factor_desired", "force_factor_social",
-    "force_factor_obstacle", "sigma_obstacle", "lambda_importance", "gamma", "n_angular", "n_velocity",
-    "safety_radius",
-)  # fmt: skip
-DEFAULTS = (1.5, 10.0, 0.5, 1.0, 2.1, 10.0, 0.8, 2.0, 0.35, 2.0, 3.0, 0.0)
-GROUP_PARAMS = (
-    "force_factor_coherence", "force_factor_group_repulsion", "group_repulsion_threshold", "force_factor_gaze",
-    "gaze_vision_angle",
-)  # fmt: skip
-GROUP_DEFAULTS = (2.0, 1.0, None, 3.0, 90.0)
+PARAMS = SFMParameters._fields
+DEFAULTS = tuple(SFM_DEFAULTS)
+GROUP_PARAMS = SFM_GROUP_DEFAULTS._fields
+GROUP_DEFAULTS = tuple(SFM_GROUP_DEFAULTS)
 
 
 def read_params(cfg, name):
     """Parameter row of one ``sfm`` configuration, checked as the CPU classes check it."""
-    row = [
-        float(cfg.get(key, default))
-        for key, default in zip(PARAMS, DEFAULTS, strict=True)
-    ]
-    for key in ("relaxation_time", "gamma", "sigma_obstacle"):
-        if row[PARAMS.index(key)] <= 0.0:
-            raise ValueError(
-                f"{key} must be > 0, got {row[PARAMS.index(key)]} ({name})"
-            )
-    return row
+    params = SFMParameters(
+        *(
+            float(cfg.get(key, default))
+            for key, default in zip(PARAMS, DEFAULTS, strict=True)
+        )
+    )
+    try:
+        validate_sfm_parameters(
+            params.relaxation_time, params.gamma, params.sigma_obstacle
+        )
+    except ValueError as exc:
+        raise ValueError(f"{exc} ({name})") from exc
+    return list(params)
 
 
 def _desired(env, idx, vmax):
     """Desired velocity ``(B, A, 2)``: ``ObjectBase.desired_omni_vel`` rescaled to ``vmax`` along its direction."""
-    st = env.state[:, idx]
-    goal = torch.gather(
-        env.goals, 2, env.goal_index[..., None, None].expand(-1, -1, 1, 3)
-    )[:, :, 0][:, idx]
-    has_goal = (env.n_goals > 0)[:, idx]
-    gx, gy = goal[..., 0] - st[..., 0], goal[..., 1] - st[..., 1]
-    far = (torch.sqrt(gx * gx + gy * gy) > 0.1) & has_goal
-    bearing = torch.atan2(gy, gx)
-    kin = env.kin[idx]
-    sx = env.vel_max[idx, 0][None]
-    sy = torch.where((kin == 1) | (kin == 4), env.vel_max[idx, 0], env.vel_max[idx, 1])[
-        None
-    ]
-    zero = torch.zeros_like(gx)
-    vx = torch.where(far, sx * torch.cos(bearing), zero)
-    vy = torch.where(far, sy * torch.sin(bearing), zero)
+    vx, vy, has_goal = desired_velocity_xy(env, idx, env.state[:, idx])
     norm = torch.sqrt(vx * vx + vy * vy)
     moving = norm > 1e-9
     safe = torch.where(moving, norm, torch.ones_like(norm))
@@ -229,7 +217,7 @@ def sfm_velocity(env, sel=None):
         False,
     )
     out = _to_command(env, idx, world)
-    has_goal = (env.n_goals > 0)[:, idx]
+    has_goal = env.n_goals[:, idx] > 0
     return torch.where(
         has_goal[..., None], out, torch.zeros_like(out)
     )  # no goal: the behaviour waits

@@ -6,7 +6,11 @@ from typing import Any
 import numpy as np
 from shapely.geometry.polygon import orient
 
-from irsim.lib.algorithm.social_force_model import SocialForceModelBatch
+from irsim.lib.algorithm.social_force_model import (
+    SFM_DEFAULTS,
+    SFM_GROUP_DEFAULTS,
+    SocialForceModelBatch,
+)
 from irsim.lib.behavior.behavior_registry import register_group_behavior_class
 from irsim.util.util import relative_position, vel_world2diff, vel_world2omni
 from irsim.world.object_base import ObjectBase
@@ -367,24 +371,25 @@ class SfmGroupBehavior:
     def __init__(
         self,
         members: list[ObjectBase],
-        vmax: float = 1.5,
-        neighbor_threshold: float = 10.0,
-        relaxation_time: float = 0.5,
-        force_factor_desired: float = 1.0,
-        force_factor_social: float = 2.1,
-        force_factor_obstacle: float = 10.0,
-        sigma_obstacle: float = 0.8,
-        lambda_importance: float = 2.0,
-        gamma: float = 0.35,
-        n_angular: float = 2.0,
-        n_velocity: float = 3.0,
-        safety_radius: float = 0.0,
+        vmax: float = SFM_DEFAULTS.vmax,
+        neighbor_threshold: float = SFM_DEFAULTS.neighbor_threshold,
+        relaxation_time: float = SFM_DEFAULTS.relaxation_time,
+        force_factor_desired: float = SFM_DEFAULTS.force_factor_desired,
+        force_factor_social: float = SFM_DEFAULTS.force_factor_social,
+        force_factor_obstacle: float = SFM_DEFAULTS.force_factor_obstacle,
+        sigma_obstacle: float = SFM_DEFAULTS.sigma_obstacle,
+        lambda_importance: float = SFM_DEFAULTS.lambda_importance,
+        gamma: float = SFM_DEFAULTS.gamma,
+        n_angular: float = SFM_DEFAULTS.n_angular,
+        n_velocity: float = SFM_DEFAULTS.n_velocity,
+        safety_radius: float = SFM_DEFAULTS.safety_radius,
         social_groups: list[list[int]] | None = None,
-        force_factor_coherence: float = 2.0,
-        force_factor_group_repulsion: float = 1.0,
-        group_repulsion_threshold: float | None = None,
-        force_factor_gaze: float = 3.0,
-        gaze_vision_angle: float = 90.0,
+        force_factor_coherence: float = SFM_GROUP_DEFAULTS.force_factor_coherence,
+        force_factor_group_repulsion: float = SFM_GROUP_DEFAULTS.force_factor_group_repulsion,
+        group_repulsion_threshold: float
+        | None = SFM_GROUP_DEFAULTS.group_repulsion_threshold,
+        force_factor_gaze: float = SFM_GROUP_DEFAULTS.force_factor_gaze,
+        gaze_vision_angle: float = SFM_GROUP_DEFAULTS.gaze_vision_angle,
         **kwargs: Any,
     ) -> None:
         self._vmax = float(vmax)

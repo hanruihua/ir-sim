@@ -31,6 +31,7 @@ from irsim.env.env_config import EnvConfig
 from irsim.gui.mouse_control import MouseControl
 from irsim.lib import random_generate_polygon
 from irsim.lib.algorithm.contact import CONTACT_SLOP, Contact, contact_step
+from irsim.lib.behavior.dispatch import group_commands
 from irsim.msg import ObjectState, Odometry, WorldState
 from irsim.util import (
     bind_env,
@@ -681,10 +682,7 @@ class EnvBase:
         position = {id(obj): i for i, obj in enumerate(self.objects)}
 
         for group in self._object_groups:
-            group_actions = group.gen_group_vel()
-            for member, ga in zip(group.members, group_actions, strict=False):
-                if ga is None:
-                    continue
+            for member, ga in group_commands(group):
                 index = position.get(id(member))
                 if index is not None and action[index] is None:
                     action[index] = ga

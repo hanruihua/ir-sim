@@ -45,8 +45,52 @@ Acknowledgement:
 """
 
 from math import atan2, exp, sqrt
+from typing import NamedTuple
 
 import numpy as np
+
+
+class SFMParameters(NamedTuple):
+    """Shared SFM behavior parameters in the order used by batch scene specs."""
+
+    vmax: float = 1.5
+    neighbor_threshold: float = 10.0
+    relaxation_time: float = 0.5
+    force_factor_desired: float = 1.0
+    force_factor_social: float = 2.1
+    force_factor_obstacle: float = 10.0
+    sigma_obstacle: float = 0.8
+    lambda_importance: float = 2.0
+    gamma: float = 0.35
+    n_angular: float = 2.0
+    n_velocity: float = 3.0
+    safety_radius: float = 0.0
+
+
+class SFMGroupParameters(NamedTuple):
+    """Additional forces used only by the group solver."""
+
+    force_factor_coherence: float = 2.0
+    force_factor_group_repulsion: float = 1.0
+    group_repulsion_threshold: float | None = None
+    force_factor_gaze: float = 3.0
+    gaze_vision_angle: float = 90.0
+
+
+SFM_DEFAULTS = SFMParameters()
+SFM_GROUP_DEFAULTS = SFMGroupParameters()
+
+
+def validate_sfm_parameters(
+    relaxation_time: float, gamma: float, sigma_obstacle: float
+) -> None:
+    """Check divisors before either the scalar or batch solver evaluates forces."""
+    if relaxation_time <= 0.0:
+        raise ValueError(f"relaxation_time must be > 0, got {relaxation_time}")
+    if gamma <= 0.0:
+        raise ValueError(f"gamma must be > 0, got {gamma}")
+    if sigma_obstacle <= 0.0:
+        raise ValueError(f"sigma_obstacle must be > 0, got {sigma_obstacle}")
 
 
 class social_force_model:
@@ -89,29 +133,21 @@ class social_force_model:
         state: list,
         neighbor_list: list | None = None,
         line_obs_list: list | None = None,
-        vmax: float = 1.5,
+        vmax: float = SFM_DEFAULTS.vmax,
         step_time: float = 0.1,
-        relaxation_time: float = 0.5,
-        force_factor_desired: float = 1.0,
-        force_factor_social: float = 2.1,
-        force_factor_obstacle: float = 10.0,
-        sigma_obstacle: float = 0.8,
-        lambda_importance: float = 2.0,
-        gamma: float = 0.35,
-        n_angular: float = 2.0,
-        n_velocity: float = 3.0,
-        neighbor_range: float = 10.0,
-        safety_radius: float = 0.0,
+        relaxation_time: float = SFM_DEFAULTS.relaxation_time,
+        force_factor_desired: float = SFM_DEFAULTS.force_factor_desired,
+        force_factor_social: float = SFM_DEFAULTS.force_factor_social,
+        force_factor_obstacle: float = SFM_DEFAULTS.force_factor_obstacle,
+        sigma_obstacle: float = SFM_DEFAULTS.sigma_obstacle,
+        lambda_importance: float = SFM_DEFAULTS.lambda_importance,
+        gamma: float = SFM_DEFAULTS.gamma,
+        n_angular: float = SFM_DEFAULTS.n_angular,
+        n_velocity: float = SFM_DEFAULTS.n_velocity,
+        neighbor_range: float = SFM_DEFAULTS.neighbor_threshold,
+        safety_radius: float = SFM_DEFAULTS.safety_radius,
     ) -> None:
-        # Catch non-positive divisors early — these would otherwise raise
-        # ``ZeroDivisionError`` deep inside the per-neighbour loop or
-        # silently produce non-physical dynamics on the first ``cal_vel``.
-        if relaxation_time <= 0.0:
-            raise ValueError(f"relaxation_time must be > 0, got {relaxation_time}")
-        if gamma <= 0.0:
-            raise ValueError(f"gamma must be > 0, got {gamma}")
-        if sigma_obstacle <= 0.0:
-            raise ValueError(f"sigma_obstacle must be > 0, got {sigma_obstacle}")
+        validate_sfm_parameters(relaxation_time, gamma, sigma_obstacle)
 
         self.state = state
         self.neighbor_list = neighbor_list if neighbor_list is not None else []
@@ -405,31 +441,27 @@ class SocialForceModelBatch:
         neighbor_states=None,
         line_obs_list=None,
         social_groups: list[list[int]] | None = None,
-        vmax: float = 1.5,
+        vmax: float = SFM_DEFAULTS.vmax,
         step_time: float = 0.1,
-        relaxation_time: float = 0.5,
-        force_factor_desired: float = 1.0,
-        force_factor_social: float = 2.1,
-        force_factor_obstacle: float = 10.0,
-        sigma_obstacle: float = 0.8,
-        lambda_importance: float = 2.0,
-        gamma: float = 0.35,
-        n_angular: float = 2.0,
-        n_velocity: float = 3.0,
-        neighbor_range: float = 10.0,
-        safety_radius: float = 0.0,
-        force_factor_coherence: float = 2.0,
-        force_factor_group_repulsion: float = 1.0,
-        group_repulsion_threshold: float | None = None,
-        force_factor_gaze: float = 3.0,
-        gaze_vision_angle: float = 90.0,
+        relaxation_time: float = SFM_DEFAULTS.relaxation_time,
+        force_factor_desired: float = SFM_DEFAULTS.force_factor_desired,
+        force_factor_social: float = SFM_DEFAULTS.force_factor_social,
+        force_factor_obstacle: float = SFM_DEFAULTS.force_factor_obstacle,
+        sigma_obstacle: float = SFM_DEFAULTS.sigma_obstacle,
+        lambda_importance: float = SFM_DEFAULTS.lambda_importance,
+        gamma: float = SFM_DEFAULTS.gamma,
+        n_angular: float = SFM_DEFAULTS.n_angular,
+        n_velocity: float = SFM_DEFAULTS.n_velocity,
+        neighbor_range: float = SFM_DEFAULTS.neighbor_threshold,
+        safety_radius: float = SFM_DEFAULTS.safety_radius,
+        force_factor_coherence: float = SFM_GROUP_DEFAULTS.force_factor_coherence,
+        force_factor_group_repulsion: float = SFM_GROUP_DEFAULTS.force_factor_group_repulsion,
+        group_repulsion_threshold: float
+        | None = SFM_GROUP_DEFAULTS.group_repulsion_threshold,
+        force_factor_gaze: float = SFM_GROUP_DEFAULTS.force_factor_gaze,
+        gaze_vision_angle: float = SFM_GROUP_DEFAULTS.gaze_vision_angle,
     ) -> None:
-        if relaxation_time <= 0.0:
-            raise ValueError(f"relaxation_time must be > 0, got {relaxation_time}")
-        if gamma <= 0.0:
-            raise ValueError(f"gamma must be > 0, got {gamma}")
-        if sigma_obstacle <= 0.0:
-            raise ValueError(f"sigma_obstacle must be > 0, got {sigma_obstacle}")
+        validate_sfm_parameters(relaxation_time, gamma, sigma_obstacle)
         if group_repulsion_threshold is not None and group_repulsion_threshold < 0.0:
             raise ValueError(
                 f"group_repulsion_threshold must be >= 0, got {group_repulsion_threshold}"

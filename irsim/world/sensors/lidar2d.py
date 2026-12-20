@@ -24,6 +24,12 @@ if TYPE_CHECKING:
     from irsim.world.object_base import ObjectBase
 
 
+def _store_readings(sensor, ranges: np.ndarray, valid: np.ndarray) -> None:
+    """Copy processed beams into the existing buffers returned by get_scan."""
+    sensor.range_data[:] = ranges
+    sensor.valid[:] = valid
+
+
 class Lidar2D:
     """
     Simulates a 2D Lidar sensor for detecting obstacles in the environment.
@@ -253,8 +259,9 @@ class Lidar2D:
             ranges[hits] += rng.normal(0, self.std, int(hits.sum()))
 
         in_band = (ranges >= self.range_min) & (ranges <= self.range_max)
-        self.valid[:] = hits & in_band
-        self.range_data[:] = np.clip(ranges, self.range_min, self.range_max)
+        _store_readings(
+            self, np.clip(ranges, self.range_min, self.range_max), hits & in_band
+        )
 
     def _get_detected_objects(self, lidar_geometry) -> list:
         """Select objects that may produce a return for this lidar geometry.
