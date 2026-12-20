@@ -178,6 +178,10 @@ msgid "Please add tests for any new functionality or bug fix."
 msgstr "请为任何新功能或错误修复添加测试。"
 
 #: ../../source/contributing.md
+msgid "When extending `BatchEnv`, keep defaults and validation in the native IR-SIM handlers and solvers. Export their resolved values through `spec_from_env` in `irsim/gpu/_scene.py`. Use `irsim/gpu/_batch.py` for cross-scene checks and layout. Run `pytest tests/test_gpu_scene.py` to check the public dictionary format, goal queues and sensor grouping."
+msgstr "扩展 `BatchEnv` 时，请在 IR-SIM 原生处理器和求解器中维护默认值与校验逻辑。通过 `irsim/gpu/_scene.py` 的 `spec_from_env` 导出已解析的参数，在 `irsim/gpu/_batch.py` 中检查场景兼容性并排列批量数据。运行 `pytest tests/test_gpu_scene.py` 可验证公开字典格式、目标队列和传感器分组。"
+
+#: ../../source/contributing.md
 msgid "Check shared tensor transforms against native IR-SIM with `pytest tests/test_gpu_geometry.py`. For partial placement, verify that only sensors on the selected carriers refresh when all moved objects are invisible."
 msgstr "运行 `pytest tests/test_gpu_geometry.py`，将共享张量变换与 IR-SIM 原生实现进行对照。局部放置时，如果移动的对象均不可见，请验证仅更新所选载体上的传感器。"
 

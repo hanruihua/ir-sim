@@ -4,6 +4,9 @@ from typing import Any
 import numpy as np
 
 from irsim.lib import reciprocal_vel_obs, register_behavior, social_force_model
+from irsim.lib.algorithm.social_force_model import SFM_DEFAULTS
+from irsim.lib.behavior.parameters import DASH_ANGLE_TOLERANCE
+from irsim.lib.behavior.parameters import rvo_params as _rvo_params
 from irsim.util.util import (
     WrapToPi,
     relative_position,
@@ -66,27 +69,6 @@ def _goal_pending(ego_object: Any, behavior: str) -> bool:
     return True
 
 
-def _rvo_params(kwargs: dict[str, Any]) -> tuple[Any, ...]:
-    """
-    Read the shared RVO tuning parameters, in the order the solvers take them.
-
-    Args:
-        kwargs (dict): Behavior keyword arguments.
-
-    Returns:
-        tuple: ``(vxmax, vymax, acce, factor, mode, neighbor_threshold)``.
-    """
-
-    return (
-        kwargs.get("vxmax", 1.5),
-        kwargs.get("vymax", 1.5),
-        kwargs.get("acce", 1.0),
-        kwargs.get("factor", 1.0),
-        kwargs.get("mode", "rvo"),
-        kwargs.get("neighbor_threshold", 3.0),
-    )
-
-
 @register_behavior("diff", "rvo")
 def beh_diff_rvo(
     ego_object: Any, external_objects: list[Any], **kwargs: Any
@@ -103,7 +85,7 @@ def beh_diff_rvo(
             - acce (float): Acceleration factor, default 1.0.
             - factor (float): Additional scaling factor, default 1.0.
             - mode (str): RVO calculation mode, default "rvo".
-            - neighbor_threshold (float): Neighbor threshold distance, default 10.0.
+            - neighbor_threshold (float): Neighbor threshold distance, default 3.0.
 
     Returns:
         np.array: Velocity [linear, angular] (2x1) for differential drive.
@@ -156,7 +138,7 @@ def beh_diff_dash(
     goal = ego_object.goal
     goal_threshold = ego_object.goal_threshold
     max_vel = ego_object.vel_max
-    angle_tolerance = kwargs.get("angle_tolerance", 0.1)
+    angle_tolerance = kwargs.get("angle_tolerance", DASH_ANGLE_TOLERANCE)
     angular_acce = ego_object.info.acce[1, 0]
     dt = ego_object._world_param.step_time
 
@@ -356,7 +338,7 @@ def beh_omni_angular_dash(
     goal = ego_object.goal
     goal_threshold = ego_object.goal_threshold
     max_vel = ego_object.vel_max
-    angle_tolerance = kwargs.get("angle_tolerance", 0.1)
+    angle_tolerance = kwargs.get("angle_tolerance", DASH_ANGLE_TOLERANCE)
     acce = ego_object.info.acce
     angular_acce = acce[2, 0] if acce.shape[0] > 2 else float("inf")
     dt = ego_object._world_param.step_time
@@ -391,7 +373,7 @@ def beh_acker_dash(
     goal = ego_object.goal
     goal_threshold = ego_object.goal_threshold
     max_vel = ego_object.vel_max
-    angle_tolerance = kwargs.get("angle_tolerance", 0.1)
+    angle_tolerance = kwargs.get("angle_tolerance", DASH_ANGLE_TOLERANCE)
     vel = AckerDash(state, goal, max_vel, goal_threshold, angle_tolerance)
     min_step, max_step = ego_object.get_vel_range()
     return np.clip(vel, min_step, max_step)
@@ -401,19 +383,19 @@ def SFMVelocity(
     state_tuple: Any,
     neighbor_list: list[Any] | None = None,
     line_segments: list[list[float]] | None = None,
-    vmax: float = 1.5,
+    vmax: float = SFM_DEFAULTS.vmax,
     step_time: float = 0.1,
-    neighbor_threshold: float = 10.0,
-    relaxation_time: float = 0.5,
-    force_factor_desired: float = 1.0,
-    force_factor_social: float = 2.1,
-    force_factor_obstacle: float = 10.0,
-    sigma_obstacle: float = 0.8,
-    lambda_importance: float = 2.0,
-    gamma: float = 0.35,
-    n_angular: float = 2.0,
-    n_velocity: float = 3.0,
-    safety_radius: float = 0.0,
+    neighbor_threshold: float = SFM_DEFAULTS.neighbor_threshold,
+    relaxation_time: float = SFM_DEFAULTS.relaxation_time,
+    force_factor_desired: float = SFM_DEFAULTS.force_factor_desired,
+    force_factor_social: float = SFM_DEFAULTS.force_factor_social,
+    force_factor_obstacle: float = SFM_DEFAULTS.force_factor_obstacle,
+    sigma_obstacle: float = SFM_DEFAULTS.sigma_obstacle,
+    lambda_importance: float = SFM_DEFAULTS.lambda_importance,
+    gamma: float = SFM_DEFAULTS.gamma,
+    n_angular: float = SFM_DEFAULTS.n_angular,
+    n_velocity: float = SFM_DEFAULTS.n_velocity,
+    safety_radius: float = SFM_DEFAULTS.safety_radius,
     **_: Any,
 ) -> tuple[float, float]:
     """

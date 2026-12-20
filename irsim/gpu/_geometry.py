@@ -7,6 +7,8 @@ import math
 import numpy as np
 import torch
 
+from irsim.gpu._state import current_goal
+
 PASSIVE = 5  # PassiveKinematics stores velocity in the world frame.
 
 
@@ -47,6 +49,24 @@ def world_velocity_xy(kin, st, vel):
 def velocity_xy(env):
     """World-frame xy velocity of each object in the current batch."""
     return world_velocity_xy(env.kin[None], env.state, env.velocity)
+
+
+def desired_velocity_xy(env, idx, state):
+    """Desired xy velocity for RVO and SFM, before SFM normalizes it."""
+    goal = current_goal(env, idx)
+    has_goal = env.n_goals[:, idx] > 0
+    gx, gy = goal[..., 0] - state[..., 0], goal[..., 1] - state[..., 1]
+    # RVO and SFM use the 0.1 m default of ObjectBase.get_desired_omni_vel
+    # regardless of the object's arrival threshold.
+    far = (torch.sqrt(gx * gx + gy * gy) > 0.1) & has_goal
+    bearing = torch.atan2(gy, gx)
+    kin = env.kin[idx]
+    sx = env.vel_max[idx, 0]
+    sy = torch.where((kin == 1) | (kin == 4), sx, env.vel_max[idx, 1])
+    zero = torch.zeros_like(gx)
+    vx = torch.where(far, sx * torch.cos(bearing), zero)
+    vy = torch.where(far, sy * torch.sin(bearing), zero)
+    return vx, vy, has_goal
 
 
 def circle_polygon(radius: float):

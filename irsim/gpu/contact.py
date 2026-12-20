@@ -26,6 +26,8 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
+from irsim.gpu._batch import tile_worlds
+from irsim.gpu._geometry import PASSIVE, transform_xy, world_velocity_xy, wrap_to_pi
 from irsim.lib.algorithm.contact import (
     _EPS,
     _FEATURE_TOL,
@@ -36,8 +38,8 @@ from irsim.lib.algorithm.contact import (
     Contact,
     object_pieces,
 )
+from irsim.util.util import cross_2d
 
-PASSIVE = 5  # kinematics code of a body without a drive that contacts can push (``PassiveKinematics``)
 _HASH_MASK = (1 << 20) - 1
 
 
@@ -52,7 +54,7 @@ def contact_spec(env, objs) -> dict:
     own frame (the pieces of :func:`irsim.lib.algorithm.contact.object_pieces`, moved back to the origin)."""
     n = len(objs)
     c = {
-        "gravity": float(env._world_param.gravity),
+        "gravity": float(env.world_param.gravity),
         "passive": np.array([bool(o.passive) for o in objs]),
         "inv_mass": np.array([float(o.inv_mass) for o in objs]),
         "inv_inertia": np.array([float(o.inv_inertia) for o in objs]),
@@ -94,7 +96,7 @@ def contact_spec(env, objs) -> dict:
 
 def _lever(r, n):
     """Lever arm ``r x n`` of a push along ``n`` at ``r`` from the pivot; arms below a micrometre count as zero."""
-    lever = r[:, 0] * n[:, 1] - r[:, 1] * n[:, 0]
+    lever = cross_2d(r, n)
     return torch.where(lever.abs() > _LEVER_TOL, lever, torch.zeros_like(lever))
 
 
@@ -128,9 +130,7 @@ class BatchContact:
 
         def pw(key):
             a = np.stack([np.asarray(c[key], float) for c in cs])
-            return torch.as_tensor(
-                np.tile(a, (B // n_scene,) + (1,) * (a.ndim - 1)), dtype=f64, device=dev
-            )
+            return torch.as_tensor(tile_worlds(a, B // n_scene), dtype=f64, device=dev)
 
         self.gravity = cs[0]["gravity"]
         self.passive = torch.as_tensor(cs[0]["passive"], device=dev)  # (n_obj,)
@@ -204,15 +204,11 @@ class BatchContact:
         tile = B // n_scene
 
         def t64(a):
-            return torch.as_tensor(
-                np.tile(a, (tile,) + (1,) * (a.ndim - 1)), dtype=f64, device=dev
-            )
+            return torch.as_tensor(tile_worlds(a, tile), dtype=f64, device=dev)
 
         self.pc_local, self.pc_normal = t64(local), t64(normal)  # (B, PT, V, 2)
         self.pc_radius = t64(radius)  # (B, PT)
-        self.pc_normal_ok = torch.as_tensor(
-            np.tile(normal_ok, (tile, 1, 1)), device=dev
-        )
+        self.pc_normal_ok = torch.as_tensor(tile_worlds(normal_ok, tile), device=dev)
         self._ar_v = torch.arange(V, device=dev)
 
         # ---- bodies of the broad phase: the CPU geometries (a circle is its buffer polygon)
@@ -322,15 +318,7 @@ class BatchContact:
             target = torch.where(passive[..., None], free, target)
         return target
 
-    @staticmethod
-    def _velocity_xy(kin, st, vel):
-        """World-frame velocity ``(B, n_obj, 2)`` (``KinematicsHandler.velocity_to_xy``)."""
-        c, s = torch.cos(st[..., 2]), torch.sin(st[..., 2])
-        body = (kin == 2) | (kin == 3)
-        vx = torch.where(body, vel[..., 0] * c - vel[..., 1] * s, vel[..., 0] * c)
-        vy = torch.where(body, vel[..., 0] * s + vel[..., 1] * c, vel[..., 0] * s)
-        wheel = ((kin > 0) & (kin != PASSIVE))[..., None]
-        return torch.where(wheel, torch.stack((vx, vy), -1), vel[..., :2])
+    _velocity_xy = staticmethod(world_velocity_xy)
 
     # ------------------------------------------------------------ broad phase
     def _aabb(self, st):
@@ -404,25 +392,11 @@ class BatchContact:
         po = self.pc_obj
         c, s = torch.cos(st[..., 2]), torch.sin(st[..., 2])
         cp, sp = c[:, po, None], s[:, po, None]
-        L, N = self.pc_local, self.pc_normal
-        self._base_v = torch.stack(
-            (
-                L[..., 0] * cp - L[..., 1] * sp + st[:, po, 0:1],
-                L[..., 0] * sp + L[..., 1] * cp + st[:, po, 1:2],
-            ),
-            -1,
+        self._base_v = transform_xy(self.pc_local, cp, sp, st[:, po, None, :2])
+        self._base_n = transform_xy(self.pc_normal, cp, sp)
+        self._pivot = transform_xy(self.centroid_local, c, s, st[..., :2]).reshape(
+            B * n_obj, 2
         )
-        self._base_n = torch.stack(
-            (N[..., 0] * cp - N[..., 1] * sp, N[..., 0] * sp + N[..., 1] * cp), -1
-        )
-        g = self.centroid_local
-        self._pivot = torch.stack(
-            (
-                g[..., 0] * c - g[..., 1] * s + st[..., 0],
-                g[..., 0] * s + g[..., 1] * c + st[..., 1],
-            ),
-            -1,
-        ).reshape(B * n_obj, 2)
         self._off = torch.zeros(B * n_obj, 2, dtype=torch.float64, device=env.device)
         self._ang = torch.zeros(B * n_obj, dtype=torch.float64, device=env.device)
         self._touched = torch.zeros(B * n_obj, dtype=torch.bool, device=env.device)
@@ -440,20 +414,8 @@ class BatchContact:
         c, s = torch.cos(self._ang[f])[:, None], torch.sin(self._ang[f])[:, None]
         r = base - pivot[:, None]
         shift = pivot + self._off[f]
-        v = torch.stack(
-            (
-                r[..., 0] * c - r[..., 1] * s + shift[:, 0:1],
-                r[..., 0] * s + r[..., 1] * c + shift[:, 1:2],
-            ),
-            -1,
-        )
-        n = torch.stack(
-            (
-                normal[..., 0] * c - normal[..., 1] * s,
-                normal[..., 0] * s + normal[..., 1] * c,
-            ),
-            -1,
-        )
+        v = transform_xy(r, c, s, shift[:, None])
+        n = transform_xy(normal, c, s)
         return torch.where(t[:, None, None], v, base), torch.where(
             t[:, None, None], n, normal
         )
@@ -1061,7 +1023,7 @@ class BatchContact:
                 torch.where(turn, pivot[..., 1] + (s * rx + c * ry), st[..., 1])
                 + off[..., 1]
             )
-            wrapped = torch.remainder(st[..., 2] + ang + np.pi, 2 * np.pi) - np.pi
+            wrapped = wrap_to_pi(st[..., 2] + ang)
             th = torch.where(turn, wrapped, st[..., 2])
             new = torch.stack((x, y, th), -1)
             st = st.clone()

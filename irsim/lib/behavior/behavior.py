@@ -37,6 +37,11 @@ class Behavior:
         self._invoke_func = None
         self._init_behavior_class()
 
+    @property
+    def target_roles(self) -> str:
+        """Roles this individual behavior reads, including the default for omitted roles."""
+        return self.behavior_dict.get("target_roles", "all")
+
     def gen_vel(self, ego_object, external_objects=None):
         """Generate a velocity for the agent based on configured behavior.
 
@@ -64,9 +69,7 @@ class Behavior:
             action_dim = ego_object.kf.action_dim if ego_object is not None else 2
             return np.zeros((action_dim, 1))
 
-        external_objects = filter_by_role(
-            external_objects, self.behavior_dict.get("target_roles", "all")
-        )
+        external_objects = filter_by_role(external_objects, self.target_roles)
 
         # Prefer class-based behavior when registered
         if callable(self._invoke_func):

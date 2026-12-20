@@ -24,27 +24,12 @@ import math
 
 import torch
 
+from irsim.gpu._geometry import desired_velocity_xy, velocity_xy
+from irsim.gpu._geometry import wrap_to_pi as _wrap
+
 STEP = 0.05  # spacing of the candidate velocities (reciprocal_vel_obs._axis_candidates)
 MODES = {"rvo": 0, "hrvo": 1, "vo": 2}
 ROLES = {"all": 0, "robot": 1, "obstacle": 2}
-
-
-def _wrap(theta):
-    return torch.remainder(theta + math.pi, 2 * math.pi) - math.pi
-
-
-def velocity_xy(env):
-    """World-frame velocity ``(B, n_obj, 2)`` of every object (``KinematicsHandler.velocity_to_xy``)."""
-    v, th = env.velocity, env.state[..., 2]
-    c, s = torch.cos(th), torch.sin(th)
-    kin = env.kin[None]
-    body = (kin == 2) | (kin == 3)
-    vx = torch.where(body, v[..., 0] * c - v[..., 1] * s, v[..., 0] * c)
-    vy = torch.where(body, v[..., 0] * s + v[..., 1] * c, v[..., 0] * s)
-    wheel = ((kin > 0) & (kin != 5))[
-        ..., None
-    ]  # 5: a pushed body, whose velocity is in the world frame
-    return torch.where(wheel, torch.stack((vx, vy), -1), v[..., :2])
 
 
 def _axis(cur, acce, vmax, n_max):
@@ -93,23 +78,8 @@ def rvo_velocity(env, sel=None):
     radius = env.obj_radius + 0.1  # radius_extend, (B, n_obj)
     r = radius[:, idx]
 
-    # desired velocity, ObjectBase.desired_omni_vel (its own 0.1 m threshold)
-    goal = torch.gather(
-        env.goals, 2, env.goal_index[..., None, None].expand(-1, -1, 1, 3)
-    )[:, :, 0][:, idx]
-    has_goal = (env.n_goals > 0)[:, idx]
-    gx, gy = goal[..., 0] - x, goal[..., 1] - y
-    far = torch.sqrt(gx * gx + gy * gy) > 0.1
-    bearing = torch.atan2(gy, gx)
-    sx = env.vel_max[idx, 0][None]
-    sy = torch.where(
-        (env.kin[idx] == 1) | (env.kin[idx] == 4),
-        env.vel_max[idx, 0],
-        env.vel_max[idx, 1],
-    )[None]
+    vdx, vdy, has_goal = desired_velocity_xy(env, idx, st)
     zero = torch.zeros_like(x)
-    vdx = torch.where(far & has_goal, sx * torch.cos(bearing), zero)
-    vdy = torch.where(far & has_goal, sy * torch.sin(bearing), zero)
 
     # neighbours: discs at the centroids of the other objects, inside the threshold
     cen = env.centroids()  # (B, n_obj, 2)
