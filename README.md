@@ -6,7 +6,7 @@
   <img src="https://raw.githubusercontent.com/hanruihua/ir-sim/main/docs/source/_static/branding/ir-sim-logo-light.png" alt="IR-SIM — Intelligent Robot Simulator" width="480">
 </picture>
 
-*A lightweight, YAML-driven robot simulator for navigation, control, and learning*
+**[ICLR 2027]** IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking
 
 <a href="https://arxiv.org/pdf/2606.08729"><img src="https://img.shields.io/badge/arXiv-2606.08729-b31b1b?style=for-the-badge" alt="arXiv Paper"></a>
 <a href="#citation" title="View the IR-SIM BibTeX citation"><img src="https://img.shields.io/badge/Cite-IR--SIM-2ea44f?style=for-the-badge" alt="Cite IR-SIM"></a>
@@ -272,7 +272,7 @@ If you find IR-SIM useful, please consider starring ⭐ this project and citing 
 @inproceedings{han2027irsim,
   title={{IR}-{SIM}: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking},
   author={Ruihua Han and Shuai Wang and Chengyang Li and Rui Gao and Xinyi Wang and Zhe Liu and Guoliang Li and Yupu Lu and Qi Hao and Jia Pan and Hengshuang Zhao},
-  booktitle={The Fifteenth International Conference on Learning Representations},
+  booktitle={The Fifteenth International Conference on Learning Representations (ICLR)},
   year={2027},
   url={https://openreview.net/forum?id=VpmBLzRi9r}
 }
