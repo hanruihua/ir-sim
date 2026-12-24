@@ -6,6 +6,7 @@ Covers A*, JPS, RRT, RRT*, Informed RRT*, and PRM planners.
 
 import random
 
+import numpy as np
 import pytest
 
 from irsim.lib.path_planners.a_star import AStarPlanner
@@ -14,6 +15,7 @@ from irsim.lib.path_planners.jps import JPSPlanner
 from irsim.lib.path_planners.probabilistic_road_map import PRMPlanner
 from irsim.lib.path_planners.rrt import RRT
 from irsim.lib.path_planners.rrt_star import RRTStar
+from irsim.world.map import Map
 
 
 @pytest.mark.parametrize(
@@ -218,3 +220,13 @@ class TestPathPlannersWithGridMap:
             assert trajectory is not None
             env.draw_trajectory(trajectory, traj_type="r-")
         env.end()
+
+
+@pytest.mark.parametrize("planner_class", [AStarPlanner, JPSPlanner])
+def test_grid_planners_start_equals_goal(planner_class):
+    """A start and goal in the same free cell give a one-point path."""
+    env_map = Map(width=10, height=10, resolution=1.0, grid=np.zeros((10, 10)))
+    planner = planner_class(env_map)
+    trajectory = planner.planning([2.0, 2.0], [2.0, 2.0], show_animation=False)
+    assert trajectory is not None
+    np.testing.assert_allclose(trajectory, [[2.0], [2.0]])
