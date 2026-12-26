@@ -242,6 +242,11 @@ source_suffix = {
 html_theme_options = {
     "icon_links": [
         {
+            "name": "Homepage",
+            "url": "https://ir-sim.github.io/",
+            "icon": "fa-solid fa-house",
+        },
+        {
             "name": "GitHub",
             "url": "https://github.com/hanruihua/ir-sim",
             "icon": "fa-brands fa-github",

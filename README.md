@@ -8,6 +8,7 @@
 
 **[ICLR 2027]** IR-SIM: A Lightweight Declarative Simulator for Navigation Learning and Benchmarking
 
+<a href="https://ir-sim.github.io/"><img src="https://img.shields.io/badge/Homepage-ir--sim.github.io-1d1d1f?style=for-the-badge" alt="IR-SIM Homepage"></a>
 <a href="https://arxiv.org/pdf/2606.08729"><img src="https://img.shields.io/badge/arXiv-2606.08729-b31b1b?style=for-the-badge" alt="arXiv Paper"></a>
 <a href="#citation" title="View the IR-SIM BibTeX citation"><img src="https://img.shields.io/badge/Cite-IR--SIM-2ea44f?style=for-the-badge" alt="Cite IR-SIM"></a>
 <a href="https://pypi.org/project/ir-sim/"><img src="https://img.shields.io/pypi/v/ir-sim?color=orange&style=for-the-badge" alt="PyPI Version"></a>

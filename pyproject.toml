@@ -163,7 +163,7 @@ exclude_dirs = ["tests", "docs", ".venv"]
 skips = ["B101", "B311", "B110"]
 
 [project.urls]
-"Homepage" = "https://ir-sim.readthedocs.io/en/stable/"
+"Homepage" = "https://ir-sim.github.io/"
 "Documentation" = "https://ir-sim.readthedocs.io/en/stable/"
 "Repository" = "https://github.com/hanruihua/ir-sim"
 "Issues" = "https://github.com/hanruihua/ir-sim/issues"
