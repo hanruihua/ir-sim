@@ -172,6 +172,7 @@ class JPSPlanner(GridPlannerBase):
         closed_set: dict[int, _JpsNode] = {}
         open_set[self.calc_grid_index_from_xy(start_node.x, start_node.y)] = start_node
 
+        found = False
         while open_set:
             c_id = min(
                 open_set,
@@ -205,6 +206,7 @@ class JPSPlanner(GridPlannerBase):
                 print("Find goal")
                 goal_node.parent_index = current.parent_index
                 goal_node.cost = current.cost
+                found = True
                 break
 
             del open_set[c_id]
@@ -221,7 +223,7 @@ class JPSPlanner(GridPlannerBase):
                 if n_id not in open_set or open_set[n_id].cost > node.cost:
                     open_set[n_id] = node
 
-        if goal_node.parent_index == -1:
+        if not found:
             print("Open set is empty..")
             return None
         rx, ry = self._calc_final_path(goal_node, closed_set)
