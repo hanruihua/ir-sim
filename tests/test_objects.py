@@ -460,6 +460,17 @@ class TestObjectBaseNoKinematics:
         env.end()
 
 
+def test_object_without_environment_can_log(monkeypatch):
+    """An object built before any environment exists can still warn."""
+    from irsim.config import env_param
+
+    monkeypatch.setattr(env_param, "_current", env_param.EnvParam())
+
+    obj = ObjectBase()  # no shape given, which logs a warning
+
+    assert obj.radius == pytest.approx(1.0)
+
+
 def test_full_circle_object_fov_is_preserved():
     """Explicit and lidar-derived fields of view keep a full circle."""
     obj = ObjectBase(
