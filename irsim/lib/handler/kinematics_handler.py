@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from math import atan2, cos, sin
+from math import atan2, cos, sin, tan
 from typing import Any, ClassVar
 
 import numpy as np
@@ -171,6 +171,12 @@ class KinematicsHandler(ABC):
         Returns:
             np.ndarray: Next state.
         """
+
+    def yaw_rate(self, state: np.ndarray, velocity: np.ndarray) -> float:
+        """Return the instantaneous heading rate in radians per second."""
+        if self.yaw_rate_row is None:
+            return 0.0
+        return float(velocity[self.yaw_rate_row, 0])
 
     def velocity_to_xy(self, state: np.ndarray, velocity: np.ndarray) -> np.ndarray:
         """Convert velocity to [vx, vy] in world frame.
@@ -510,6 +516,10 @@ class AckermannKinematics(KinematicsHandler):
         super().__init__(name, noise, alpha)
         self.mode = mode
         self.wheelbase = wheelbase
+
+    def yaw_rate(self, state: np.ndarray, velocity: np.ndarray) -> float:
+        """Use the current steering angle, as in ackermann_kinematics."""
+        return float(velocity[0, 0]) * tan(state[3, 0]) / self.wheelbase
 
     def step(
         self, state: np.ndarray, velocity: np.ndarray, step_time: float
