@@ -11,7 +11,6 @@ import shapely
 from shapely.geometry.base import BaseGeometry
 
 from irsim.config.world_param import WorldParam
-from irsim.env.env_logger import EnvLogger
 from irsim.lib import Behavior, GeometryFactory, KinematicsFactory
 from irsim.lib.handler.kinematics_handler import PassiveKinematics
 from irsim.util.util import (
@@ -2591,11 +2590,7 @@ class ObjectBase:
             Logger: The logger associated in the env_param.
         """
 
-        env_param = self._env_param
-        if env_param.logger is None:
-            # no environment has been created yet
-            env_param.logger = EnvLogger(log_file=None)
-        return env_param.logger
+        return self._env_param.logger
 
     @property
     def heading(self):

@@ -24,7 +24,8 @@ class EnvParam:
 
     Attributes:
         objects: Objects currently managed by the environment.
-        logger: Environment logger instance.
+        logger: Environment logger instance, never ``None``: until one is
+            assigned, the first read creates a console-only ``EnvLogger``.
         GeometryTree: Spatial index of the objects' world geometry, for
             collision and sensor queries; read it through
             :meth:`geometry_tree`, which keeps it current.
@@ -63,6 +64,24 @@ class EnvParam:
         if self.geometry_changed:
             self.build_tree()
         return self.GeometryTree
+
+
+def _get_logger(self: EnvParam) -> Any:
+    if self._logger is None:
+        # Imported here because irsim.env imports this module. Created on first
+        # read, as each EnvLogger adds a loguru sink.
+        from irsim.env.env_logger import EnvLogger
+
+        self._logger = EnvLogger(log_file=None)
+    return self._logger
+
+
+def _set_logger(self: EnvParam, value: Any | None) -> None:
+    self._logger = value
+
+
+# Attached after the class is built, so ``logger`` stays a dataclass field.
+EnvParam.logger = property(_get_logger, _set_logger)
 
 
 # Multi-env storage (default index 0)

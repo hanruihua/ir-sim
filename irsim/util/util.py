@@ -86,9 +86,9 @@ def _emit_log(level: str, msg: str) -> None:
 
     Resolves the logger via the global ``env_param`` proxy -- the same fallback
     branch objects use in their ``_env_param`` accessor -- for context-free code
-    (geometry/kinematics handlers, etc.) that has no env instance. No-ops when no
-    logger is configured, e.g. geometry built standalone outside ``irsim.make``,
-    instead of printing unconditionally.
+    (geometry/kinematics handlers, etc.) that has no env instance. Outside
+    ``irsim.make``, e.g. for geometry built standalone, that is the console-only
+    default logger of ``EnvParam``.
     """
     logger = getattr(env_param, "logger", None)
     if logger is not None:
