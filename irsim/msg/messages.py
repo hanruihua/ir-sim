@@ -343,6 +343,15 @@ class Odometry(Message):
                 if getattr(obj.kf, "mode", "steer") == "steer"
                 else twist.angular.z
             )
+        elif kinematics is None and not obj.static and velocity.shape[0] >= 2:
+            # A movable passive body stores world-frame velocity, so undo the
+            # body-frame rotation using the incoming pose, not its old pose.
+            yaw = float(state[2, 0])
+            c, s = cos(yaw), sin(yaw)
+            velocity[0, 0] = c * twist.linear.x - s * twist.linear.y
+            velocity[1, 0] = s * twist.linear.x + c * twist.linear.y
+            if velocity.shape[0] > 2:
+                velocity[2, 0] = twist.angular.z
         elif kinematics is not None:
             # An unknown model receives as many planar components as it has rows.
             twist_values = (twist.linear.x, twist.linear.y, twist.angular.z)

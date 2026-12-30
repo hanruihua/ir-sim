@@ -305,6 +305,69 @@ class TestStateQueries:
         assert odom.twist.twist.linear.y == pytest.approx(0.5)
         assert odom.twist.twist.angular.z == pytest.approx(0.6)
 
+    @pytest.mark.parametrize("world_message", [False, True])
+    def test_receive_passive_object_odometry_preserves_world_velocity(
+        self, env_factory, tmp_path, world_message
+    ):
+        """A moving passive object's body-frame twist round-trips to world axes."""
+        world_file = tmp_path / "passive_odometry.yaml"
+        world_file.write_text(
+            "world:\n"
+            "  height: 10\n"
+            "  width: 10\n"
+            "  collision_mode: contact\n"
+            "robot:\n"
+            "  - kinematics: {name: diff}\n"
+            "    shape: {name: circle, radius: 0.2}\n"
+            "    state: [1, 1, 0]\n"
+            "obstacle:\n"
+            "  - name: box\n"
+            "    shape: {name: rectangle, length: 0.4, width: 0.4}\n"
+            "    mass: 1\n"
+            "    state: [4, 4, 0]\n"
+        )
+        env = env_factory(str(world_file))
+        box = env.obstacle_list[0]
+        assert box.kinematics is None
+        assert not box.static
+        box.set_state([4, 4, np.pi / 2])
+        box.set_velocity([0.3, -0.4, 0.5])
+
+        snapshot = env.get_msg()
+        box_msg = snapshot.obstacles[0]
+        twist = box_msg.odom.twist.twist
+        np.testing.assert_allclose(
+            [twist.linear.x, twist.linear.y, twist.angular.z], [-0.4, -0.3, 0.5]
+        )
+
+        # Simulate restoring a snapshot into a target with a different heading.
+        box.set_state([5, 5, 0])
+        box.set_velocity([0.0, 0.0, 0.0])
+        time_before = env.time
+
+        message = snapshot if world_message else box_msg
+        assert env.receive_msg(message) == (len(env.objects) if world_message else 1)
+        np.testing.assert_allclose(box.state[:, 0], [4, 4, np.pi / 2])
+        np.testing.assert_allclose(box.velocity[:, 0], [0.3, -0.4, 0.5])
+        assert env.time == time_before
+
+    def test_receive_static_object_does_not_apply_velocity(self, env_factory):
+        """A static object without kinematics still ignores incoming twist."""
+        env = env_factory("test_collision_world.yaml")
+        obstacle = next(
+            obj for obj in env.obstacle_list if obj.kinematics is None and obj.static
+        )
+        odom = Odometry()
+        odom.pose.pose.position.x = 6.0
+        odom.pose.pose.position.y = 7.0
+        odom.twist.twist.linear.x = 0.3
+        odom.twist.twist.linear.y = -0.4
+        odom.twist.twist.angular.z = 0.5
+
+        assert env.receive_msg(odom, object_id=obstacle.id, refresh=False) == 1
+        np.testing.assert_allclose(obstacle.state[:2, 0], [6.0, 7.0])
+        np.testing.assert_array_equal(obstacle.velocity, 0.0)
+
     def test_receive_ros_style_odometry_updates_primary_robot(self, env_factory):
         """Native ROS-shaped odometry updates pose, twist, and derived sensors."""
         env = env_factory("test_all_objects.yaml")
