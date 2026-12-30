@@ -128,6 +128,7 @@ class FMCWLidar2D(Lidar2D):
         the old noisy scan bit-for-bit. Ray casting stays vectorized; only this
         cheap arithmetic pass is per-beam, and only over beams that hit.
         """
+        sensor_velocity = None if self.motion_compensate else self._sensor_velocity_xy()
         for beam in np.nonzero(hit_object_indices >= 0)[0]:
             distance = ranges[beam]
             if self.noise:
@@ -144,7 +145,9 @@ class FMCWLidar2D(Lidar2D):
             self.range_data[beam] = distance
             self.valid[beam] = True
             velocity = self._compute_radial_velocity(
-                detected_objects[hit_object_indices[beam]], directions[beam]
+                detected_objects[hit_object_indices[beam]],
+                directions[beam],
+                sensor_velocity,
             )
             if self.velocity_noise_std > 0:
                 velocity += rng.normal(0, self.velocity_noise_std)
@@ -162,20 +165,32 @@ class FMCWLidar2D(Lidar2D):
         self._apply_velocity_visuals()
         self._update_velocity_markers()
 
-    def _compute_radial_velocity(self, obj, direction: np.ndarray) -> float:
+    def _compute_radial_velocity(
+        self, obj, direction: np.ndarray, sensor_velocity: np.ndarray | None = None
+    ) -> float:
         """Project the target motion onto the beam direction."""
         target_velocity = np.asarray(obj.velocity_xy, dtype=float).reshape(-1)[:2]
         if self.motion_compensate:
             relative_velocity = target_velocity
         else:
-            relative_velocity = target_velocity - self._sensor_velocity_xy()
+            if sensor_velocity is None:
+                sensor_velocity = self._sensor_velocity_xy()
+            relative_velocity = target_velocity - sensor_velocity
         return float(np.dot(relative_velocity, direction))
 
     def _sensor_velocity_xy(self) -> np.ndarray:
-        """Return the parent object's translational velocity in world XY."""
+        """Return the world velocity of the beam origin, including rotation."""
         if self.parent is None or not hasattr(self.parent, "velocity_xy"):
             return np.zeros(2)
-        return np.asarray(self.parent.velocity_xy, dtype=float).reshape(-1)[:2]
+        velocity = np.asarray(self.parent.velocity_xy, dtype=float).reshape(-1)[:2]
+        kinematics = getattr(self.parent, "kf", None)
+        if kinematics is None or self.offset[0, 0] == self.offset[1, 0] == 0:
+            return velocity
+
+        # A rigidly mounted sensor also moves at omega x r about the parent.
+        omega = kinematics.yaw_rate(self.parent.state, self.parent.velocity)
+        dx, dy = self.lidar_origin[:2, 0] - self.state[:2, 0]
+        return velocity + omega * np.array([-dy, dx])
 
     def _apply_velocity_visuals(self):
         """Apply per-beam colors based on radial velocity without changing data."""

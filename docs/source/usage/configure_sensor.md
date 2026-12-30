@@ -347,7 +347,7 @@ obstacle:
 
 Key FMCW-specific parameters are:
 
-- **motion_compensate**: Whether to remove ego-motion from the measured radial velocity.
+- **motion_compensate**: By default the velocity is relative to the sensor. When the robot turns, this includes the motion of a sensor mounted away from the rotation center. Set this to `True` to report the target velocity along the beam in the world frame.
 - **velocity_noise_std**: Standard deviation of Gaussian noise applied to `radial_velocity`.
 
 Visualization parameters live under the sensor's **`plot:`** sub-dict (consistent with `lidar2d` and object `plot:`); flat top-level keys are still accepted for backward compatibility:

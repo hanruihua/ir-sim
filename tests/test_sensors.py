@@ -344,6 +344,50 @@ class TestFMCWLidar2D:
         sensor.range_data[0] = 4.0
         assert msg.ranges[0] == pytest.approx(1.8, abs=1e-3)
 
+    @pytest.mark.parametrize(
+        ("kinematics", "velocity", "compensate", "expected"),
+        [
+            ("diff", [0, 1], False, 0.5),
+            ("diff", [0, 1], True, 0.0),
+            ("omni_angular", [0.2, 0.3, -1], False, -0.7),
+            ("omni", [0.2, 0.3], False, -0.2),
+            ("acker", [1, 0], False, -0.75),
+        ],
+    )
+    def test_offset_lidar_on_turning_robot(
+        self, env_factory, tmp_path, kinematics, velocity, compensate, expected
+    ):
+        """A sensor 0.5 m to the left moves backwards when the robot turns left."""
+        pose = [5, 3, np.pi / 2]
+        model = f"name: {kinematics}"
+        if kinematics == "acker":
+            pose.append(np.pi / 4)
+            model += ", wheelbase: 2"  # yaw rate = 1 * tan(pi/4) / 2
+        scene = tmp_path / "offset.yaml"
+        scene.write_text(
+            f"""
+world: {{height: 10, width: 10}}
+robot:
+  - kinematics: {{{model}}}
+    shape: {{name: circle, radius: 0.2}}
+    state: {pose}
+    sensors:
+      - name: fmcw_lidar2d
+        number: 1
+        offset: [0, 0.5, 0]
+        motion_compensate: {compensate}
+obstacle:
+  - shape: {{name: rectangle, length: 4, width: 0.2}}
+    state: [5, 6, 0]
+"""
+        )
+        robot = env_factory(str(scene)).robot
+        robot.set_velocity(velocity)
+        robot.sensor_step()
+        scan = robot.lidar.get_scan()
+        assert scan["valid"][0]
+        assert scan["radial_velocity"][0] == pytest.approx(expected)
+
     def test_motion_compensation_removes_ego_velocity(self):
         """Motion compensation should report world-frame radial target speed."""
         from shapely import STRtree

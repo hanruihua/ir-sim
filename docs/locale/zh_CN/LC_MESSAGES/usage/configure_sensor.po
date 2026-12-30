@@ -160,9 +160,11 @@ msgstr "FMCW 专用关键参数："
 
 #: ../../source/usage/configure_sensor.md:336
 msgid ""
-"**motion_compensate**: Whether to remove ego-motion from the measured radial "
-"velocity."
-msgstr "**motion_compensate**：是否从测量的径向速度中扣除自身运动分量。"
+"**motion_compensate**: By default the velocity is relative to the sensor. "
+"When the robot turns, this includes the motion of a sensor mounted away "
+"from the rotation center. Set this to `True` to report the target velocity "
+"along the beam in the world frame."
+msgstr "**motion_compensate**：默认测量相对于传感器的速度。传感器偏离旋转中心时，测量值会计入机器人转动带来的传感器运动。设为 `True` 时，返回目标在世界坐标系中的速度沿激光束方向的分量。"
 
 #: ../../source/usage/configure_sensor.md:337
 msgid ""
