@@ -558,14 +558,9 @@ class KeyboardControl:
         Get the environment logger.
 
         Returns:
-            EnvLogger: The environment logger, or the default loguru logger
-            when the control runs without an environment to borrow one from.
+            EnvLogger: The environment logger, or the default one of
+            ``env_param`` when the control runs without an environment.
         """
-        if self._env_param.logger is None:
-            from loguru import logger
-
-            return logger
-
         return self._env_param.logger
 
     # Window focus helpers (used to gate pynput when active_only=True)
