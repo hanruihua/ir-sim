@@ -8,6 +8,7 @@ import contextlib
 import os
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import matplotlib.pyplot as plt
@@ -17,6 +18,7 @@ import shapely
 import yaml
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
+from PIL import Image
 
 import irsim
 import irsim.env.env_plot as env_plot_module
@@ -1416,6 +1418,40 @@ class TestSaveAnimate:
         assert get_writer_mock.call_count == 1
         assert writer.append_data.call_count == 3
         assert buffer_dir.exists()
+
+    def test_save_animate_numeric_frame_order(
+        self, dummy_world_2d, dummy_logger, tmp_path, monkeypatch
+    ):
+        """Export frames in numeric step order beyond the four-digit padding."""
+        plot = EnvPlot(dummy_world_2d, objects=[], show_title=False)
+        ani_dir = tmp_path / "animations"
+        buffer_dir = tmp_path / "buffer"
+        buffer_dir.mkdir()
+        monkeypatch.setattr(
+            env_plot_module,
+            "pm",
+            SimpleNamespace(ani_path=str(ani_dir), ani_buffer_path=str(buffer_dir)),
+        )
+
+        frames = {
+            "alpha.png": 10,
+            "trial_one_9998.png": 20,
+            "trial_one_9999.png": 30,
+            "trial_one_10000.png": 40,
+            "trial_one_10001.png": 50,
+            "zeta.png": 60,
+        }
+        for name, value in reversed(list(frames.items())):
+            Image.new("RGB", (4, 4), (value, 0, 0)).save(buffer_dir / name)
+
+        plot.save_animate(ani_name="ordered", suffix=".gif", rm_fig_path=False)
+
+        with Image.open(ani_dir / "ordered.gif") as animation:
+            colors = []
+            for index in range(animation.n_frames):
+                animation.seek(index)
+                colors.append(animation.convert("RGB").getpixel((0, 0))[0])
+        assert colors == list(frames.values())
 
     def test_save_animate_mp4(self, dummy_world_2d, dummy_logger, tmp_path):
         """Test saving MP4 animation from buffered frames."""
