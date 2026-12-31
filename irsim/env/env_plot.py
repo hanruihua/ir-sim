@@ -59,6 +59,15 @@ def _with_default_color(
     return {**kwargs, "color": default}
 
 
+def _frame_sort_key(path: str) -> tuple[str, int, str]:
+    """Order buffered frames by filename prefix and numeric simulation step."""
+    name = os.path.basename(path)
+    match = re.fullmatch(r"(.*_)([0-9]+)\.png", name)
+    if match is not None:
+        return match[1], int(match[2]), name
+    return name, -1, name
+
+
 class EnvPlot:
     """
     EnvPlot class for visualizing the environment.
@@ -698,7 +707,7 @@ class EnvPlot:
             os.makedirs(ap)
 
         images = list(glob.glob(fp + "/*.png"))
-        images.sort()
+        images.sort(key=_frame_sort_key)
 
         if not images:
             self.logger.warning("No images found to create animation")
