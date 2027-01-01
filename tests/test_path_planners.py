@@ -4,8 +4,6 @@ Tests for path planning algorithms.
 Covers A*, JPS, RRT, RRT*, Informed RRT*, and PRM planners.
 """
 
-import random
-
 import numpy as np
 import pytest
 
@@ -201,7 +199,7 @@ class TestPathPlannersWithGridMap:
             # keep coverage while avoiding single-seed flakiness.
             trajectory = None
             for seed in range(10):
-                random.seed(seed)
+                env.set_random_seed(seed)
                 planner = planner_class(env_map, robot=env.robot, max_iter=3000)
                 trajectory = planner.planning(
                     robot_state, goal_pose, show_animation=False
@@ -230,3 +228,19 @@ def test_grid_planners_start_equals_goal(planner_class):
     trajectory = planner.planning([2.0, 2.0], [2.0, 2.0], show_animation=False)
     assert trajectory is not None
     np.testing.assert_allclose(trajectory, [[2.0], [2.0]])
+
+
+@pytest.mark.parametrize("planner_class", [RRT, RRTStar, InformedRRTStar])
+def test_rrt_planners_follow_the_environment_seed(planner_class, env_factory):
+    """The seed given to ``irsim.make`` decides the path, and another seed changes it."""
+    paths = []
+    for seed in (3, 3, 4):
+        env = env_factory("test_collision_world.yaml", full=False, seed=seed)
+        planner = planner_class(env.get_map(resolution=0.3), robot=env.robot)
+        goal_pose = env.robot.goal[:2, 0].tolist()
+        path = planner.planning(env.get_robot_state(), goal_pose, show_animation=False)
+        assert path is not None
+        paths.append(path)
+
+    np.testing.assert_array_equal(paths[0], paths[1])
+    assert not np.array_equal(paths[0], paths[2])
