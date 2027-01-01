@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import logging
 import math
-import random
 from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -34,6 +33,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from shapely import minimum_bounding_radius
 
+from irsim.util.random import rng
 from irsim.util.util import geometry_transform
 from irsim.world.map import EnvGridMap
 from irsim.world.object_base import ObjectBase
@@ -421,11 +421,11 @@ class RRT:
     # ------------------------------------------------------------------
 
     def get_random_node(self) -> TreeNode:
-        """Uniform random sample with goal-bias."""
-        if random.randint(0, 100) > self.goal_sample_rate:
+        """Uniform random sample with goal-bias, drawn from IR-SIM's generator."""
+        if rng.integers(0, 101) > self.goal_sample_rate:
             return TreeNode(
-                x=random.uniform(self.min_rand, self.max_rand),
-                y=random.uniform(self.min_rand, self.max_rand),
+                x=rng.uniform(self.min_rand, self.max_rand),
+                y=rng.uniform(self.min_rand, self.max_rand),
             )
         return TreeNode(x=self.end.x, y=self.end.y)
 

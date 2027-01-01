@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import logging
 import math
-import random
 from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
@@ -40,6 +39,7 @@ from matplotlib.patches import Polygon as MplPolygon
 
 from irsim.lib.path_planners.rrt import TreeNode
 from irsim.lib.path_planners.rrt_star import RRTStar
+from irsim.util.random import rng
 from irsim.world.map import EnvGridMap
 
 if TYPE_CHECKING:
@@ -289,8 +289,8 @@ class InformedRRTStar(RRTStar):
         b = math.sqrt(max(a * a - (self._c_min / 2.0) ** 2, 0.0))
 
         # Uniform sample inside the unit disk
-        ang = random.uniform(0, 2 * math.pi)
-        r = math.sqrt(random.uniform(0, 1))
+        ang = rng.uniform(0, 2 * math.pi)
+        r = math.sqrt(rng.uniform(0, 1))
         x_ball = np.array([r * math.cos(ang), r * math.sin(ang)])
 
         # Scale -> rotate -> translate
